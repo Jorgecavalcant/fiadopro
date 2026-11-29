@@ -684,11 +684,13 @@ export async function resendTransaction(id: string): Promise<boolean> {
 export interface ProfileUpdateInput {
   full_name?: string;
   phone?: string | null;
+  address?: string | null;
   pix_key?: string | null;
+  default_interest_rate?: number;
 }
 
 /**
- * Persiste nome/telefone/pix do próprio usuário no servidor. Sem isso,
+ * Persiste os dados do perfil do próprio usuário no servidor. Sem isso,
  * users.phone/email nunca refletem o perfil real e o vínculo cliente↔usuário
  * (linkCustomer) nunca encontra correspondência — mesmo que outra pessoa
  * cadastre você certinho pelo telefone.

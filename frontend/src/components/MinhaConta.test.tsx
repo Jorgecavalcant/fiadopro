@@ -1,0 +1,88 @@
+/** @vitest-environment happy-dom */
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { User } from '../types';
+import { AppView } from '../types';
+import { updateProfile } from '../services/syncService';
+import { formatBrazilPhone, isValidBrazilPhone } from './profileValidation';
+import { MinhaConta } from './MinhaConta';
+
+vi.mock('../services/syncService', () => ({ updateProfile: vi.fn() }));
+let root: Root | undefined;
+let leaveGuard: (next: AppView) => boolean = () => true;
+const forceNavigate = vi.fn();
+const baseUser: User = { id: 'u1', name: 'João da Silva', email: 'joao@example.com', phone: '11912345678', address: 'Rua A', pixKey: 'joao@example.com', defaultInterestRate: 2.5 };
+
+function setValue(input: HTMLInputElement, value: string) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+async function mount() {
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  const setUser = vi.fn();
+  await act(async () => root?.render(<MinhaConta user={baseUser} setUser={setUser} onExport={() => undefined} onImport={() => undefined} onAuditLog={() => undefined} onDeleteAccount={async () => null} onDeleteAccountNow={async () => null} onPlan={() => undefined} planName="Gratuito" onRegisterLeaveGuard={(guard) => { leaveGuard = guard; }} onForceNavigate={forceNavigate} />));
+  return { setUser, requestNavigation: (next: AppView) => leaveGuard(next) };
+}
+
+afterEach(() => { root?.unmount(); root = undefined; document.body.innerHTML = ''; vi.clearAllMocks(); leaveGuard = () => true; });
+
+describe('MinhaConta', () => {
+  it('valida DDD e celular brasileiro', () => {
+    expect(formatBrazilPhone('+55 (11) 91234-5678')).toBe('(11) 91234-5678');
+    expect(isValidBrazilPhone('(11) 91234-5678')).toBe(true);
+    expect(isValidBrazilPhone('(10) 91234-5678')).toBe(false);
+    expect(isValidBrazilPhone('(11) 81234-5678')).toBe(false);
+  });
+
+  it('não envia telefone inválido', async () => {
+    await mount();
+    const phone = document.querySelector<HTMLInputElement>('input[placeholder="(11) 91234-5678"]')!;
+    await act(async () => setValue(phone, '(10) 91234-5678'));
+    expect(document.querySelector('button[type="submit"]')?.hasAttribute('disabled')).toBe(true);
+    expect(updateProfile).not.toHaveBeenCalled();
+  });
+
+  it('mantém a tela e os campos em erro de servidor', async () => {
+    vi.mocked(updateProfile).mockResolvedValue(false);
+    await mount();
+    const name = document.querySelector<HTMLInputElement>('input[autocomplete="name"]')!;
+    await act(async () => setValue(name, 'João Novo'));
+    await act(async () => document.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(document.body.textContent).toContain('Não foi possível salvar no servidor');
+    expect(document.querySelector<HTMLInputElement>('input[autocomplete="name"]')?.value).toBe('João Novo');
+    expect(document.querySelector('#account-title')?.textContent).toBe('Minha conta');
+  });
+
+  it('salva todos os campos no servidor e confirma sem sair da página', async () => {
+    vi.mocked(updateProfile).mockResolvedValue(true);
+    const { setUser } = await mount();
+    const name = document.querySelector<HTMLInputElement>('input[autocomplete="name"]')!;
+    const phone = document.querySelector<HTMLInputElement>('input[placeholder="(11) 91234-5678"]')!;
+    const address = document.querySelector<HTMLInputElement>('input[autocomplete="street-address"]')!;
+    const pix = document.querySelector<HTMLInputElement>('input[placeholder="CPF, telefone, e-mail ou chave aleatória"]')!;
+    const rate = document.querySelector<HTMLInputElement>('input[type="number"]')!;
+    await act(async () => { setValue(name, 'João Novo'); setValue(phone, '(21) 99876-5432'); setValue(address, 'Rua Nova, 10'); setValue(pix, 'pix@example.com'); setValue(rate, '3.5'); });
+    await act(async () => document.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(updateProfile).toHaveBeenCalledWith({ full_name: 'João Novo', phone: '21998765432', address: 'Rua Nova, 10', pix_key: 'pix@example.com', default_interest_rate: 3.5 });
+    expect(setUser).toHaveBeenCalledWith(expect.objectContaining({ name: 'João Novo', address: 'Rua Nova, 10', defaultInterestRate: 3.5 }));
+    expect(document.body.textContent).toContain('Salvo');
+    expect(document.querySelector('#account-title')?.textContent).toBe('Minha conta');
+  });
+
+  it('asks before leaving with unsaved changes and navigates after confirmation', async () => {
+    const { requestNavigation } = await mount();
+    const name = document.querySelector<HTMLInputElement>('input[autocomplete="name"]')!;
+    await act(async () => setValue(name, 'João Novo'));
+    let allowed = true;
+    await act(async () => { allowed = requestNavigation(AppView.DASHBOARD); });
+    expect(allowed).toBe(false);
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('Sair sem salvar?');
+    await act(async () => document.querySelector<HTMLButtonElement>('[role="alertdialog"] .fp-btn-primary')?.click());
+    expect(forceNavigate).toHaveBeenCalledWith(AppView.DASHBOARD);
+  });
+});

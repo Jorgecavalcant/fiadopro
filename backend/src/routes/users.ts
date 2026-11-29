@@ -15,11 +15,20 @@ import {
 import { isLastActiveAdmin, LAST_ADMIN_DELETE_MESSAGE } from '../services/lastAdmin.js';
 
 const router = Router();
+const VALID_BR_DDDS = new Set([11,12,13,14,15,16,17,18,19,21,22,24,27,28,31,32,33,34,35,37,38,41,42,43,44,45,46,47,48,49,51,53,54,55,61,62,63,64,65,66,67,68,69,71,73,74,75,77,79,81,82,83,84,85,86,87,88,89,91,92,93,94,95,96,97,98,99]);
+
+function isValidProfileMobile(phone: string | null | undefined) {
+  if (!phone?.trim()) return true;
+  const digits = phone.replace(/\D/g, '').replace(/^55(?=\d{11}$)/, '');
+  return digits.length === 11 && digits[2] === '9' && VALID_BR_DDDS.has(Number(digits.slice(0, 2)));
+}
 
 const UpdateProfileSchema = z.object({
-  full_name: z.string().min(2).max(100).optional(),
+  full_name: z.string().trim().min(2).max(100).optional(),
   phone: z.string().max(30).optional().nullable(),
-  pix_key: z.string().max(140).optional().nullable(),
+  address: z.string().trim().max(300).optional().nullable(),
+  default_interest_rate: z.coerce.number().min(0).max(20).optional(),
+  pix_key: z.string().trim().max(140).refine((value) => value.length >= 3 && !/\s/.test(value), 'Informe uma chave Pix válida.').optional().nullable(),
   avatar_url: z.string().url().max(500).optional().nullable(),
 });
 
@@ -28,6 +37,8 @@ router.patch('/me', requireAuth, async (req: AuthRequest, res: Response, next: N
   try {
     const body = UpdateProfileSchema.parse(req.body);
     if (body.phone !== undefined) {
+      if (!isValidProfileMobile(body.phone))
+        return next(new ApiError(400, 'Informe um celular válido com DDD no formato (DD) 9XXXX-XXXX.', 'VALIDATION_ERROR'));
       const phoneValidation = assertValidBrPhoneOrEmpty(body.phone);
       if (!phoneValidation.ok)
         return next(new ApiError(400, phoneValidation.message, 'VALIDATION_ERROR'));
@@ -43,7 +54,7 @@ router.patch('/me', requireAuth, async (req: AuthRequest, res: Response, next: N
     const result = await query(
       `UPDATE users SET ${setClause}${phoneChanged ? ', phone_verified_at = NULL' : ''}
         WHERE id = $1 AND deleted_at IS NULL
-        RETURNING id, email, full_name, phone, pix_key, avatar_url, role`,
+        RETURNING id, email, full_name, phone, address, pix_key, default_interest_rate, avatar_url, role`,
       [req.user!.sub, ...fields.map(([, v]) => v)],
     );
     if (!result.rows[0]) return next(new ApiError(404, 'Usuario nao encontrado', 'USER_NOT_FOUND'));
