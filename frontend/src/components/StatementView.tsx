@@ -9,6 +9,7 @@ import { Chip } from './ui/Chip';
 import { EmptyState } from './ui/EmptyState';
 import { IconCircle } from './ui/IconCircle';
 import { SearchField } from './ui/SearchField';
+import { Notice } from './ui/Notice';
 
 const PRESETS: { id: PeriodPreset; label: string }[] = [
   { id: '7', label: '7 dias' },
@@ -52,6 +53,7 @@ export function StatementView({
   const [toDate, setToDate] = useState('');
   const [typeFilter, setTypeFilter] = useState<(typeof TYPES)[number]['id']>('ALL');
   const [query, setQuery] = useState('');
+  const [printNotice, setPrintNotice] = useState('');
 
   const names = useMemo(() => new Map(customers.map((customer) => [customer.id, customer.name])), [customers]);
   const range = periodRange(preset, Date.now(), { from: fromDate, to: toDate });
@@ -103,15 +105,15 @@ export function StatementView({
         return `<tr><td>${esc(when)}</td><td>${esc(names.get(tx.customerId) ?? 'Cliente')}</td><td>${esc(tx.description || 'Lançamento')}</td><td style="text-align:right;color:${amountColor(tx.type)}">${esc(formatCurrency(tx.amount))}</td></tr>`;
       })
       .join('');
-    const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc('Fiado Pro — Extrato geral')}</title>
-<style>body{font-family:-apple-system,sans-serif;padding:32px;color:#1a1a1a}h1{font-size:22px;font-weight:600;color:#2b2f77}p{color:#5c5c5c}.sum{display:flex;gap:16px;flex-wrap:wrap;margin:16px 0}.sum div{background:#f6f6f4;border-radius:10px;padding:12px 14px}.sum span{display:block;font-size:12px}.sum strong{font-size:16px}table{width:100%;border-collapse:collapse}td{padding:8px 6px;border-bottom:1px solid #e6e6e2;font-size:13px}</style></head>
-<body><h1>Fiado Pro — Extrato geral</h1><p>Período: ${esc(periodLabel)}</p><div class="sum">${summary}</div>
-<table>${body}</table><p>Gerado em ${esc(formatBrDateTime(Date.now()))}</p>
+    const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Fiado Pro — Extrato geral</title>
+<style>@page{margin:16mm}*{box-sizing:border-box}body{font-family:"IBM Plex Sans",sans-serif;padding:24px;color:#141820}h1{font-size:22px;color:#1B2450}p{color:#4b5563}.brand{font-weight:700;letter-spacing:.04em;color:#1B2450}.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0}.sum div{border:1px solid #d8d9d4;padding:10px}.sum span{display:block;font-size:12px}.sum strong{font-size:15px}table{width:100%;border-collapse:collapse}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}td{padding:8px 6px;border-bottom:1px solid #d8d9d4;font-size:12px} @media print{body{padding:0}}</style></head>
+<body><div class="brand">FIADO PRO</div><h1>Extrato geral</h1><p>Período: ${esc(periodLabel)}</p><div class="sum">${summary}</div>
+<table><thead><tr><th>Data</th><th>Cliente</th><th>Descrição</th><th>Valor</th></tr></thead><tbody>${body}</tbody></table><p>Gerado em ${esc(formatBrDateTime(Date.now()))}</p>
 <script>window.onload=function(){window.print();}</script></body></html>`;
-    const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
-    const win = window.open(url, '_blank');
-    if (!win) alert('Ative popups no navegador para baixar o PDF.');
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    const win = window.open('', '_blank');
+    if (!win) { setPrintNotice('Permita pop-ups para abrir a impressão do extrato.'); return; }
+    win.document.write(html);
+    win.document.close();
   };
 
   return (
@@ -167,6 +169,7 @@ export function StatementView({
       <button type="button" className="fp-btn fp-btn-secondary fp-btn-block" onClick={downloadPdf}>
         Baixar PDF
       </button>
+      {printNotice && <Notice title="Impressão indisponível" role="status">{printNotice}</Notice>}
       {visible.length === 0 ? (
         <EmptyState text="Nenhuma movimentação neste período" />
       ) : (

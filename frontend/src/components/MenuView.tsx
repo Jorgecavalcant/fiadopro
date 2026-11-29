@@ -33,7 +33,7 @@ export function MenuView({
     { view: AppView.INBOX, title: 'Aprovações', subtitle: 'O que espera a sua confirmação', icon: Inbox },
     { view: AppView.MY_DEBTS, title: 'Minhas dívidas', subtitle: 'O que você deve', icon: ArrowDownLeft },
     { view: AppView.NOTIFICATIONS, title: 'Lembretes', subtitle: 'O que precisa de decisão', icon: Bell },
-    { view: AppView.TO_PAY, title: 'A pagar', subtitle: 'Saldo a devolver', icon: ArrowDownLeft },
+    { view: AppView.TO_PAY, title: 'Dinheiro a devolver', subtitle: 'Saldo a devolver', icon: ArrowDownLeft },
     { view: AppView.MY_EXPENSES, title: 'Minhas despesas', subtitle: 'O que você gastou', icon: Wallet },
     { view: AppView.CUSTOMER_MANAGEMENT, title: 'Gestão', subtitle: 'Rankings', icon: LayoutList },
     { view: AppView.INSIGHTS, title: 'Insights', subtitle: 'Leitura dos números', icon: Sparkles },
@@ -46,8 +46,16 @@ export function MenuView({
 
   return (
     <div>
-      <div className="fp-list fp-menu">
-        {items.map((item) => (
+      {([
+        ['Conta', [AppView.PROFILE, AppView.INBOX, AppView.MY_DEBTS]],
+        ['Movimento', [AppView.NOTIFICATIONS, AppView.TO_PAY, AppView.MY_EXPENSES, AppView.SPLIT_BILL]],
+        ['Análises', [AppView.CUSTOMER_MANAGEMENT, AppView.INSIGHTS]],
+        ['Ajuda', [AppView.HELP, ...(isAdmin ? [AppView.ADMIN] : [])]],
+      ] as [string, AppView[]][]).map(([group, views]) => (
+        <section key={group} aria-label={group} style={{ marginBottom: 16 }}>
+          <h2 style={{ margin: '0 0 8px', fontSize: 12, fontWeight: 700, color: 'var(--fp-muted)' }}>{group}</h2>
+          <div className="fp-list fp-menu">
+        {items.filter((item) => views.includes(item.view)).map((item) => (
           <ListRow
             key={item.view}
             icon={item.icon}
@@ -56,11 +64,13 @@ export function MenuView({
             onClick={() => onOpen(item.view)}
           />
         ))}
-      </div>
+          </div>
+        </section>
+      ))}
       {!isPro && canShowCheckout() ? (
         <div style={{ marginTop: 12 }}>
           <Button variant="primary" block onClick={onUpgrade}>
-            Upgrade para PRO
+            Conhecer o PRO
           </Button>
         </div>
       ) : null}

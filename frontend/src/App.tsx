@@ -76,6 +76,7 @@ import { translations, Translation } from './translations';
 import HelpView from './components/HelpView';
 import { MenuView } from './components/MenuView';
 import { StatementView } from './components/StatementView';
+import { AppDialog } from './components/ui/AppDialog';
 import { HomePanel } from './components/HomePanel';
 import { CompleteSignupGate, needsPhoneCompletion } from './components/CompleteSignupGate';
 import { skipFullscreenThisSession } from './components/HomeAds';
@@ -644,9 +645,13 @@ const CustomerManagementView = ({
 
   return (
     <div
-      style={{ display: 'flex', flexDirection: 'column', gap: 24 }}
-      className="animate-in fade-in slide-in-from-bottom-4 duration-500"
+      style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
+      className="animate-in fade-in slide-in-from-bottom-2 duration-200"
     >
+      <header>
+        <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: '#141820' }}>Gestão de clientes</h1>
+        <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--fp-muted)' }}>Acompanhe saldos, atrasos e pontualidade em um só lugar.</p>
+      </header>
       {/* Stats row */}
       <div
         style={{
@@ -690,10 +695,12 @@ const CustomerManagementView = ({
       </div>
 
       {/* Tabs */}
-      <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
+      <div role="tablist" aria-label="Gestão de clientes" style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
         {tabs.map((tab) => (
           <button
             key={tab.id}
+            role="tab"
+            aria-selected={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
             style={{
               flexShrink: 0,
@@ -1144,11 +1151,16 @@ const SplitBillView = ({
   t,
   setTransactions,
   setDebts,
-}: any) => (
+  eventLimit,
+}: any) => {
+  const [eventToDelete, setEventToDelete] = useState<any>(null);
+  return (
+  <>
   <div className="fp-flow" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
     <p style={{ margin: 0, fontSize: 13, color: 'var(--fp-muted)', overflowWrap: 'break-word' }}>
       Divida uma conta entre clientes e acompanhe quem já pagou.
     </p>
+    <p style={{ margin: 0, fontSize: 13, color: 'var(--fp-muted)' }}>{events.length} de {Number.isFinite(eventLimit) ? eventLimit : 'ilimitado'} eventos</p>
     <button type="button" className="fp-btn fp-btn-primary fp-btn-block" onClick={() => setIsEventModalOpen(true)}>
       <Plus size={18} strokeWidth={1.5} /> {t.newEvent}
     </button>
@@ -1181,15 +1193,7 @@ const SplitBillView = ({
                       aria-label="Excluir"
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (confirm(t.confirmDelete)) {
-                          setEvents((prev: BillEvent[]) =>
-                            prev.filter((ev: BillEvent) => ev.id !== event.id),
-                          );
-                          setTransactions((prev: Transaction[]) =>
-                            prev.filter((tx: Transaction) => tx.eventId !== event.id),
-                          );
-                          setDebts((prev: Debt[]) => prev.filter((d: Debt) => d.eventId !== event.id));
-                        }
+                        setEventToDelete(event);
                       }}
                       style={{ border: 0, background: 'transparent', color: '#B3261E', padding: 4, cursor: 'pointer' }}
                     >
@@ -1203,7 +1207,15 @@ const SplitBillView = ({
       )}
     </div>
   </div>
-);
+  {eventToDelete && <AppDialog title="Excluir evento?" confirmText={eventToDelete.name} confirmLabel="Excluir" onCancel={() => setEventToDelete(null)} onConfirm={() => {
+    setEvents((prev: BillEvent[]) => prev.filter((ev: BillEvent) => ev.id !== eventToDelete.id));
+    setTransactions((prev: Transaction[]) => prev.filter((tx: Transaction) => tx.eventId !== eventToDelete.id));
+    setDebts((prev: Debt[]) => prev.filter((d: Debt) => d.eventId !== eventToDelete.id));
+    setEventToDelete(null);
+  }}>Digite o nome do evento para excluir <strong>{eventToDelete.name}</strong> e os lançamentos associados.</AppDialog>}
+  </>
+  );
+};
 
 const EventDetailView = ({
   selectedEventId,
@@ -1227,12 +1239,15 @@ const EventDetailView = ({
   const [isScanning, setIsScanning] = useState(false);
   const [invoicePreview, setInvoicePreview] = useState<Array<{ name: string; price: number }>>([]);
   const [invoiceError, setInvoiceError] = useState<string | null>(null);
+  const [confirmEventDelete, setConfirmEventDelete] = useState(false);
+  const [confirmSplit, setConfirmSplit] = useState(false);
   const [participantDropdown, setParticipantDropdown] = useState<string | null>(null);
   const [participantSearch, setParticipantSearch] = useState<Record<string, string>>({});
   const [lastAddedParticipantId, setLastAddedParticipantId] = useState<string | null>(null);
   const participantRefs = useRef<Map<string, HTMLTextAreaElement>>(new Map());
   const [lastAddedItemId, setLastAddedItemId] = useState<string | null>(null);
   const [splitDueDate, setSplitDueDate] = useState('');
+  const [splitStep, setSplitStep] = useState(0);
   const itemRefs = useRef<Map<string, HTMLInputElement>>(new Map());
   const event = events.find((e: any) => e.id === selectedEventId);
 
@@ -1260,6 +1275,7 @@ const EventDetailView = ({
 
   useEffect(() => {
     setSplitDueDate('');
+    setSplitStep(0);
   }, [selectedEventId]);
 
   if (!event) return null;
@@ -1284,11 +1300,19 @@ const EventDetailView = ({
       if (item.price <= 0) return;
       const itemParticipants = event.participants.filter((p: any) => p.itemIds.includes(item.id));
       if (itemParticipants.length === 0) return;
-      const share = item.price / itemParticipants.length;
+      const cents = Math.round(item.price * 100);
+      const base = Math.floor(cents / itemParticipants.length);
+      let remainder = cents % itemParticipants.length;
       itemParticipants.forEach((p: any) => {
-        result[p.id] = (result[p.id] || 0) + share;
+        let participantCents = base;
+        if (remainder > 0) {
+          participantCents += 1;
+          remainder -= 1;
+        }
+        result[p.id] = (result[p.id] || 0) + participantCents / 100;
       });
     });
+    Object.keys(result).forEach((id) => { result[id] = Math.round(result[id] * 100) / 100; });
     return result;
   };
 
@@ -1349,7 +1373,7 @@ const EventDetailView = ({
     // então a função saía em silêncio sem imprimir nem avisar (bug corrigido aqui).
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
-      alert('Ative popups no navegador para imprimir o recibo do evento.');
+      showToast('Permita pop-ups para abrir a impressão do evento.');
       return;
     }
 
@@ -1372,14 +1396,15 @@ const EventDetailView = ({
       .join('');
 
     const statusColor = event.isCompleted ? '#10b981' : '#f59e0b';
-    const content = `<html><head><title>${esc(event.name)}</title><style>body { font-family: sans-serif; padding: 40px; color: #334155; } table { width: 100%; border-collapse: collapse; margin-bottom: 30px; } th, td { padding: 10px; border-bottom: 1px solid #e2e8f0; text-align: left; } th { font-size: 12px; text-transform: uppercase; color: #94a3b8; } .status { font-weight: bold; color: ${statusColor}; }</style></head><body><h1>${esc(event.name)} <span class="status">[${event.isCompleted ? 'QUITADO' : 'PENDENTE'}]</span></h1><p>Data: ${esc(formatBrDate(event.date))} | Total: ${formatCurrency(totalBill)}</p><h3>Itens Consumidos</h3><table><thead><tr><th>Item</th><th style="text-align:right">Qtd</th><th style="text-align:right">Valor Unit.</th><th style="text-align:right">Total</th></tr></thead><tbody>${itemsList}</tbody></table><h3>Divisão por cliente</h3><table><thead><tr><th>Nome</th><th>Itens</th><th style="text-align:right">Parte</th></tr></thead><tbody>${participantsList}</tbody></table><script>window.onload = () => window.print();</script></body></html>`;
+    const content = `<html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(event.name)}</title><style>@page{margin:16mm}*{box-sizing:border-box}body{font-family:"IBM Plex Sans",sans-serif;padding:24px;color:#141820}.brand{color:#1B2450;font-weight:700;letter-spacing:.04em}table{width:100%;border-collapse:collapse;margin-bottom:24px}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}th,td{padding:8px;border-bottom:1px solid #d8d9d4;text-align:left;font-size:12px}th{color:#4b5563}.status{font-weight:bold;color:${statusColor}}@media print{body{padding:0}}</style></head><body><div class="brand">FIADO PRO</div><h1>${esc(event.name)} <span class="status">${event.isCompleted ? 'QUITADO' : 'PENDENTE'}</span></h1><p>Data: ${esc(formatBrDate(event.date))} | Total: ${formatCurrency(totalBill)}</p><h3>Itens consumidos</h3><table><thead><tr><th>Item</th><th style="text-align:right">Qtd</th><th style="text-align:right">Valor unitário</th><th style="text-align:right">Total</th></tr></thead><tbody>${itemsList}</tbody></table><h3>Divisão por cliente</h3><table><thead><tr><th>Nome</th><th>Itens</th><th style="text-align:right">Parte</th></tr></thead><tbody>${participantsList}</tbody></table><script>window.onload = () => window.print();</script></body></html>`;
     printWindow.document.write(content);
     printWindow.document.close();
   };
 
-  const handleConfirmSplit = () => {
-    if (!confirm(t.confirmSplitQuestion || t.confirmSplit + '?')) return;
+  const handleConfirmSplit = () => setConfirmSplit(true);
 
+  const confirmSplitNow = () => {
+    setConfirmSplit(false);
     const chosenDue = brDateInputToTimestamp(splitDueDate);
     const wasAlreadyConfirmed = event.isCompleted;
     const newCustomersList: Customer[] = [];
@@ -1577,7 +1602,7 @@ const EventDetailView = ({
   };
 
   return (
-    <div className="fp-flow" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div className="fp-flow fp-split-flow" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <PageHeader
         title={event.name}
         badge={
@@ -1602,19 +1627,28 @@ const EventDetailView = ({
             <button
               type="button"
               aria-label="Excluir"
-              onClick={() => {
-                if (confirm(t.confirmDelete)) {
-                  setEvents((prev: any) => prev.filter((ev: any) => ev.id !== event.id));
-                  setActiveView(AppView.SPLIT_BILL);
-                }
-              }}
+              onClick={() => setConfirmEventDelete(true)}
             >
               <Trash2 size={18} strokeWidth={1.5} />
             </button>
           </>
         }
       />
-      <div className="fp-card" style={{ padding: 16 }}>
+      {confirmEventDelete && (
+        <AppDialog title="Excluir evento?" confirmText={event.name} onCancel={() => setConfirmEventDelete(false)} onConfirm={() => {
+          setEvents((prev: any) => prev.filter((ev: any) => ev.id !== event.id));
+          setActiveView(AppView.SPLIT_BILL);
+          setConfirmEventDelete(false);
+        }} confirmLabel="Excluir">
+          Confirme a exclusão do evento <strong>{event.name}</strong>.
+        </AppDialog>
+      )}
+      {confirmSplit && (
+        <AppDialog title="Confirmar divisão?" onCancel={() => setConfirmSplit(false)} onConfirm={confirmSplitNow}>
+          {t.confirmSplitQuestion || `${t.confirmSplit}?`}
+        </AppDialog>
+      )}
+      <div className="fp-card fp-split-content" style={{ padding: 16 }}>
         <div className="flex flex-col md:flex-row justify-between items-start gap-6 mb-12">
           <div>
             <p style={{ margin: 0, fontSize: 13, color: 'var(--fp-muted)' }}>{formatBrDate(event.date)}</p>
@@ -1627,11 +1661,12 @@ const EventDetailView = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
+        <div className="fp-split-layout">
+        <section className={`fp-split-step${splitStep === 0 ? ' is-active' : ''}`} aria-label="Passo 1: itens">
           <div className="space-y-8">
             <div className="flex justify-between items-center gap-2 flex-wrap pb-4 border-b border-slate-100">
               <h3 className="text-xl font-black text-slate-800 flex items-center gap-3">
-                <Receipt className="w-6 h-6 text-indigo-600" /> {t.itemsList}
+                <Receipt className="w-6 h-6 text-slate-700" /> {t.itemsList}
               </h3>
               <div className="flex items-center gap-2 flex-wrap">
                 <label className="fp-btn fp-btn-secondary">
@@ -1700,7 +1735,7 @@ const EventDetailView = ({
                           }))
                         }
                         placeholder={t.itemName}
-                        className="flex-1 px-5 py-3 bg-white border-2 border-[#E4E8F5] rounded-t42md font-bold text-sm outline-none focus:border-[#5967D8]"
+                        className="flex-1 px-5 py-3 bg-white border-2 border-[#E4E8F5] rounded-t42md font-bold text-sm outline-none focus:border-[#1B2450]"
                       />
                       <button
                         onClick={() =>
@@ -1745,7 +1780,7 @@ const EventDetailView = ({
                             }));
                           }}
                           placeholder="1"
-                          className="w-16 px-3 py-2 bg-white border-2 border-[#E4E8F5] rounded-t42sm font-black text-sm text-center outline-none focus:border-[#5967D8]"
+                          className="w-16 px-3 py-2 bg-white border-2 border-[#E4E8F5] rounded-t42sm font-black text-sm text-center outline-none focus:border-[#1B2450]"
                         />
                       </div>
                       <div className="relative flex-1">
@@ -1776,14 +1811,14 @@ const EventDetailView = ({
                             }));
                           }}
                           placeholder="R$ 0,00"
-                          className="w-full px-4 py-2 bg-white border-2 border-[#E4E8F5] rounded-t42sm font-black text-sm text-right outline-none focus:border-[#5967D8]"
+                          className="w-full px-4 py-2 bg-white border-2 border-[#E4E8F5] rounded-t42sm font-black text-sm text-right outline-none focus:border-[#1B2450]"
                         />
                       </div>
                       <div className="flex flex-col items-end">
                         <label className="fp-label">
                           {t.itemTotal}
                         </label>
-                        <p className="px-2 py-2 font-black text-sm text-indigo-600 whitespace-nowrap">
+                        <p className="px-2 py-2 font-black text-sm text-slate-900 whitespace-nowrap">
                           {formatCurrency(item.price)}
                         </p>
                       </div>
@@ -1793,6 +1828,8 @@ const EventDetailView = ({
               })}
             </div>
           </div>
+        </section>
+        <section className={`fp-split-step fp-split-participants${splitStep === 1 ? ' is-active' : ''}`} aria-label="Passo 2: participantes">
           <div className="space-y-8">
             <div className="flex justify-between items-center gap-2 flex-wrap pb-4 border-b border-slate-100">
               <h3 className="text-xl font-black text-slate-800 flex items-center gap-3">
@@ -1995,14 +2032,14 @@ const EventDetailView = ({
                                     padding: '12px 16px',
                                     fontSize: 14,
                                     fontWeight: 700,
-                                    color: '#1E293B',
+                                    color: 'var(--fp-text)',
                                     background: 'none',
                                     border: 'none',
                                     cursor: 'pointer',
                                     borderBottom: '1px solid #F1F5F9',
                                   }}
                                   onMouseEnter={(e) =>
-                                    (e.currentTarget.style.background = '#EEF2FF')
+                                    (e.currentTarget.style.background = 'var(--fp-tile)')
                                   }
                                   onMouseLeave={(e) => (e.currentTarget.style.background = 'none')}
                                 >
@@ -2052,7 +2089,7 @@ const EventDetailView = ({
                             }),
                           }));
                         }}
-                        className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase transition-all border-2 ${p.itemIds.includes(it.id) ? 'bg-indigo-600 text-white border-indigo-600 shadow-md' : 'bg-white text-slate-400 border-slate-200 hover:border-indigo-200'}`}
+                        className={`fp-split-item-pill ${p.itemIds.includes(it.id) ? 'selected' : ''}`}
                       >
                         {it.name || '...'}
                       </button>
@@ -2067,7 +2104,7 @@ const EventDetailView = ({
               ))}
             </div>
 
-            <div className="fp-form-card">
+            <div className="fp-form-card fp-split-summary fp-split-due">
               <h2>Vencimento e confirmação</h2>
               <label htmlFor="split-due-date" className="fp-label">
                 Vencimento das dívidas (opcional)
@@ -2087,25 +2124,77 @@ const EventDetailView = ({
               <p style={{ margin: '0 0 8px', fontSize: 13, color: 'var(--fp-muted)' }}>
                 Cálculo final
               </p>
-              <button
-                onClick={handleConfirmSplit}
-                disabled={totalBill <= 0 || event.isCompleted}
-                className="fp-btn fp-btn-primary fp-btn-block"
-              >
-                {event.isCompleted
-                  ? 'Divisão já confirmada'
-                  : t.confirmSplitBtn || 'Confirmar Divisão'}
-              </button>
-              {event.splitDirty && (
+              <div className="fp-desktop-confirm-wrap">
                 <button
                   onClick={handleConfirmSplit}
-                  className="fp-btn fp-btn-primary fp-btn-block" style={{ marginTop: 12 }}
+                  disabled={totalBill <= 0 || event.isCompleted}
+                  className="fp-btn fp-btn-primary fp-btn-block fp-desktop-confirm"
                 >
-                  {t.updateSplitBtn || 'Atualizar Divisão'}
+                  {event.isCompleted ? 'Divisão já confirmada' : t.confirmSplitBtn || 'Confirmar divisão'}
                 </button>
-              )}
+                {event.splitDirty && <button type="button" onClick={handleConfirmSplit} className="fp-btn fp-btn-secondary fp-btn-block" style={{ marginTop: 12 }}>Atualizar divisão</button>}
+              </div>
             </div>
           </div>
+        </section>
+        <section className={`fp-split-step fp-split-mobile-summary${splitStep === 2 ? ' is-active' : ''}`} aria-label="Passo 3: resumo">
+          <div className="fp-form-card">
+            <h2>Resumo da divisão</h2>
+            <p className="fp-split-total-label">Total da conta</p>
+            <strong className="fp-split-total">{formatCurrency(totalBill)}</strong>
+            <div className="fp-split-summary-list">
+              {event.participants.map((participant: Participant) => (
+                <div key={participant.id}>
+                  <span>{participant.name || (participant.isOwner ? 'Eu' : 'Pessoa')}</span>
+                  <strong>{formatCurrency(shares[participant.id] || 0)}</strong>
+                </div>
+              ))}
+            </div>
+            <label htmlFor="split-due-date-mobile" className="fp-label" style={{ marginTop: 16 }}>Vencimento das dívidas (opcional)</label>
+            <BrDateField id="split-due-date-mobile" ariaLabel="Vencimento das dívidas" value={splitDueDate} onChange={setSplitDueDate} className="fp-participant-name" />
+            <p className="fp-help">{splitDueDate ? `Vence em ${formatBrDate(splitDueDate)}` : 'Se ficar em branco, a dívida fica sem vencimento.'}</p>
+          </div>
+        </section>
+        <aside className="fp-split-aside" aria-label="Resumo da divisão">
+      <div className="fp-form-card">
+            <h2>Resumo da divisão</h2>
+            <p className="fp-split-total-label">Total da conta</p>
+            <strong className="fp-split-total">{formatCurrency(totalBill)}</strong>
+            <div className="fp-split-summary-list">
+              {event.participants.map((participant: Participant) => (
+                <div key={participant.id}>
+                  <span>{participant.name || (participant.isOwner ? 'Eu' : 'Pessoa')}</span>
+                  <strong>{formatCurrency(shares[participant.id] || 0)}</strong>
+                </div>
+              ))}
+            </div>
+            <p className="fp-help">A soma das partes acompanha os itens marcados.</p>
+            <button
+              type="button"
+              onClick={handleConfirmSplit}
+              disabled={totalBill <= 0 || event.isCompleted}
+              className="fp-btn fp-btn-primary fp-btn-block"
+            >
+              {event.isCompleted ? 'Divisão já confirmada' : t.confirmSplitBtn || 'Confirmar divisão'}
+            </button>
+            {event.splitDirty && <button type="button" onClick={handleConfirmSplit} className="fp-btn fp-btn-secondary fp-btn-block">Atualizar divisão</button>}
+          </div>
+        </aside>
+        </div>
+        <nav className="fp-split-mobile-nav" aria-label="Etapas da divisão">
+          {['Itens', 'Participantes', 'Resumo'].map((label, index) => (
+            <button key={label} type="button" className={splitStep === index ? 'on' : ''} onClick={() => setSplitStep(index)} aria-current={splitStep === index ? 'step' : undefined}>
+              <span>{index + 1}</span>{label}
+            </button>
+          ))}
+        </nav>
+        <div className="fp-split-mobile-footer">
+          {splitStep > 0 && <button type="button" className="fp-btn fp-btn-secondary" onClick={() => setSplitStep((step) => step - 1)}>Voltar</button>}
+          {splitStep < 2 ? (
+            <button type="button" className="fp-btn fp-btn-primary" onClick={() => setSplitStep((step) => step + 1)}>Próximo</button>
+          ) : (
+            <button type="button" className="fp-btn fp-btn-primary" onClick={handleConfirmSplit} disabled={totalBill <= 0 || (event.isCompleted && !event.splitDirty)}>{event.isCompleted && !event.splitDirty ? 'Divisão já confirmada' : event.splitDirty ? 'Atualizar divisão' : 'Confirmar divisão'}</button>
+          )}
         </div>
       </div>
     </div>
@@ -2165,14 +2254,14 @@ const InstallmentGroupCard = ({
         className="w-full p-6 flex items-center justify-between hover:bg-slate-50 transition-colors"
       >
         <div className="flex items-center gap-4 text-left">
-          <div className="bg-indigo-50 p-3 rounded-2xl">
+          <div className="bg-slate-100 p-3 rounded-2xl">
             <svg
               xmlns="http://www.w3.org/2000/svg"
               width="22"
               height="22"
               viewBox="0 0 24 24"
               fill="none"
-              stroke="#6366f1"
+              stroke="var(--fp-navy)"
               strokeWidth="2.5"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -2186,7 +2275,7 @@ const InstallmentGroupCard = ({
           <div>
             <p className="font-black text-slate-900 text-base">{group.baseDescription}</p>
             <div className="flex items-center gap-2 mt-1 flex-wrap">
-              <span className="text-[10px] font-black text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">
+              <span className="text-xs font-semibold text-slate-700 bg-slate-100 px-2 py-1 rounded-full">
                 {group.totalInstallments}x {formatCurrency(group.installmentValue)}
               </span>
               {group.interestRate && group.interestRate > 0 && (
@@ -2290,7 +2379,7 @@ const InstallmentGroupCard = ({
                         {status !== 'paid' && (
                           <button
                             onClick={() => onPayInstallment(tx)}
-                            className="px-3 py-1.5 bg-indigo-600 text-white text-[11px] font-black rounded-xl hover:bg-indigo-700 active:scale-95 transition-all whitespace-nowrap"
+                            className="px-3 py-2 bg-slate-900 text-white text-xs font-semibold rounded-full whitespace-nowrap"
                           >
                             {t.installmentPay || 'Pagar'}
                           </button>
@@ -2502,7 +2591,7 @@ const CustomerDetailView = ({
 <div class="logo">Fiado Pro <span>Extrato</span></div>
 <div class="header">
   <div><div class="customer-name">${esc(selectedCustomer.name)}</div><div class="customer-phone">${esc(selectedCustomer.phone || '')}</div>${filterInfo}</div>
-  <div class="balance-box"><div class="balance-label">Saldo atual</div><div class="balance-value">${formatCurrency(Math.abs(selectedCustomer.rawBalance))}</div><div style="font-size:11px;color:${saldoColor};font-weight:700;margin-top:2px">${selectedCustomer.rawBalance > 0 ? 'Me devem' : selectedCustomer.rawBalance < 0 ? 'A pagar' : 'Quitado'}</div></div>
+  <div class="balance-box"><div class="balance-label">Saldo atual</div><div class="balance-value">${formatCurrency(Math.abs(selectedCustomer.rawBalance))}</div><div style="font-size:12px;color:${saldoColor};font-weight:700;margin-top:2px">${selectedCustomer.rawBalance > 0 ? 'Me devem' : selectedCustomer.rawBalance < 0 ? 'Você deve' : 'Em dia'}</div></div>
 </div>
 <table><thead><tr><th>Data</th><th>Descrição</th><th>Tipo</th><th style="text-align:right">Valor</th></tr></thead>
 <tbody>${items}</tbody></table>
@@ -2513,7 +2602,7 @@ const CustomerDetailView = ({
     const url = URL.createObjectURL(blob);
     const win = window.open(url, '_blank');
     if (!win) {
-      alert('Ative popups no navegador para imprimir o extrato.');
+      showToast('Permita pop-ups para abrir a impressão do extrato.');
     }
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   };
@@ -2560,22 +2649,21 @@ const CustomerDetailView = ({
           );
         }}
       />
-      {selectedCustomer.email ? <p style={{ margin: 0, fontSize: 13, color: 'var(--fp-muted)' }}>{selectedCustomer.email}</p> : null}
       {selectedCustomer.counterpartClosed ? (
         <p style={{ margin: 0, fontSize: 13, color: 'var(--fp-warn-text)' }}>conta encerrada</p>
       ) : (
         <div className="fp-shortcuts fp-detail-actions">
-          <button type="button" className="fp-quick" onClick={() => { setTransactionType('DEBT'); setEditTransactionData(null); setIsTransactionModalOpen(true); }} aria-label="Me deve" title="Me deve">
+          <button type="button" className="fp-quick" onClick={() => { setTransactionType('DEBT'); setEditTransactionData(null); setIsTransactionModalOpen(true); }} aria-label="Me devem" title="Me devem">
             <span className="fp-quick-pill fp-quick-pill--debt"><ArrowUpRight size={22} strokeWidth={1.5} color="#fff" /></span>
-            <span className="fp-quick-label">Me deve</span>
+            <span className="fp-quick-label">Me devem</span>
           </button>
-          <button type="button" className="fp-quick" onClick={() => { setTransactionType('PAYMENT'); setEditTransactionData(null); setIsTransactionModalOpen(true); }} aria-label="Me pagaram" title="Me pagaram">
+          <button type="button" className="fp-quick" onClick={() => { setTransactionType('PAYMENT'); setEditTransactionData(null); setIsTransactionModalOpen(true); }} aria-label="Recebi" title="Recebi">
             <span className="fp-quick-pill fp-quick-pill--paid"><ArrowDownLeft size={22} strokeWidth={1.5} color="#fff" /></span>
-            <span className="fp-quick-label">Me pagaram</span>
+            <span className="fp-quick-label">Recebi</span>
           </button>
           <button type="button" className="fp-quick" onClick={() => { setTransactionType('ABATIMENTO'); setEditTransactionData(null); setIsTransactionModalOpen(true); }}>
             <span className="fp-quick-pill"><RefreshCcw size={22} strokeWidth={1.5} color="#fff" /></span>
-            <span className="fp-quick-label">Abatimento</span>
+            <span className="fp-quick-label">Dinheiro a devolver</span>
           </button>
           <button type="button" className="fp-quick" onClick={() => { setTransactionType('REFUND'); setEditTransactionData(null); setIsTransactionModalOpen(true); }}>
             <span className="fp-quick-pill"><Undo2 size={22} strokeWidth={1.5} color="#fff" /></span>
@@ -2591,7 +2679,12 @@ const CustomerDetailView = ({
           />
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 relative z-10">
+          <div className="fp-customer-detail-layout grid grid-cols-1 lg:grid-cols-3 gap-8 relative z-10">
+            <div className="fp-customer-hero">
+              <div className="fp-person-avatar">{selectedCustomer.name.trim().charAt(0).toUpperCase()}</div>
+              <div><strong>{selectedCustomer.name}</strong>{selectedCustomer.email ? <span>{selectedCustomer.email}</span> : null}</div>
+              {selectedCustomer.counterpartClosed ? <span className="fp-customer-closed">Conta encerrada</span> : null}
+            </div>
           <div className="lg:col-span-2 space-y-8">
             <div className="fp-card-head">
               <h2>Extrato</h2>
@@ -2627,7 +2720,7 @@ const CustomerDetailView = ({
                       setStartDate('');
                       setEndDate('');
                     }}
-                    className="text-xs font-black text-indigo-600 uppercase hover:underline"
+            className="text-xs font-semibold text-slate-700 uppercase hover:underline"
                   >
                     Limpar filtro
                   </button>
@@ -2649,7 +2742,7 @@ const CustomerDetailView = ({
                   !transactions.some((tx: Transaction) => tx.customerId === selectedCustomer.id) ? (
                     <p className="text-slate-500 font-bold px-4">
                       Nenhuma transação registrada para este cliente ainda. Clique em &quot;Me
-                      deve&quot; ou &quot;Me pagaram&quot; para começar.
+                      devem&quot; ou &quot;Recebi&quot; para começar.
                     </p>
                   ) : (
                     <p className="text-slate-400 font-bold italic">{t.noTransactions}</p>
@@ -2682,7 +2775,7 @@ const CustomerDetailView = ({
                             {overdue ? <span className="fp-chip danger">Vencido</span> : null}
                             {tx.status !== 'CONFIRMED' && (
                               <span
-                                className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase ${tx.status === 'PENDING' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}`}
+                                className={`fp-status-pill ${tx.status === 'PENDING' ? 'pending' : 'danger'}`}
                               >
                                 {tx.status === 'PENDING'
                                   ? 'Pendente'
@@ -2705,7 +2798,7 @@ const CustomerDetailView = ({
                                       );
                                   });
                                 }}
-                                className="text-[9px] font-black px-2 py-0.5 rounded-full uppercase bg-slate-200 text-slate-700"
+                                className="fp-status-pill neutral"
                               >
                                 Cancelar
                               </button>
@@ -2723,7 +2816,7 @@ const CustomerDetailView = ({
                                       );
                                   });
                                 }}
-                                className="text-[9px] font-black px-2 py-0.5 rounded-full uppercase bg-indigo-100 text-indigo-700 hover:bg-indigo-200"
+                                className="fp-status-pill neutral"
                                 title="Reenviar para aprovação"
                               >
                                 Reenviar
@@ -2744,7 +2837,7 @@ const CustomerDetailView = ({
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); setAttachmentToView(tx.attachment || null); }}
-                              className="min-w-11 min-h-11 inline-flex items-center justify-center text-indigo-600 hover:text-indigo-800 transition-colors"
+                              className="min-w-11 min-h-11 inline-flex items-center justify-center text-slate-500 hover:text-slate-900 transition-colors"
                               title={`Ver comprovante: ${tx.attachment.name}`}
                               aria-label={`Ver comprovante: ${tx.attachment.name}`}
                             >
@@ -2769,7 +2862,7 @@ const CustomerDetailView = ({
                               setTransactionType(tx.type);
                               setIsTransactionModalOpen(true);
                             }}
-                            className="p-2 text-slate-400 hover:text-indigo-600 transition-colors"
+                            className="p-2 text-slate-400 hover:text-slate-900 transition-colors"
                           >
                             <Edit3 className="w-4 h-4" />
                           </button>
@@ -2842,7 +2935,7 @@ const CustomerDetailView = ({
                 </button>
                 <button
                   onClick={() => setIsNotesModalOpen(true)}
-                  className="p-2 bg-indigo-50 text-indigo-600 rounded-xl hover:bg-indigo-100 transition-all shadow-sm"
+                  className="p-2 bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 transition-all"
                 >
                   <History className="w-4 h-4" />
                 </button>
@@ -2854,13 +2947,13 @@ const CustomerDetailView = ({
                     value={noteText}
                     onChange={(e) => setNoteText(e.target.value)}
                     placeholder={t.anyDetails}
-                    className="w-full px-5 py-4 bg-slate-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-indigo-500 h-24 resize-none"
+                    className="w-full px-5 py-4 bg-slate-50 border-none rounded-2xl outline-none focus:ring-2 focus:ring-slate-500 h-24 resize-none"
                     style={{ fontSize: 13, fontWeight: 400 }}
                   />
                   <button
                     onClick={handleAddNote}
                     disabled={!noteText.trim()}
-                    className="absolute bottom-3 right-3 p-2 bg-indigo-600 text-white rounded-xl shadow-lg active:scale-95 disabled:opacity-50 disabled:grayscale transition-all"
+                    className="absolute bottom-3 right-3 p-2 bg-slate-900 text-white rounded-xl disabled:opacity-50 transition-all"
                   >
                     <Plus className="w-4 h-4" />
                   </button>
@@ -2879,26 +2972,26 @@ const CustomerDetailView = ({
                     .map((note: CustomerNote) => (
                       <div
                         key={note.id}
-                        className="p-5 bg-slate-50 rounded-2xl border border-slate-100 relative group hover:border-indigo-100 transition-all"
+                        className="p-5 bg-slate-50 rounded-2xl border border-slate-100 relative group"
                       >
                         {editingNoteId === note.id ? (
                           <div className="space-y-3">
                             <textarea
                               value={editingNoteText}
                               onChange={(e) => setEditingNoteText(e.target.value)}
-                              className="w-full p-3 bg-white border border-indigo-200 rounded-xl font-bold text-sm outline-none h-20 resize-none"
+                              className="w-full p-3 bg-white border border-slate-300 rounded-xl font-semibold text-sm outline-none h-20 resize-none"
                               autoFocus
                             />
                             <div className="flex justify-end gap-2">
                               <button
                                 onClick={() => setEditingNoteId(null)}
-                                className="px-3 py-1 text-[10px] font-black uppercase text-slate-400"
+                                className="px-3 py-2 text-xs font-semibold text-slate-600"
                               >
                                 Cancelar
                               </button>
                               <button
                                 onClick={() => handleUpdateNote(note.id)}
-                                className="px-3 py-1 bg-indigo-600 text-white rounded-lg text-[10px] font-black uppercase"
+                                className="px-3 py-2 bg-slate-900 text-white rounded-full text-xs font-semibold"
                               >
                                 Salvar
                               </button>
@@ -2918,7 +3011,7 @@ const CustomerDetailView = ({
                                   setEditingNoteId(note.id);
                                   setEditingNoteText(note.text);
                                 }}
-                                className="p-3 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-500 hover:text-indigo-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                                className="p-3 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-500 hover:text-slate-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-600 focus-visible:ring-offset-2"
                               >
                                 <Edit3 className="w-4 h-4" />
                               </button>
@@ -2940,7 +3033,7 @@ const CustomerDetailView = ({
                                       ),
                                     );
                                 }}
-                                className="p-3 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-500 hover:text-red-500 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+                                className="p-3 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-500 hover:text-red-500 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-600 focus-visible:ring-offset-2"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
@@ -2992,7 +3085,7 @@ const CustomerDetailView = ({
                 height="24"
                 viewBox="0 0 24 24"
                 fill="none"
-                stroke="#6366f1"
+                stroke="var(--fp-navy)"
                 strokeWidth="2.5"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -3034,6 +3127,10 @@ const ProfileView = ({
   onImport,
   onDeleteAccount,
   onDeleteAccountNow,
+  customersCount,
+  eventsCount,
+  customerLimit,
+  eventLimit,
 }: any) => {
   const [editUser, setEditUser] = useState({ ...user });
   const [savingProfile, setSavingProfile] = useState(false);
@@ -3200,7 +3297,7 @@ const ProfileView = ({
         </div>
       </div>
 
-      <UpgradePlano />
+      <UpgradePlano customerCount={customersCount} eventCount={eventsCount} customerLimit={customerLimit} eventLimit={eventLimit} />
 
       <DeleteAccountPanels googleOnly={user?.hasPassword === false} onDelete={onDeleteAccount} onDeleteNow={onDeleteAccountNow} />
     </div>
@@ -4702,21 +4799,27 @@ const App: React.FC = () => {
                 <div className="flex-1 h-px bg-slate-100"></div>
               </div>
               <div className="space-y-3 text-left">
-                <input
+                <label className="block text-sm font-bold text-slate-700">
+                  E-mail
+                  <input
                   type="email"
                   placeholder="E-mail"
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
                   className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-                />
-                <input
+                  />
+                </label>
+                <label className="block text-sm font-bold text-slate-700">
+                  Senha
+                  <input
                   type="password"
                   placeholder="Senha"
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
                   className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-                />
-                {loginError && <p className="text-red-500 text-sm font-bold">{loginError}</p>}
+                  />
+                </label>
+                {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
                 <button
                   onClick={() => handleEmailLogin(loginEmail, loginPassword)}
                   className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-black shadow-xl"
@@ -4747,36 +4850,48 @@ const App: React.FC = () => {
           )}
           {loginMode === 'register' && (
             <div className="space-y-3 text-left">
-              <input
+              <label className="block text-sm font-bold text-slate-700">
+                Seu nome
+                <input
                 type="text"
                 placeholder="Seu nome"
                 value={loginName}
                 onChange={(e) => setLoginName(e.target.value)}
                 className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-              />
-              <input
+                />
+              </label>
+              <label className="block text-sm font-bold text-slate-700">
+                E-mail
+                <input
                 type="email"
                 placeholder="E-mail"
                 value={loginEmail}
                 onChange={(e) => setLoginEmail(e.target.value)}
                 className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-              />
-              <input
+                />
+              </label>
+              <label className="block text-sm font-bold text-slate-700">
+                Telefone com DDD
+                <input
                 id="register-phone"
                 type="tel"
                 placeholder="Telefone com DDD"
                 value={loginPhone}
                 onChange={(e) => setLoginPhone(e.target.value)}
                 className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-              />
-              <input
+                />
+              </label>
+              <label className="block text-sm font-bold text-slate-700">
+                Senha
+                <input
                 type="password"
-                placeholder="Senha (min. 6 caracteres)"
+                placeholder="Senha (min. 8 caracteres)"
                 value={loginPassword}
                 onChange={(e) => setLoginPassword(e.target.value)}
                 className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-              />
-              {loginError && <p className="text-red-500 text-sm font-bold">{loginError}</p>}
+                />
+              </label>
+              {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
               <label
                 style={{
                   display: 'flex',
@@ -4836,14 +4951,17 @@ const App: React.FC = () => {
                   <p className="text-slate-500 text-sm">
                     Digite seu e-mail e enviaremos um link para redefinir sua senha.
                   </p>
-                  <input
+                  <label className="block text-sm font-bold text-slate-700">
+                    E-mail
+                    <input
                     type="email"
                     placeholder="E-mail"
                     value={forgotEmail}
                     onChange={(e) => setForgotEmail(e.target.value)}
                     className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-                  />
-                  {loginError && <p className="text-red-500 text-sm font-bold">{loginError}</p>}
+                    />
+                  </label>
+                  {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
                   <button
                     onClick={handleForgotPassword}
                     className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-black shadow-xl"
@@ -4866,21 +4984,27 @@ const App: React.FC = () => {
           {loginMode === 'reset' && (
             <div className="space-y-3 text-left">
               <p className="text-slate-500 text-sm">Digite sua nova senha.</p>
-              <input
+              <label className="block text-sm font-bold text-slate-700">
+                Nova senha (mín. 8 caracteres)
+                <input
                 type="password"
                 placeholder="Nova senha (min. 8 caracteres)"
                 value={resetNewPassword}
                 onChange={(e) => setResetNewPassword(e.target.value)}
                 className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-              />
-              <input
+                />
+              </label>
+              <label className="block text-sm font-bold text-slate-700">
+                Confirmar nova senha
+                <input
                 type="password"
                 placeholder="Confirmar nova senha"
                 value={resetConfirm}
                 onChange={(e) => setResetConfirm(e.target.value)}
                 className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-              />
-              {loginError && <p className="text-red-500 text-sm font-bold">{loginError}</p>}
+                />
+              </label>
+              {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
               <button
                 onClick={handleResetPassword}
                 className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-black shadow-xl"
@@ -5016,7 +5140,8 @@ const App: React.FC = () => {
           )}
           {activeView === AppView.CUSTOMERS && (
             <div className="space-y-6">
-              <div className="flex flex-col md:flex-row justify-between items-center gap-4">
+              <p style={{ margin: 0, fontSize: 13, color: 'var(--fp-muted)' }}>{customers.length} de {Number.isFinite(plan.maxCustomers) ? plan.maxCustomers : 'ilimitado'} clientes</p>
+              <div className="fp-people-head flex flex-col md:flex-row justify-between items-center gap-4">
                 <SearchField
                   label={t.searchPlaceholder}
                   value={searchTerm}
@@ -5024,29 +5149,35 @@ const App: React.FC = () => {
                 />
                 <button
                   onClick={() => setIsCustomerModalOpen(true)}
-                  className="w-full md:w-auto flex items-center justify-center gap-2 bg-indigo-600 text-white px-8 py-4 rounded-2xl font-black text-lg shadow-lg active:scale-95 transition-all"
+                  className="fp-btn fp-btn-primary fp-people-add"
                 >
                   <UserPlus className="w-6 h-6" /> {t.addCustomer}
                 </button>
               </div>
+              {searchTerm && !customersWithBalance.some((c) => c.name.toLowerCase().includes(searchTerm.toLowerCase())) && (
+                <div role="status"><p>Ninguém encontrado</p><button type="button" onClick={() => setIsCustomerModalOpen(true)} className="text-indigo-600 font-bold underline">Nova pessoa</button></div>
+              )}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {customersWithBalance
                   .filter((c) => c.name.toLowerCase().includes(searchTerm.toLowerCase()))
                   .map((c) => (
                     <div
                       key={c.id}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigateToCustomer(c.id); } }}
                       onClick={() => navigateToCustomer(c.id)}
-                      className="bg-white p-8 rounded-t42xl border border-slate-200 hover:border-indigo-300 transition-all cursor-pointer group"
+                      className="fp-card fp-person-card"
                     >
                       <div className="flex items-center gap-5 mb-8">
-                        <div className="w-16 h-16 bg-indigo-50 rounded-2xl flex items-center justify-center text-indigo-600 font-black text-2xl group-hover:bg-indigo-600 group-hover:text-white transition-all shadow-sm">
+                        <div className="fp-person-avatar">
                           {c.name.charAt(0)}
                         </div>
                         <div>
-                          <h3 className="text-lg font-black text-slate-900 group-hover:text-indigo-600 transition-colors">
+                          <h3 className="fp-person-name">
                             {c.name}
                           </h3>
-                          <p className="text-xs text-slate-400 font-bold">{c.phone ? formatPhoneDisplay(c.phone) : ''}</p>
+                          <p className="text-sm text-slate-600">{c.phone ? formatPhoneDisplay(c.phone) : ''}</p>
                           {c.counterpartClosed && (
                             <p className="text-xs font-bold text-amber-700">conta encerrada</p>
                           )}
@@ -5054,16 +5185,12 @@ const App: React.FC = () => {
                       </div>
                       <div className="pt-6 border-t border-slate-50 flex justify-between items-end">
                         <div>
-                          <p className="text-[10px] text-slate-400 font-black uppercase tracking-[0.2em] mb-1">
-                            {t.pendingBalance}
-                          </p>
-                          <p
-                            className={`text-2xl font-black ${c.rawBalance > 0 ? 'text-red-600' : c.rawBalance < 0 ? 'text-green-600' : 'text-slate-400'}`}
-                          >
+                          <p className="text-xs text-slate-600 font-semibold mb-1">Saldo atual</p>
+                          <p className={`fp-person-balance ${c.rawBalance > 0 ? 'debt' : c.rawBalance < 0 ? 'credit' : 'zero'}`}>
                             {balanceDirection(c.rawBalance, formatCurrency).text}
                           </p>
                         </div>
-                        <ChevronRight className="w-6 h-6 text-slate-200 group-hover:text-indigo-600 transition-all" />
+                        <ChevronRight className="w-6 h-6 text-slate-500 transition-all" />
                       </div>
                     </div>
                   ))}
@@ -5141,6 +5268,7 @@ const App: React.FC = () => {
               t={t}
               setTransactions={setTransactions}
               setDebts={setDebts}
+              eventLimit={plan.maxEvents}
             />
           )}
           {activeView === AppView.EVENT_DETAIL && (
@@ -5255,7 +5383,7 @@ const App: React.FC = () => {
           {activeView === AppView.MY_DEBTS && <MinhasDividas formatCurrency={formatCurrency} />}
           {activeView === AppView.AUDIT_LOG && <AuditLogView auditLog={auditLog} t={t} />}
           {activeView === AppView.INSIGHTS && (
-            <div className="space-y-6 animate-in fade-in duration-500">
+            <div className="space-y-6 animate-in fade-in duration-200">
               <div className="bg-indigo-900 text-white p-10 rounded-t42xl shadow-xl">
                 <h2 className="text-3xl font-black mb-4 flex items-center gap-3">
                   <Sparkles className="w-8 h-8 text-amber-400" /> {t.insights}
@@ -5263,6 +5391,7 @@ const App: React.FC = () => {
                 <p className="text-indigo-200 text-lg mb-8 leading-relaxed">
                   {t.aiBusinessDescription}
                 </p>
+                <p className="text-sm text-indigo-100 mb-5">Veja sinais do seu movimento e ideias para organizar as cobranças.</p>
                 <button
                   onClick={async () => {
                     setIsAILoading(true);
@@ -5309,6 +5438,10 @@ const App: React.FC = () => {
               onImport={handleImportData}
               onDeleteAccount={handleDeleteAccount}
               onDeleteAccountNow={handleDeleteAccountNow}
+              customersCount={customers.length}
+              eventsCount={events.length}
+              customerLimit={plan.maxCustomers}
+              eventLimit={plan.maxEvents}
             />
           )}
 
@@ -5366,7 +5499,7 @@ const App: React.FC = () => {
         )}
 
         {isQuickAddOpen && (
-          <FullScreenModal>
+          <FullScreenModal onClose={() => { setIsQuickAddOpen(false); setQuickAddSearch(''); setQuickAddStep(1); }}>
             <div
               className="fp-page-slide"
               style={{
@@ -5383,8 +5516,8 @@ const App: React.FC = () => {
                   quickAddStep === 1
                     ? 'Acesso rápido'
                     : quickAddType === 'DEBT'
-                      ? 'Me deve — selecione o cliente'
-                      : 'Me pagaram — selecione o cliente'
+                      ? 'Me devem — selecione o cliente'
+                      : 'Recebi — selecione o cliente'
                 }
                 onBack={() => {
                   if (quickAddStep === 2) {
@@ -5405,14 +5538,14 @@ const App: React.FC = () => {
                         {
                           type: 'DEBT' as const,
                           icon: <ArrowUpRight size={22} strokeWidth={1.5} color="#fff" />,
-                          label: 'Me deve',
+                          label: 'Me devem',
                           sub: 'Registrar fiado',
                           pillClass: 'fp-quick-pill fp-quick-pill--debt',
                         },
                         {
                           type: 'PAYMENT' as const,
                           icon: <ArrowDownLeft size={22} strokeWidth={1.5} color="#fff" />,
-                          label: 'Me pagaram',
+                          label: 'Recebi',
                           sub: 'Registrar recebimento',
                           pillClass: 'fp-quick-pill fp-quick-pill--paid',
                         },
@@ -5640,7 +5773,7 @@ const App: React.FC = () => {
         )}
 
         {isNotesModalOpen && selectedCustomer && (
-          <FullScreenModal>
+          <FullScreenModal onClose={() => setIsNotesModalOpen(false)}>
             <div
               className="fp-page-slide"
               style={{
@@ -5937,7 +6070,7 @@ const App: React.FC = () => {
         )}
 
         {(isCustomerModalOpen || isEditCustomerModalOpen) && (
-          <FullScreenModal>
+          <FullScreenModal onClose={() => { setDuplicateCustomer(null); setCustomerFormWarning(''); setIsCustomerModalOpen(false); setIsEditCustomerModalOpen(false); setPendingTransactionAfterCreate(false); setPendingNewCustomerName(''); }}>
             <div
               className="fp-page-slide"
               style={{
@@ -6253,7 +6386,7 @@ const App: React.FC = () => {
         )}
 
         {isTransactionModalOpen && (
-          <FullScreenModal>
+          <FullScreenModal onClose={() => { setIsTransactionModalOpen(false); setInstallmentPreFill(null); }}>
             <div
               className="fp-page-slide"
               style={{
@@ -6270,11 +6403,11 @@ const App: React.FC = () => {
                   editTransactionData
                     ? 'Editar lançamento'
                     : transactionType === 'DEBT'
-                      ? t.addDebt
+                      ? 'Me devem'
                       : transactionType === 'PAYMENT'
-                        ? t.addPayment
+                        ? 'Recebi'
                         : transactionType === 'ABATIMENTO'
-                          ? 'Abatimento'
+                          ? 'Dinheiro a devolver'
                           : transactionType === 'REFUND'
                             ? 'Devolução'
                             : t.addPayment
@@ -6295,14 +6428,14 @@ const App: React.FC = () => {
                   )}
                   <form noValidate onSubmit={addTransaction} className="fp-entry space-y-6">
                     {installmentPreFill && (
-                      <div className="flex items-center gap-3 p-4 bg-indigo-50 rounded-2xl border border-indigo-100">
+                      <div className="flex items-center gap-3 p-4 bg-slate-100 rounded-2xl border border-slate-200">
                         <svg
                           xmlns="http://www.w3.org/2000/svg"
                           width="20"
                           height="20"
                           viewBox="0 0 24 24"
                           fill="none"
-                          stroke="#6366f1"
+                          stroke="var(--fp-navy)"
                           strokeWidth="2.5"
                           strokeLinecap="round"
                           strokeLinejoin="round"
@@ -6312,7 +6445,7 @@ const App: React.FC = () => {
                           <line x1="8" y1="2" x2="8" y2="6" />
                           <line x1="3" y1="10" x2="21" y2="10" />
                         </svg>
-                        <p className="text-xs font-black text-indigo-700">
+                        <p className="text-sm font-semibold text-slate-700">
                           Pagamento de parcela {installmentPreFill.installmentNumber} pré-preenchido
                         </p>
                       </div>
@@ -6330,7 +6463,7 @@ const App: React.FC = () => {
                           setCurrentAmountValue(next);
                           if (amountError) setAmountError('');
                         }}
-                        className="w-full px-5 py-4 bg-white border border-[#EAEAE5] rounded-xl text-base font-medium focus:outline-none focus:border-[#2B2F77]"
+                        className="w-full px-5 py-4 bg-white border border-[#EAEAE5] rounded-xl text-base font-medium focus:outline-none focus:border-[#1B2450]"
                       />
                       {amountError ? (
                         <p role="alert" className="text-sm font-bold text-red-600 mt-2">
@@ -6347,8 +6480,8 @@ const App: React.FC = () => {
                               setCurrentAmountValue(valor);
                               setAmountError('');
                             }}
-                            className="mt-3 w-full py-3 rounded-2xl font-black text-base text-white"
-                            style={{ background: '#2B2F77' }}
+                            className="mt-3 w-full min-h-12 py-3 rounded-full font-semibold text-base text-white"
+                            style={{ background: 'var(--fp-navy)' }}
                           >
                             Quitar
                           </button>
@@ -6378,7 +6511,7 @@ const App: React.FC = () => {
                           setDraftDescription(e.target.value);
                           if (descriptionError) setDescriptionError('');
                         }}
-                        className="w-full px-5 py-4 bg-white border-2 border-[#CCD2E9] rounded-t42md font-bold focus:outline-none focus:border-[#5967D8]"
+                        className="w-full px-5 py-4 bg-white border-2 border-[#CCD2E9] rounded-t42md font-bold focus:outline-none focus:border-[#1B2450]"
                       />
                       {descriptionError ? (
                         <p role="alert" className="text-sm font-bold text-red-600 mt-2">
@@ -6386,7 +6519,7 @@ const App: React.FC = () => {
                         </p>
                       ) : null}
                       {transactionType === 'ABATIMENTO' && (
-                        <p className="text-xs text-purple-600 font-bold mt-1">
+                          <p className="text-xs text-slate-600 font-bold mt-1">
                           Ex: Recebido em mercadoria, serviço prestado, troca, etc.
                         </p>
                       )}
@@ -6400,7 +6533,7 @@ const App: React.FC = () => {
                       <select
                         name="eventId"
                         defaultValue={editTransactionData?.eventId || ''}
-                        className="w-full px-5 py-3 bg-white border-2 border-[#CCD2E9] rounded-t42md font-bold focus:outline-none focus:border-[#5967D8]"
+                        className="w-full px-5 py-3 bg-white border-2 border-[#CCD2E9] rounded-t42md font-bold focus:outline-none focus:border-[#1B2450]"
                       >
                         <option value="">Nenhum evento</option>
                         {/* Alteração crítica: Mostrar TODOS os eventos para permitir vínculo retroativo */}
@@ -6419,7 +6552,7 @@ const App: React.FC = () => {
                           ariaLabel={t.dueDate}
                           value={dueDateInput}
                           onChange={setDueDateInput}
-                          className="w-full px-5 py-3 bg-white border-2 border-[#CCD2E9] rounded-t42md font-bold focus:outline-none focus:border-[#5967D8]"
+                          className="w-full px-5 py-3 bg-white border-2 border-[#CCD2E9] rounded-t42md font-bold focus:outline-none focus:border-[#1B2450]"
                         />
                       </div>
                     ) : (
@@ -6429,7 +6562,7 @@ const App: React.FC = () => {
                         </label>
                         <select
                           name="paymentMethod"
-                          className="w-full px-5 py-3 bg-white border-2 border-[#CCD2E9] rounded-t42md font-bold focus:outline-none focus:border-[#5967D8]"
+                          className="w-full px-5 py-3 bg-white border-2 border-[#CCD2E9] rounded-t42md font-bold focus:outline-none focus:border-[#1B2450]"
                         >
                           <option value="PIX">Pix</option>
                           <option value="CREDIT_CARD">Cartão Crédito</option>
@@ -6499,7 +6632,7 @@ const App: React.FC = () => {
                                 <label className="fp-label">
                                   Valor/parcela
                                 </label>
-                                <p className="px-4 py-3 bg-white rounded-xl font-black text-lg text-indigo-600">
+                                <p className="px-4 py-3 bg-white rounded-xl font-black text-lg text-slate-800">
                                   {currentAmountValue != null && currentAmountValue > 0 ? (
                                     formatCurrency(
                                       Math.round(
@@ -6610,7 +6743,7 @@ const App: React.FC = () => {
         )}
 
         {isUpgradeModalOpen && canShowCheckout() && (
-          <FullScreenModal>
+          <FullScreenModal onClose={() => { setPlanLimitReason(null); setIsUpgradeModalOpen(false); }}>
             <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-[200] flex items-center justify-center p-4">
               <div className="bg-white w-full max-w-2xl rounded-t42xl shadow-2xl p-10 space-y-8 animate-in zoom-in overflow-y-auto max-h-[90vh]">
                 {planLimitReason && (
@@ -6721,7 +6854,7 @@ const App: React.FC = () => {
         )}
 
         {isEventModalOpen && (
-          <FullScreenModal>
+          <FullScreenModal onClose={() => setIsEventModalOpen(false)}>
             <div
               className="fp-page-slide"
               style={{

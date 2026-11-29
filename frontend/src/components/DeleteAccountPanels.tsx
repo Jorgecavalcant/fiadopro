@@ -112,7 +112,7 @@ export default function DeleteAccountPanels({ googleOnly, onDelete, onDeleteNow 
       </div>
 
       {step > 0 && (
-        <FullScreenModal>
+        <FullScreenModal onClose={closeAll}>
           <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-[200] flex items-center justify-center p-4">
             <div className="bg-white w-full max-w-md rounded-t42xl shadow-2xl p-10 space-y-6">
               {step === 1 && (
@@ -200,7 +200,7 @@ export default function DeleteAccountPanels({ googleOnly, onDelete, onDeleteNow 
       )}
 
       {secretOpen && (
-        <FullScreenModal>
+        <FullScreenModal onClose={closeAll}>
           <div
             role="dialog"
             aria-modal="true"
@@ -253,7 +253,7 @@ export default function DeleteAccountPanels({ googleOnly, onDelete, onDeleteNow 
       )}
 
       {immediateOpen && (
-        <FullScreenModal>
+        <FullScreenModal onClose={closeAll}>
           <div
             role="dialog"
             aria-modal="true"

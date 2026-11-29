@@ -21,7 +21,7 @@ function Chart({ data }: { data: Point[] }) {
           <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: 'var(--fp-muted)', fontSize: 10 }} tickFormatter={(value: string) => value.slice(0, 5)} interval={2} />
           <Tooltip formatter={(value: number) => value} />
           <Bar dataKey="Offered" name="Me devem" fill="#ef4444" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="Received" name="Me pagaram" fill="#22c55e" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="Received" name="Recebi" fill="#0B5C38" radius={[4, 4, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -192,8 +192,8 @@ export function HomePanel({
           </div>
           <div className="fp-shortcut-card">
             <div className="fp-shortcuts">
-              <QuickAction icon={Plus} label="Me deve" tone="debt" onClick={onNewDebt} />
-              <QuickAction icon={ArrowDownLeft} label="Me pagaram" tone="paid" onClick={onReceive} />
+              <QuickAction icon={Plus} label="Me devem" tone="debt" onClick={onNewDebt} />
+              <QuickAction icon={ArrowDownLeft} label="Recebi" tone="paid" onClick={onReceive} />
               <QuickAction icon={SquareSplitHorizontal} label="Dividir conta" onClick={onSplit} />
               <QuickAction icon={UserPlus} label="Novo cliente" onClick={onNewCustomer} />
             </div>
@@ -217,7 +217,7 @@ export function HomePanel({
                 Ver tudo
               </button>
             </div>
-            {attention.map((item) => (
+            {attention.slice(0, 3).map((item) => (
               <button key={item.customerId} type="button" className="fp-attention-row" onClick={() => onOpenCustomer?.(item.customerId)}>
                 <IconCircle icon={iconFor(item.kind)} tone={item.kind === 'overdue' ? 'danger' : item.kind === 'dueSoon' ? 'warn' : 'ok'} />
                 <span className="fp-list-grow">
@@ -254,7 +254,7 @@ export function HomePanel({
               <strong className="fp-amt-debt">{money(launched)}</strong>
             </div>
             <div>
-              <p>Me pagaram</p>
+              <p>Recebi</p>
               <strong className="fp-amt-paid">{money(received)}</strong>
             </div>
             <div>
@@ -263,7 +263,7 @@ export function HomePanel({
             </div>
           </div>
           <div className="fp-chart-mobile">
-            <p className="fp-legend">Me devem e Me pagaram · últimos 14 dias</p>
+            <p className="fp-legend">Me devem e Recebi · últimos 14 dias</p>
             <Chart data={evolution} />
           </div>
           <div className="fp-month-fill">
@@ -280,7 +280,7 @@ export function HomePanel({
             <div
               className="fp-progress"
               role="img"
-              aria-label="Me pagaram sobre Me devem"
+              aria-label="Recebi sobre Me devem"
             >
               <span
                 style={{
@@ -288,7 +288,7 @@ export function HomePanel({
                 }}
               />
             </div>
-            <p className="fp-legend">Me pagaram sobre Me devem</p>
+            <p className="fp-legend">Recebi sobre Me devem</p>
           </div>
         </article>
         <article className="fp-card fp-chart-desk">
