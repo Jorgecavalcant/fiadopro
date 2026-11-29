@@ -41,6 +41,7 @@ describe('marketing no admin', () => {
       'Lançamentos',
       'Registro',
       'Contas encerradas',
+      'IA',
     ]);
     expect(document.body.textContent).toContain('Painel administrativo');
     act(() => root.unmount());

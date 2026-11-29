@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Users,
+  Bot,
   BarChart3,
   ClipboardList,
   Archive,
@@ -25,11 +26,12 @@ import { AdminTransactionsTab } from './AdminTransactionsTab';
 import { MarketingTab } from './marketing/MarketingTab';
 import './marketing/marketing.css';
 import { BLOCK_REASON_LABEL } from './adminLabels';
+import AdminAIConfig from './AdminAIConfig';
 
 /* ============================================================
  * Tipos (espelham o envelope { success, ... } do backend /api/admin/*)
  * ============================================================ */
-type AdminTab = 'users' | 'overview' | 'grants' | 'marketing' | 'transactions' | 'audit' | 'closed';
+type AdminTab = 'users' | 'overview' | 'grants' | 'marketing' | 'transactions' | 'audit' | 'closed' | 'ai';
 
 interface AdminUser {
   id: string;
@@ -72,6 +74,7 @@ const AdminPanel: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => 
     { id: 'transactions', label: 'Lançamentos', icon: ListOrdered },
     { id: 'audit', label: 'Registro', icon: ClipboardList },
     { id: 'closed', label: 'Contas encerradas', icon: Archive },
+    { id: 'ai', label: 'IA', icon: Bot },
   ];
 
   return (
@@ -104,6 +107,7 @@ const AdminPanel: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => 
       {tab === 'transactions' && <AdminTransactionsTab />}
       {tab === 'audit' && <AdminAuditTab />}
       {tab === 'closed' && <AdminClosedTab />}
+      {tab === 'ai' && <AdminAIConfig />}
     </div>
   );
 };

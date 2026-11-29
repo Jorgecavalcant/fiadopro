@@ -8,6 +8,8 @@ interface AiConfigState {
   chat_model: string;
   vision_model: string;
   enabled: boolean;
+  chat_fallbacks: string[];
+  vision_fallbacks: string[];
 }
 
 interface ApiErrorBody {
@@ -67,6 +69,8 @@ const AdminAIConfig: React.FC = () => {
         chatModel: config.chat_model,
         visionModel: config.vision_model,
         enabled: config.enabled,
+        chatFallbacks: config.chat_fallbacks,
+        visionFallbacks: config.vision_fallbacks,
       });
       setConfig(result.config);
       setSavedAt(Date.now());
@@ -171,6 +175,15 @@ const AdminAIConfig: React.FC = () => {
           marginBottom: 16,
         }}
       />
+
+      <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+        Reservas de chat (uma por linha)
+      </label>
+      <textarea aria-label="Reservas de chat" rows={2} value={config.chat_fallbacks.join('\n')} onChange={(e) => setConfig({ ...config, chat_fallbacks: e.target.value.split('\n').map((v) => v.trim()).filter(Boolean) })} style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid #E2E8F0', fontSize: 13, marginBottom: 16 }} />
+      <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+        Reservas de visão (uma por linha)
+      </label>
+      <textarea aria-label="Reservas de visão" rows={2} value={config.vision_fallbacks.join('\n')} onChange={(e) => setConfig({ ...config, vision_fallbacks: e.target.value.split('\n').map((v) => v.trim()).filter(Boolean) })} style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid #E2E8F0', fontSize: 13, marginBottom: 16 }} />
 
       <label
         style={{
