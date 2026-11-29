@@ -4,7 +4,7 @@ const PrivacyPolicy: React.FC = () => {
   return (
     <div
       style={{
-        maxWidth: 720,
+        maxWidth: '70ch',
         margin: '0 auto',
         padding: '40px 24px',
         fontFamily: 'system-ui, -apple-system, sans-serif',
@@ -19,7 +19,7 @@ const PrivacyPolicy: React.FC = () => {
             display: 'inline-flex',
             alignItems: 'center',
             gap: 6,
-            color: '#4f46e5',
+            color: 'var(--fp-navy)',
             textDecoration: 'none',
             fontSize: 14,
             fontWeight: 600,
@@ -108,7 +108,7 @@ const PrivacyPolicy: React.FC = () => {
         <p>
           Para excluir a conta, use Meu Perfil → Zona de Perigo → Cancelar Conta no app.
           Também é possível pedir pelo e-mail{' '}
-          <a href="mailto:contato@tech42.com.br" style={{ color: '#4f46e5' }}>
+          <a href="mailto:contato@tech42.com.br" style={{ color: 'var(--fp-navy)' }}>
             contato@tech42.com.br
           </a>
           , inclusive para pedir a exclusão dos registros antes dos 30 dias. Cobranças já
@@ -136,7 +136,7 @@ const PrivacyPolicy: React.FC = () => {
         </p>
         <p style={{ marginTop: 8 }}>
           <strong>E-mail:</strong>{' '}
-          <a href="mailto:contato@tech42.com.br" style={{ color: '#4f46e5' }}>
+          <a href="mailto:contato@tech42.com.br" style={{ color: 'var(--fp-navy)' }}>
             contato@tech42.com.br
           </a>
         </p>

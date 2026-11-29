@@ -19,7 +19,7 @@ const DeleteAccount: React.FC = () => {
             display: 'inline-flex',
             alignItems: 'center',
             gap: 6,
-            color: '#4f46e5',
+            color: 'var(--fp-navy)',
             textDecoration: 'none',
             fontSize: 14,
             fontWeight: 600,

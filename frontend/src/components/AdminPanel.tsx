@@ -17,6 +17,8 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { adminFetch } from './adminApi';
+import { confirmDialog } from '../utils/confirmDialog';
+import { showToast } from '../utils/toast';
 import { AdminAuditTab } from './AdminAuditTab';
 import { AdminBlockDialog } from './AdminBlockDialog';
 import { AdminClosedTab } from './AdminClosedTab';
@@ -225,11 +227,11 @@ const UsersTab: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => {
   };
 
   const resetPassword = async (user: AdminUser) => {
-    if (!window.confirm(`Enviar e-mail de redefinição de senha para ${user.email}?`)) return;
+    if (!(await confirmDialog(`Enviar e-mail de redefinição de senha para ${user.email}?`, 'Enviar e-mail'))) return;
     setSavingId(user.id);
     try {
       await adminFetch(`/users/${user.id}/reset-password`, { method: 'POST' });
-      window.alert('E-mail de redefinição enviado.');
+      void showToast('E-mail de redefinição enviado.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao solicitar redefinição de senha');
     } finally {

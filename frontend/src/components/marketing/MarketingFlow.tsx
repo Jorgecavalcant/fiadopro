@@ -5,6 +5,7 @@ import { ContractStep } from './ContractStep';
 import { ReviewStep } from './ReviewStep';
 import { SponsorStep } from './SponsorStep';
 import { sponsorFetch } from './sponsorApi';
+import { confirmDialog } from '../../utils/confirmDialog';
 import './wizard.css';
 
 const STEPS = ['Patrocinador', 'Contrato', 'Arte', 'Revisar e gerar contrato'] as const;
@@ -52,7 +53,7 @@ export function MarketingFlow({
   }
 
   async function cancelDraft() {
-    if (!window.confirm('Cancelar este rascunho?')) return;
+    if (!(await confirmDialog('Cancelar este rascunho? Essa ação descarta as alterações não salvas.', 'Cancelar rascunho'))) return;
     if (contract) {
       setBusy(true);
       try {

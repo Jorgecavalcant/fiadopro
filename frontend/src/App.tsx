@@ -105,6 +105,8 @@ import { Keyboard } from '@capacitor/keyboard';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { hapticMedium, hapticSuccess } from './utils/haptics';
 import { showToast } from './utils/toast';
+import { confirmDialog } from './utils/confirmDialog';
+import { filterOwnerExpenses, type ExpensePeriod } from './utils/ownerExpenses';
 import { mapAuthUser } from './services/sessionUser';
 import { createEvent, updateEvent, deleteEvent, loadUserEvents, migrateUserEvents, readPendingEvents, savePendingEvents } from './services/eventsService';
 import { canShowCheckout } from './utils/androidStore';
@@ -222,14 +224,14 @@ const scoreCategory = (score: number, t: any) => {
 // AdBanner component
 const AdBanner = ({ onUpgrade, t }: { onUpgrade: () => void; t: any }) => (
   <div className="w-full bg-amber-50 border-b border-amber-200 flex items-center justify-center h-10 text-xs text-amber-700 font-medium shrink-0 px-4 gap-3">
-    <span className="bg-amber-200 px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider">
+    <span className="bg-amber-200 px-2 py-0.5 rounded text-xs font-bold uppercase tracking-wider">
       Anúncio
     </span>
     <span className="hidden sm:inline">{t.adBannerText}</span>
     {canShowCheckout() && (
       <button
         onClick={onUpgrade}
-        className="text-indigo-600 font-black hover:underline whitespace-nowrap"
+        className="text-[var(--fp-navy)] font-bold hover:underline whitespace-nowrap"
       >
         {t.subscribePro}
       </button>
@@ -249,19 +251,31 @@ const MyExpensesView = ({
   formatCurrency: (v: number) => string;
   t: any;
 }) => {
-  const pending = ownerExpenses.filter((e) => !e.isPaid);
-  const paid = ownerExpenses.filter((e) => e.isPaid);
+  const [period, setPeriod] = useState<ExpensePeriod>('month');
+  const [customStart, setCustomStart] = useState('');
+  const [customEnd, setCustomEnd] = useState('');
+  const periodExpenses = filterOwnerExpenses(ownerExpenses, period, new Date(), customStart, customEnd);
+  const pending = periodExpenses.filter((e) => !e.isPaid);
+  const paid = periodExpenses.filter((e) => e.isPaid);
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-black text-slate-900">{t.myExpenses}</h2>
+        <h2 className="text-2xl font-bold text-slate-900">{t.myExpenses}</h2>
         <span className="text-sm font-bold text-slate-400">
           {ownerExpenses.length} despesa{ownerExpenses.length !== 1 ? 's' : ''}
         </span>
       </div>
+      <section className="rounded-2xl bg-[var(--fp-navy)] text-white p-5" aria-label="Resumo do período">
+        <label htmlFor="expense-period" className="block text-sm opacity-90">Período</label>
+        <select id="expense-period" value={period} onChange={(event) => setPeriod(event.target.value as ExpensePeriod)} className="mt-2 min-h-11 rounded-lg px-3 text-slate-900">
+          <option value="month">Este mês</option><option value="previous">Mês anterior</option><option value="custom">Personalizado</option>
+        </select>
+        {period === 'custom' && <div className="mt-3 flex flex-wrap gap-3"><label>De <input aria-label="Data inicial" type="date" value={customStart} onChange={(event) => setCustomStart(event.target.value)} className="min-h-11 rounded px-2 text-slate-900" /></label><label>Até <input aria-label="Data final" type="date" value={customEnd} onChange={(event) => setCustomEnd(event.target.value)} className="min-h-11 rounded px-2 text-slate-900" /></label></div>}
+        <p className="mt-4 text-sm">Total do período</p><p className="text-3xl font-bold">{formatCurrency(periodExpenses.reduce((sum, expense) => sum + Number(expense.amount || 0), 0))}</p>
+      </section>
       {pending.length > 0 && (
         <div className="space-y-3">
-          <h3 className="text-xs font-black uppercase tracking-widest text-slate-400">
+          <h3 className="text-xs font-bold uppercase tracking-widest text-slate-400">
             {t.ownerExpensePending}
           </h3>
           {pending.map((exp) => (
@@ -270,17 +284,17 @@ const MyExpensesView = ({
               className="bg-white p-6 rounded-3xl border border-amber-200 shadow-sm flex items-center justify-between gap-4"
             >
               <div className="flex-1 min-w-0">
-                <p className="font-black text-slate-900 truncate">{exp.description}</p>
+                <p className="font-bold text-slate-900 truncate">{exp.description}</p>
                 <p className="text-xs text-slate-400 font-bold mt-1">
                   {exp.eventName} · {formatBrDate(exp.date)}
                 </p>
               </div>
               <div className="text-right shrink-0">
-                <p className="text-xl font-black text-red-600">{formatCurrency(exp.amount)}</p>
+                <p className="text-xl font-bold text-red-600">{formatCurrency(exp.amount)}</p>
                 <button
-                  onClick={() => {
+                  onClick={async () => {
                     if (
-                      confirm(
+                      await confirmDialog(
                         `Confirmar pagamento de ${formatCurrency(exp.amount)} para ${exp.eventName}?`,
                       )
                     ) {
@@ -291,7 +305,7 @@ const MyExpensesView = ({
                       );
                     }
                   }}
-                  className="mt-2 px-4 py-2 bg-green-600 text-white text-xs font-black rounded-xl hover:bg-green-700 transition-all"
+                  className="mt-2 px-4 py-2 bg-green-600 text-white text-xs font-bold rounded-xl hover:bg-green-700 transition-all"
                 >
                   {t.payNow}
                 </button>
@@ -302,7 +316,7 @@ const MyExpensesView = ({
       )}
       {paid.length > 0 && (
         <div className="space-y-3">
-          <h3 className="text-xs font-black uppercase tracking-widest text-slate-400">
+          <h3 className="text-xs font-bold uppercase tracking-widest text-slate-400">
             {t.ownerExpensePaid}
           </h3>
           {paid.map((exp) => (
@@ -311,13 +325,13 @@ const MyExpensesView = ({
               className="bg-slate-50 p-6 rounded-3xl border border-slate-100 flex items-center justify-between gap-4 opacity-70"
             >
               <div className="flex-1 min-w-0">
-                <p className="font-black text-slate-700 truncate">{exp.description}</p>
+                <p className="font-bold text-slate-700 truncate">{exp.description}</p>
                 <p className="text-xs text-slate-400 font-bold mt-1">
                   {exp.eventName} · {formatBrDate(exp.date)}
                 </p>
               </div>
               <div className="text-right shrink-0">
-                <p className="text-lg font-black text-slate-400">{formatCurrency(exp.amount)}</p>
+                <p className="text-lg font-bold text-slate-400">{formatCurrency(exp.amount)}</p>
                 <p className="text-xs text-green-600 font-bold mt-1">✓ {t.ownerExpensePaid}</p>
               </div>
             </div>
@@ -729,7 +743,7 @@ const CustomerManagementView = ({
                   justifyContent: 'center',
                   padding: '0 5px',
                   background: activeTab === tab.id ? 'rgba(255,255,255,0.25)' : '#EEF2FF',
-                  color: activeTab === tab.id ? 'white' : '#6366F1',
+                  color: activeTab === tab.id ? 'white' : 'var(--fp-navy)',
                 }}
               >
                 {tab.badge}
@@ -829,7 +843,7 @@ const CustomerManagementView = ({
                         justifyContent: 'center',
                         fontWeight: 900,
                         fontSize: 18,
-                        color: '#6366F1',
+                        color: 'var(--fp-navy)',
                         flexShrink: 0,
                       }}
                     >
@@ -926,7 +940,7 @@ const CustomerManagementView = ({
                     ? '#64748B'
                     : index === 2
                       ? '#92400E'
-                      : '#6366F1';
+                      : 'var(--fp-navy)';
               return (
                 <div
                   key={c.id}
@@ -980,7 +994,7 @@ const CustomerManagementView = ({
                       justifyContent: 'center',
                       fontWeight: 900,
                       fontSize: 17,
-                      color: '#6366F1',
+                      color: 'var(--fp-navy)',
                       flexShrink: 0,
                     }}
                   >
@@ -1083,7 +1097,7 @@ const DebtorsListView: React.FC<{
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
-      <h2 className="text-3xl font-black text-slate-900 mb-6">{t.debtorsList}</h2>
+      <h2 className="text-3xl font-bold text-slate-900 mb-6">{t.debtorsList}</h2>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {pendingDebts.map((debt) => {
           const customer = customers.find((c) => c.id === debt.customerId);
@@ -1092,14 +1106,14 @@ const DebtorsListView: React.FC<{
             <div
               key={debt.id}
               onClick={() => navigateToCustomer(debt.customerId)}
-              className="bg-white p-8 rounded-t42xl border border-slate-200 hover:border-indigo-300 transition-all cursor-pointer group"
+              className="bg-white p-8 rounded-t42xl border border-slate-200 hover:border-slate-300 transition-all cursor-pointer group"
             >
               <div className="flex items-center gap-5 mb-8">
-                <div className="w-16 h-16 bg-indigo-50 rounded-2xl flex items-center justify-center text-indigo-600 font-black text-2xl group-hover:bg-indigo-600 group-hover:text-white transition-all shadow-sm">
+                <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center text-[var(--fp-navy)] font-bold text-2xl group-hover:bg-[var(--fp-navy)] group-hover:text-white transition-all shadow-sm">
                   {customer?.name.charAt(0) || '?'}
                 </div>
                 <div>
-                  <h3 className="text-lg font-black text-slate-900 group-hover:text-indigo-600 transition-colors">
+                  <h3 className="text-lg font-bold text-slate-900 group-hover:text-[var(--fp-navy)] transition-colors">
                     {customer?.name || t.unknownCustomer}
                   </h3>
                   <p className="text-xs text-slate-400 font-bold">
@@ -1109,10 +1123,10 @@ const DebtorsListView: React.FC<{
               </div>
               <div className="pt-6 border-t border-slate-50 flex justify-between items-end">
                 <div>
-                  <p className="text-[10px] text-slate-400 font-black uppercase tracking-[0.2em] mb-1">
+                  <p className="text-xs text-slate-400 font-bold uppercase tracking-[0.2em] mb-1">
                     {t.amountDue}
                   </p>
-                  <p className={`text-2xl font-black text-rose-500`}>
+                  <p className={`text-2xl font-bold text-rose-500`}>
                     {formatCurrency(debt.amount)}
                   </p>
                 </div>
@@ -2270,17 +2284,17 @@ const InstallmentGroupCard = ({
             </svg>
           </div>
           <div>
-            <p className="font-black text-slate-900 text-base">{group.baseDescription}</p>
+            <p className="font-bold text-slate-900 text-base">{group.baseDescription}</p>
             <div className="flex items-center gap-2 mt-1 flex-wrap">
               <span className="text-xs font-semibold text-slate-700 bg-slate-100 px-2 py-1 rounded-full">
                 {group.totalInstallments}x {formatCurrency(group.installmentValue)}
               </span>
               {group.interestRate && group.interestRate > 0 && (
-                <span className="text-[10px] font-black text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full">
+                <span className="text-xs font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full">
                   {group.interestRate}% a.m.
                 </span>
               )}
-              <span className="text-[10px] font-black text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
+              <span className="text-xs font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
                 {paidCount}/{group.totalInstallments} {t.installmentStatus_paid || 'Pagas'}
               </span>
             </div>
@@ -2288,10 +2302,10 @@ const InstallmentGroupCard = ({
         </div>
         <div className="flex items-center gap-4 flex-shrink-0">
           <div className="text-right hidden sm:block">
-            <p className="text-[10px] font-black text-slate-400 uppercase">
+            <p className="text-xs font-bold text-slate-400 uppercase">
               {t.installmentBalance || 'Saldo'}
             </p>
-            <p className={`font-black text-lg ${saldo > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
+            <p className={`font-bold text-lg ${saldo > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
               {formatCurrency(saldo)}
             </p>
           </div>
@@ -2318,16 +2332,16 @@ const InstallmentGroupCard = ({
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-slate-50">
-                  <th className="text-left py-3 px-4 text-[10px] font-black text-slate-400 uppercase">
+                  <th className="text-left py-3 px-4 text-xs font-bold text-slate-400 uppercase">
                     {t.installmentHeader_number || '#'}
                   </th>
-                  <th className="text-left py-3 px-4 text-[10px] font-black text-slate-400 uppercase">
+                  <th className="text-left py-3 px-4 text-xs font-bold text-slate-400 uppercase">
                     {t.installmentHeader_dueDate || 'Vencimento'}
                   </th>
-                  <th className="text-right py-3 px-4 text-[10px] font-black text-slate-400 uppercase">
+                  <th className="text-right py-3 px-4 text-xs font-bold text-slate-400 uppercase">
                     {t.installmentHeader_amount || 'Valor'}
                   </th>
-                  <th className="text-center py-3 px-4 text-[10px] font-black text-slate-400 uppercase">
+                  <th className="text-center py-3 px-4 text-xs font-bold text-slate-400 uppercase">
                     {t.installmentHeader_status || 'Status'}
                   </th>
                   <th className="py-3 px-4"></th>
@@ -2344,30 +2358,30 @@ const InstallmentGroupCard = ({
                         : 'border-t border-slate-50 hover:bg-slate-50/50 transition-colors';
                   return (
                     <tr key={tx.id} className={rowClass}>
-                      <td className="py-3 px-4 font-black text-slate-600">
+                      <td className="py-3 px-4 font-bold text-slate-600">
                         {tx.installmentNumber}
                       </td>
                       <td
-                        className={`py-3 px-4 font-bold text-xs ${status === 'overdue' ? 'text-red-600 font-black' : 'text-slate-500'}`}
+                        className={`py-3 px-4 font-bold text-xs ${status === 'overdue' ? 'text-red-600 font-bold' : 'text-slate-500'}`}
                       >
                         {tx.dueDate ? formatBrDate(tx.dueDate) : 'Sem vencimento'}
                       </td>
                       <td
-                        className={`py-3 px-4 text-right font-black ${status === 'overdue' ? 'text-red-700' : 'text-slate-900'}`}
+                        className={`py-3 px-4 text-right font-bold ${status === 'overdue' ? 'text-red-700' : 'text-slate-900'}`}
                       >
                         {formatCurrency(tx.amount)}
                       </td>
                       <td className="py-3 px-4 text-center">
                         {status === 'paid' ? (
-                          <span className="text-[10px] font-black text-emerald-700 bg-emerald-50 px-2 py-1 rounded-full">
+                          <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-1 rounded-full">
                             {t.installmentStatus_paid || 'Pago'}
                           </span>
                         ) : status === 'overdue' ? (
-                          <span className="text-[10px] font-black text-red-700 bg-red-50 px-2 py-1 rounded-full">
+                          <span className="text-xs font-bold text-red-700 bg-red-50 px-2 py-1 rounded-full">
                             {t.installmentStatus_overdue || 'Em Atraso'}
                           </span>
                         ) : (
-                          <span className="text-[10px] font-black text-amber-700 bg-amber-50 px-2 py-1 rounded-full">
+                          <span className="text-xs font-bold text-amber-700 bg-amber-50 px-2 py-1 rounded-full">
                             ⏳ {t.installmentStatus_pending || 'Pendente'}
                           </span>
                         )}
@@ -2391,24 +2405,24 @@ const InstallmentGroupCard = ({
           <div className="flex items-center justify-between px-6 py-4 bg-slate-50 border-t border-slate-100 flex-wrap gap-3">
             <div className="flex gap-6">
               <div>
-                <p className="text-[10px] font-black text-slate-400 uppercase">
+                <p className="text-xs font-bold text-slate-400 uppercase">
                   {t.installmentTotal || 'Total'}
                 </p>
-                <p className="font-black text-slate-900">{formatCurrency(group.totalAmount)}</p>
+                <p className="font-bold text-slate-900">{formatCurrency(group.totalAmount)}</p>
               </div>
               <div>
-                <p className="text-[10px] font-black text-slate-400 uppercase">
+                <p className="text-xs font-bold text-slate-400 uppercase">
                   {t.installmentPaid || 'Pago'}
                 </p>
-                <p className="font-black text-emerald-600">{formatCurrency(group.totalPaid)}</p>
+                <p className="font-bold text-emerald-600">{formatCurrency(group.totalPaid)}</p>
               </div>
             </div>
             <div>
-              <p className="text-[10px] font-black text-slate-400 uppercase">
+              <p className="text-xs font-bold text-slate-400 uppercase">
                 {t.installmentBalance || 'Saldo'}
               </p>
               <p
-                className={`font-black text-lg ${saldo > 0 ? 'text-red-600' : 'text-emerald-600'}`}
+                className={`font-bold text-lg ${saldo > 0 ? 'text-red-600' : 'text-emerald-600'}`}
               >
                 {formatCurrency(Math.max(0, saldo))}
               </p>
@@ -2604,8 +2618,8 @@ const CustomerDetailView = ({
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   };
 
-  const handleDeleteTransaction = (id: string) => {
-    if (window.confirm(t.confirmDelete)) {
+  const handleDeleteTransaction = async (id: string) => {
+    if (await confirmDialog(t.confirmDelete, 'Excluir')) {
       setTransactions((prev: Transaction[]) => prev.filter((tx) => tx.id !== id));
     }
   };
@@ -2623,8 +2637,8 @@ const CustomerDetailView = ({
             <button
               type="button"
               aria-label="Excluir"
-              onClick={() => {
-                if (window.confirm(t.confirmDelete)) deleteCustomer(selectedCustomer.id);
+              onClick={async () => {
+                if (await confirmDialog(t.confirmDelete, 'Excluir')) deleteCustomer(selectedCustomer.id);
               }}
             >
               <Trash2 size={18} strokeWidth={1.5} />
@@ -3015,8 +3029,8 @@ const CustomerDetailView = ({
                               <button
                                 type="button"
                                 aria-label="Excluir nota"
-                                onClick={() => {
-                                  if (window.confirm(t.confirmDelete))
+                                onClick={async () => {
+                                  if (await confirmDialog(t.confirmDelete, 'Excluir'))
                                     setCustomers((prev: Customer[]) =>
                                       prev.map((c) =>
                                         c.id === selectedCustomer.id
@@ -3075,7 +3089,7 @@ const CustomerDetailView = ({
         {/* Installment / Loan Management Panel */}
         {installmentGroups.length > 0 && (
           <div className="mt-8 space-y-4 animate-in fade-in duration-500">
-            <h3 className="text-xl font-black text-slate-800 flex items-center gap-3">
+            <h3 className="text-xl font-bold text-slate-800 flex items-center gap-3">
               <svg
                 xmlns="http://www.w3.org/2000/svg"
                 width="24"
@@ -3136,38 +3150,39 @@ const ToPayView: React.FC<{
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
-      <h2 className="text-3xl font-black text-slate-900 mb-6">{t.toPay}</h2>
+      <h2 className="text-3xl font-bold text-slate-900 mb-6">{t.toPay}</h2>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {debtsToPay.map((c) => (
           <div
             key={c.id}
-            className="bg-white p-8 rounded-t42xl border border-slate-200 hover:border-indigo-300 transition-all group"
+            className="bg-white p-8 rounded-t42xl border border-slate-200 hover:border-slate-300 transition-all group"
           >
             <div className="flex items-center gap-5 mb-8">
-              <div className="w-16 h-16 bg-indigo-50 rounded-2xl flex items-center justify-center text-indigo-600 font-black text-2xl group-hover:bg-indigo-600 group-hover:text-white transition-all shadow-sm">
+              <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center text-[var(--fp-navy)] font-bold text-2xl group-hover:bg-[var(--fp-navy)] group-hover:text-white transition-all shadow-sm">
                 {c.name.charAt(0)}
               </div>
               <div>
-                <h3 className="text-lg font-black text-slate-900 group-hover:text-indigo-600 transition-colors">
+                <h3 className="text-lg font-bold text-slate-900 group-hover:text-[var(--fp-navy)] transition-colors">
                   {c.name}
                 </h3>
                 <p className="text-xs text-slate-400 font-bold">{c.phone ? formatPhoneDisplay(c.phone) : ''}</p>
               </div>
             </div>
             <div className="pt-6 border-t border-slate-50 mb-6">
-              <p className="text-[10px] text-slate-400 font-black uppercase tracking-[0.2em] mb-1">
+              <p className="text-xs text-slate-400 font-bold uppercase tracking-[0.2em] mb-1">
                 {t.youOwe}
               </p>
-              <p className="text-2xl font-black text-emerald-600">
+              <p className="text-2xl font-bold text-emerald-600">
                 {formatCurrency(Math.abs(c.rawBalance))}
               </p>
             </div>
             <div className="flex gap-2 flex-wrap">
               <button
-                onClick={() => {
+                onClick={async () => {
                   if (
-                    window.confirm(
+                    await confirmDialog(
                       `Registrar devolução de ${formatCurrency(Math.abs(c.rawBalance))} para ${c.name}?`,
+                      'Registrar devolução',
                     )
                   ) {
                     setTransactions((prev) => [
@@ -3184,13 +3199,13 @@ const ToPayView: React.FC<{
                     ]);
                   }
                 }}
-                className="flex-1 px-3 py-2 bg-green-600 text-white rounded-xl font-black text-xs hover:bg-green-700 transition-all active:scale-95"
+                className="flex-1 px-3 py-2 bg-green-600 text-white rounded-xl font-bold text-xs hover:bg-green-700 transition-all active:scale-95"
               >
                 Devolver
               </button>
               <button
                 onClick={() => navigateToCustomer(c.id)}
-                className="flex-1 px-3 py-2 bg-slate-700 text-white rounded-xl font-black text-xs hover:bg-slate-800 transition-all active:scale-95"
+                className="flex-1 px-3 py-2 bg-slate-700 text-white rounded-xl font-bold text-xs hover:bg-slate-800 transition-all active:scale-95"
               >
                 Ver Extrato
               </button>
@@ -3221,13 +3236,13 @@ const AuditLogView = ({ auditLog, t }: { auditLog: AuditEntry[]; t: Translation 
     DELETE: 'bg-red-100 text-red-700',
     PAYMENT_CONFIRM: 'bg-emerald-100 text-emerald-700',
     PAYMENT_REJECT: 'bg-red-100 text-red-700',
-    SPLIT_CONFIRMED: 'bg-indigo-100 text-indigo-700',
+    SPLIT_CONFIRMED: 'bg-slate-100 text-[var(--fp-navy)]',
   };
 
   return (
     <div className="space-y-4 animate-in fade-in duration-500">
-      <h2 className="text-3xl font-black text-slate-900 mb-6 flex items-center gap-3">
-        <ClipboardList className="w-8 h-8 text-indigo-600" /> {t.auditLog}
+      <h2 className="text-3xl font-bold text-slate-900 mb-6 flex items-center gap-3">
+        <ClipboardList className="w-8 h-8 text-[var(--fp-navy)]" /> {t.auditLog}
       </h2>
       <div className="space-y-3">
         {sorted.map((entry) => (
@@ -3237,12 +3252,12 @@ const AuditLogView = ({ auditLog, t }: { auditLog: AuditEntry[]; t: Translation 
           >
             <div className="flex items-center gap-4">
               <span
-                className={`px-3 py-1 rounded-xl text-[10px] font-black uppercase tracking-widest ${actionColors[entry.action] || 'bg-slate-100 text-slate-600'}`}
+                className={`px-3 py-1 rounded-xl text-xs font-bold uppercase tracking-widest ${actionColors[entry.action] || 'bg-slate-100 text-slate-600'}`}
               >
                 {entry.action}
               </span>
               <div>
-                <p className="font-black text-slate-800 text-sm">{entry.description}</p>
+                <p className="font-bold text-slate-800 text-sm">{entry.description}</p>
                 <p className="text-xs text-slate-400 mt-1">
                   {t.editedBy}: <span className="font-bold text-slate-600">{entry.userName}</span>
                 </p>
@@ -3597,7 +3612,7 @@ const App: React.FC = () => {
           }),
         );
       },
-      (txId) => {
+      async (txId) => {
         const tx = transactions.find((item) => item.id === txId);
         if (!tx || tx.creditConfirmed) return;
         const customer = customers.find((item) => item.id === tx.customerId);
@@ -3608,8 +3623,9 @@ const App: React.FC = () => {
         const balance = computeRawBalance(others);
         const owed = Math.max(0, balance);
         const extra = Math.max(0, Math.round((tx.amount - owed) * 100) / 100);
-        const confirmed = window.confirm(
+        const confirmed = await confirmDialog(
           `${customer?.name ?? 'Este cliente'} devia ${formatCurrency(owed)}. Os ${formatCurrency(extra)} a mais vão ficar como crédito (você vai dever). Confirmar?`,
+          'Confirmar crédito',
         );
         if (!confirmed) {
           showToast('O pagamento continua neste aparelho até você confirmar o crédito.');
@@ -3714,7 +3730,7 @@ const App: React.FC = () => {
       } catch {}
       try {
         await StatusBar.setStyle({ style: Style.Dark });
-        await StatusBar.setBackgroundColor({ color: '#4f46e5' });
+        await StatusBar.setBackgroundColor({ color: 'var(--fp-navy)' });
       } catch {}
       try {
         const status = await Network.getStatus();
@@ -4139,7 +4155,7 @@ const App: React.FC = () => {
           amount,
           formatCurrency,
         });
-        if (prompt && !window.confirm(prompt)) return;
+        if (prompt && !(await confirmDialog(prompt, 'Continuar'))) return;
       }
     }
     savingTransactionRef.current = true;
@@ -4156,8 +4172,9 @@ const App: React.FC = () => {
           if (owedCents - amountCents < 0) {
             const extra = (amountCents - owedCents) / 100;
             const owed = owedCents / 100;
-            const confirmed = window.confirm(
+            const confirmed = await confirmDialog(
               `${customer.name} devia ${formatCurrency(owed)}. Os ${formatCurrency(extra)} a mais vão ficar como crédito dele (você vai dever a ele). Confirmar?`,
+              'Confirmar crédito',
             );
             if (!confirmed) return;
             creditConfirmed = true;
@@ -4523,7 +4540,7 @@ const App: React.FC = () => {
   if (isAuthLoading) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <Loader2 className="w-10 h-10 text-indigo-600 animate-spin" />
+        <Loader2 className="w-10 h-10 text-[var(--fp-navy)] animate-spin" />
       </div>
     );
   }
@@ -4532,11 +4549,11 @@ const App: React.FC = () => {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
         <div className="bg-white w-full max-w-md p-10 rounded-t42xl shadow-2xl text-center space-y-6 animate-in fade-in zoom-in">
-          <div className="bg-indigo-100 w-24 h-24 rounded-3xl flex items-center justify-center mx-auto text-indigo-600">
+          <div className="bg-slate-100 w-24 h-24 rounded-3xl flex items-center justify-center mx-auto text-[var(--fp-navy)]">
             <Wallet className="w-12 h-12" />
           </div>
           <div>
-            <h1 className="text-3xl font-black text-slate-900">{t.loginTitle}</h1>
+            <h1 className="text-3xl font-bold text-slate-900">{t.loginTitle}</h1>
             <p className="text-slate-500 font-medium mt-2">
               {loginMode === 'login' ? 'Acesse sua conta' : 'Crie sua conta'}
             </p>
@@ -4562,7 +4579,7 @@ const App: React.FC = () => {
               <div ref={googleBtnRef} className="w-full flex justify-center min-h-[44px]" />
               <div className="flex items-center gap-4 py-1">
                 <div className="flex-1 h-px bg-slate-100"></div>
-                <span className="text-[10px] font-black text-slate-300 uppercase">ou</span>
+                <span className="text-xs font-bold text-slate-300 uppercase">ou</span>
                 <div className="flex-1 h-px bg-slate-100"></div>
               </div>
               <div className="space-y-3 text-left">
@@ -4589,7 +4606,7 @@ const App: React.FC = () => {
                 {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
                 <button
                   onClick={() => handleEmailLogin(loginEmail, loginPassword)}
-                  className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-black shadow-xl"
+                  className="w-full py-4 bg-[var(--fp-navy)] text-white rounded-2xl font-bold shadow-xl"
                 >
                   Entrar
                 </button>
@@ -4609,7 +4626,7 @@ const App: React.FC = () => {
                   setLoginMode('register');
                   setLoginError('');
                 }}
-                className="text-indigo-600 text-sm font-bold hover:underline"
+                className="text-[var(--fp-navy)] text-sm font-bold hover:underline"
               >
                 Criar conta →
               </button>
@@ -4676,11 +4693,11 @@ const App: React.FC = () => {
                 />
                 <span>
                   Li e aceito a{' '}
-                  <a href="/privacidade" target="_blank" style={{ color: '#4f46e5' }}>
+                  <a href="/privacidade" target="_blank" style={{ color: 'var(--fp-navy)' }}>
                     Política de Privacidade
                   </a>{' '}
                   e os{' '}
-                  <a href="/termos" target="_blank" style={{ color: '#4f46e5' }}>
+                  <a href="/termos" target="_blank" style={{ color: 'var(--fp-navy)' }}>
                     Termos de Uso
                   </a>
                 </span>
@@ -4688,7 +4705,7 @@ const App: React.FC = () => {
               <button
                 onClick={() => handleRegister(loginName, loginEmail, loginPassword, loginPhone)}
                 disabled={!consentAccepted}
-                className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-black shadow-xl disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full py-4 bg-[var(--fp-navy)] text-white rounded-2xl font-bold shadow-xl disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Criar Conta
               </button>
@@ -4731,7 +4748,7 @@ const App: React.FC = () => {
                   {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
                   <button
                     onClick={handleForgotPassword}
-                    className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-black shadow-xl"
+                    className="w-full py-4 bg-[var(--fp-navy)] text-white rounded-2xl font-bold shadow-xl"
                   >
                     Enviar link
                   </button>
@@ -4774,7 +4791,7 @@ const App: React.FC = () => {
               {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
               <button
                 onClick={handleResetPassword}
-                className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-black shadow-xl"
+                className="w-full py-4 bg-[var(--fp-navy)] text-white rounded-2xl font-bold shadow-xl"
               >
                 Redefinir senha
               </button>
@@ -4918,7 +4935,7 @@ const App: React.FC = () => {
                 </button>
               </div>
               {searchTerm && !customersWithBalance.some((c) => c.name.toLowerCase().includes(searchTerm.toLowerCase())) && (
-                <div role="status"><p>Ninguém encontrado</p><button type="button" onClick={() => setIsCustomerModalOpen(true)} className="text-indigo-600 font-bold underline">Nova pessoa</button></div>
+                <div role="status"><p>Ninguém encontrado</p><button type="button" onClick={() => setIsCustomerModalOpen(true)} className="text-[var(--fp-navy)] font-bold underline">Nova pessoa</button></div>
               )}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {customersWithBalance
@@ -5144,14 +5161,14 @@ const App: React.FC = () => {
           {activeView === AppView.AUDIT_LOG && <AuditLogView auditLog={auditLog} t={t} />}
           {activeView === AppView.INSIGHTS && (
             <div className="space-y-6 animate-in fade-in duration-200">
-              <div className="bg-indigo-900 text-white p-10 rounded-t42xl shadow-xl">
-                <h2 className="text-3xl font-black mb-4 flex items-center gap-3">
+              <div className="bg-[var(--fp-navy)] text-white p-10 rounded-t42xl shadow-xl">
+                <h2 className="text-3xl font-bold mb-4 flex items-center gap-3">
                   <Sparkles className="w-8 h-8 text-amber-400" /> {t.insights}
                 </h2>
-                <p className="text-indigo-200 text-lg mb-8 leading-relaxed">
+                <p className="text-slate-200 text-lg mb-8 leading-relaxed">
                   {t.aiBusinessDescription}
                 </p>
-                <p className="text-sm text-indigo-100 mb-5">Veja sinais do seu movimento e ideias para organizar as cobranças.</p>
+                <p className="text-sm text-slate-100 mb-5">Veja sinais do seu movimento e ideias para organizar as cobranças.</p>
                 <button
                   onClick={async () => {
                     setIsAILoading(true);
@@ -5170,7 +5187,7 @@ const App: React.FC = () => {
                     }
                   }}
                   disabled={isAILoading}
-                  className="bg-indigo-600 hover:bg-white text-white hover:text-indigo-900 px-8 py-4 rounded-2xl font-black transition-all flex items-center gap-3"
+                  className="bg-[var(--fp-navy)] hover:bg-white text-white hover:text-[var(--fp-navy)] px-8 py-4 rounded-2xl font-bold transition-all flex items-center gap-3"
                 >
                   {isAILoading ? (
                     <Loader2 className="w-5 h-5 animate-spin" />
@@ -5180,7 +5197,7 @@ const App: React.FC = () => {
                   {t.generateTips}
                 </button>
                 {aiAdvice && (
-                  <div className="mt-10 p-8 bg-white/5 rounded-3xl backdrop-blur-sm border border-white/10 whitespace-pre-wrap leading-loose text-indigo-50">
+                  <div className="mt-10 p-8 bg-white/5 rounded-3xl backdrop-blur-sm border border-white/10 whitespace-pre-wrap leading-loose text-slate-50">
                     {aiAdvice}
                   </div>
                 )}
@@ -5378,8 +5395,7 @@ const App: React.FC = () => {
                             outline: 'none',
                             boxSizing: 'border-box',
                           }}
-                          onFocus={(e) => (e.target.style.borderColor = '#6366F1')}
-                          onBlur={(e) => (e.target.style.borderColor = '#E2E8F0')}
+                          className="fp-quick-search"
                         />
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -5502,7 +5518,7 @@ const App: React.FC = () => {
                                   width: 44,
                                   height: 44,
                                   borderRadius: 14,
-                                  background: '#6366F1',
+                                  background: 'var(--fp-navy)',
                                   display: 'flex',
                                   alignItems: 'center',
                                   justifyContent: 'center',
@@ -5515,7 +5531,7 @@ const App: React.FC = () => {
                                 <p style={{ fontWeight: 800, color: '#4F46E5', margin: 0 }}>
                                   Cadastrar &quot;{quickAddSearch}&quot;
                                 </p>
-                                <p style={{ fontSize: 12, color: '#6366F1', margin: '2px 0 0' }}>
+                                <p style={{ fontSize: 12, color: 'var(--fp-navy)', margin: '2px 0 0' }}>
                                   Novo cliente
                                 </p>
                               </div>
@@ -5641,7 +5657,7 @@ const App: React.FC = () => {
                           padding: '8px 16px',
                           fontSize: 11,
                           fontWeight: 900,
-                          color: '#6366F1',
+                          color: 'var(--fp-navy)',
                           background: '#EEF2FF',
                           border: 'none',
                           borderRadius: 10,
@@ -5684,7 +5700,7 @@ const App: React.FC = () => {
                                   width: '100%',
                                   padding: 14,
                                   background: '#F8FAFC',
-                                  border: '1.5px solid #6366F1',
+                                  border: '1.5px solid var(--fp-navy)',
                                   borderRadius: 12,
                                   fontWeight: 700,
                                   fontSize: 14,
@@ -5717,7 +5733,7 @@ const App: React.FC = () => {
                                     fontSize: 11,
                                     fontWeight: 900,
                                     color: 'white',
-                                    background: '#6366F1',
+                                    background: 'var(--fp-navy)',
                                     border: 'none',
                                     borderRadius: 10,
                                     cursor: 'pointer',
@@ -5775,15 +5791,15 @@ const App: React.FC = () => {
                                     border: 'none',
                                     borderRadius: 8,
                                     cursor: 'pointer',
-                                    color: '#6366F1',
+                                    color: 'var(--fp-navy)',
                                     display: 'flex',
                                   }}
                                 >
                                   <Edit3 style={{ width: 14, height: 14 }} />
                                 </button>
                                 <button
-                                  onClick={() => {
-                                    if (confirm(t.confirmDelete))
+                                  onClick={async () => {
+                                    if (await confirmDialog(t.confirmDelete, 'Excluir'))
                                       setCustomers((prev) =>
                                         prev.map((c) =>
                                           c.id === selectedCustomer.id
@@ -6383,7 +6399,7 @@ const App: React.FC = () => {
                                 <select
                                   value={installmentCount}
                                   onChange={(e) => setInstallmentCount(parseInt(e.target.value))}
-                                  className="w-full px-4 py-3 bg-white rounded-xl border-none font-black text-lg"
+                                  className="w-full px-4 py-3 bg-white rounded-xl border-none font-bold text-lg"
                                 >
                                   {Array.from({ length: 24 }, (_, i) => i + 2).map((n) => (
                                     <option key={n} value={n}>
@@ -6396,7 +6412,7 @@ const App: React.FC = () => {
                                 <label className="fp-label">
                                   Valor/parcela
                                 </label>
-                                <p className="px-4 py-3 bg-white rounded-xl font-black text-lg text-slate-800">
+                                <p className="px-4 py-3 bg-white rounded-xl font-bold text-lg text-slate-800">
                                   {currentAmountValue != null && currentAmountValue > 0 ? (
                                     formatCurrency(
                                       Math.round(
@@ -6466,7 +6482,7 @@ const App: React.FC = () => {
                                     onChange={(e) =>
                                       setInstallmentInterestRate(parseFloat(e.target.value) || 0)
                                     }
-                                    className="w-full px-4 py-3 bg-white rounded-xl border-none font-black"
+                                    className="w-full px-4 py-3 bg-white rounded-xl border-none font-bold"
                                   />
                                 </div>
                               </div>
@@ -6513,16 +6529,16 @@ const App: React.FC = () => {
                 {planLimitReason && (
                   <p
                     role="status"
-                    className="text-center text-base font-black text-amber-900 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3"
+                    className="text-center text-base font-bold text-amber-900 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3"
                   >
                     {planLimitReason}
                   </p>
                 )}
                 <div className="text-center">
-                  <div className="bg-indigo-600 w-20 h-20 rounded-full flex items-center justify-center mx-auto text-amber-300 shadow-xl mb-4">
+                  <div className="bg-[var(--fp-navy)] w-20 h-20 rounded-full flex items-center justify-center mx-auto text-amber-300 shadow-xl mb-4">
                     <Crown className="w-10 h-10" />
                   </div>
-                  <h3 className="text-2xl font-black text-slate-800">Escolha seu Plano</h3>
+                  <h3 className="text-2xl font-bold text-slate-800">Escolha seu Plano</h3>
                   <p className="text-slate-500 font-medium mt-2">Desbloqueie recursos avançados</p>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -6562,21 +6578,21 @@ const App: React.FC = () => {
                     return (
                       <div
                         key={item.planData.type}
-                        className={`p-6 rounded-3xl border-2 ${item.popular ? 'border-indigo-600 bg-indigo-50' : 'border-slate-200 bg-white'}`}
+                        className={`p-6 rounded-3xl border-2 ${item.popular ? 'border-[var(--fp-navy)] bg-slate-50' : 'border-slate-200 bg-white'}`}
                       >
                         {item.popular && (
-                          <div className="text-[10px] font-black uppercase text-indigo-600 mb-2 tracking-widest">
+                          <div className="text-xs font-bold uppercase text-[var(--fp-navy)] mb-2 tracking-widest">
                             Mais Popular
                           </div>
                         )}
-                        <h4 className="text-lg font-black mb-1">
+                        <h4 className="text-lg font-bold mb-1">
                           {item.planData.type === 'FREE'
                             ? 'Grátis'
                             : item.planData.type === 'PRO'
                               ? 'Pro'
                               : 'Enterprise'}
                         </h4>
-                        {priceLabel && <p className="text-2xl font-black mb-4">{priceLabel}</p>}
+                        {priceLabel && <p className="text-2xl font-bold mb-4">{priceLabel}</p>}
                         <ul className="space-y-2 mb-6">
                           {item.features.map((f) => (
                             <li
@@ -6594,7 +6610,7 @@ const App: React.FC = () => {
                               setIsUpgradeModalOpen(false);
                               setActiveView(AppView.PROFILE);
                             }}
-                            className="w-full py-3 bg-indigo-600 text-white rounded-xl font-black text-sm hover:bg-indigo-700"
+                            className="w-full py-3 bg-[var(--fp-navy)] text-white rounded-xl font-bold text-sm hover:bg-[var(--fp-navy)]"
                           >
                             Assinar PRO
                           </button>

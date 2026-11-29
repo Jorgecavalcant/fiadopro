@@ -87,7 +87,7 @@ export default function DeleteAccountPanels({ googleOnly, onDelete, onDeleteNow 
   return (
     <>
       <div className="bg-red-50 border border-red-200 p-8 rounded-t42lg space-y-4">
-        <h3 className="text-lg font-black text-red-700 flex items-center gap-2">
+        <h3 className="text-lg font-bold text-red-700 flex items-center gap-2">
           Zona de Perigo
         </h3>
         <p className="text-sm text-red-600 font-medium">
@@ -97,14 +97,14 @@ export default function DeleteAccountPanels({ googleOnly, onDelete, onDeleteNow 
           <button
             type="button"
             onClick={() => setStep(1)}
-            className="px-6 py-3 bg-red-600 text-white rounded-xl font-black hover:bg-red-700 transition-all text-sm"
+            className="px-6 py-3 bg-red-600 text-white rounded-xl font-bold hover:bg-red-700 transition-all text-sm"
           >
             Cancelar Conta
           </button>
           <button
             type="button"
             onClick={openImmediateModal}
-            className="px-6 py-3 bg-red-800 text-white rounded-xl font-black hover:bg-red-900 transition-all text-sm"
+            className="px-6 py-3 bg-red-800 text-white rounded-xl font-bold hover:bg-red-900 transition-all text-sm"
           >
             Excluir agora
           </button>
@@ -118,16 +118,16 @@ export default function DeleteAccountPanels({ googleOnly, onDelete, onDeleteNow 
               {step === 1 && (
                 <>
                   <div className="text-center">
-                    <h3 className="text-xl font-black text-slate-900">Cancelar sua conta?</h3>
+                    <h3 className="text-xl font-bold text-slate-900">Cancelar sua conta?</h3>
                     <p className="text-slate-500 mt-2 font-medium leading-relaxed">
                       Sua conta fica desativada. CPF e Pix saem agora. Você pode voltar em até 30 dias com o mesmo e-mail. Clientes, fiados e pagamentos desta conta são apagados depois desse prazo.
                     </p>
                   </div>
                   <div className="flex gap-3">
-                    <button type="button" onClick={closeAll} className="flex-1 py-4 border-2 border-slate-200 rounded-2xl font-black text-slate-600">
+                    <button type="button" onClick={closeAll} className="flex-1 py-4 border-2 border-slate-200 rounded-2xl font-bold text-slate-600">
                       Cancelar
                     </button>
-                    <button type="button" onClick={() => setStep(2)} className="flex-1 py-4 bg-red-600 text-white rounded-2xl font-black">
+                    <button type="button" onClick={() => setStep(2)} className="flex-1 py-4 bg-red-600 text-white rounded-2xl font-bold">
                       Continuar
                     </button>
                   </div>
@@ -137,7 +137,7 @@ export default function DeleteAccountPanels({ googleOnly, onDelete, onDeleteNow 
               {step === 2 && (
                 <>
                   <div>
-                    <h3 className="text-xl font-black text-slate-900 mb-2">Por que está cancelando?</h3>
+                    <h3 className="text-xl font-bold text-slate-900 mb-2">Por que está cancelando?</h3>
                     <div className="space-y-3">
                       {['Não uso mais', 'Muito caro', 'Falta de funcionalidades', 'Migrei para outro sistema', 'Outro motivo'].map((item) => (
                         <label
@@ -158,14 +158,14 @@ export default function DeleteAccountPanels({ googleOnly, onDelete, onDeleteNow 
                     </div>
                   </div>
                   <div className="flex gap-3">
-                    <button type="button" onClick={() => setStep(1)} className="flex-1 py-4 border-2 border-slate-200 rounded-2xl font-black text-slate-600">
+                    <button type="button" onClick={() => setStep(1)} className="flex-1 py-4 border-2 border-slate-200 rounded-2xl font-bold text-slate-600">
                       Voltar
                     </button>
                     <button
                       type="button"
                       onClick={() => reason && setStep(3)}
                       disabled={!reason}
-                      className="flex-1 py-4 bg-red-600 text-white rounded-2xl font-black disabled:opacity-40"
+                      className="flex-1 py-4 bg-red-600 text-white rounded-2xl font-bold disabled:opacity-40"
                     >
                       Confirmar
                     </button>
@@ -176,7 +176,7 @@ export default function DeleteAccountPanels({ googleOnly, onDelete, onDeleteNow 
               {step === 3 && (
                 <>
                   <div className="text-center">
-                    <h3 className="text-xl font-black text-red-700">Última confirmação</h3>
+                    <h3 className="text-xl font-bold text-red-700">Última confirmação</h3>
                     <p className="text-slate-500 mt-2 font-medium leading-relaxed">
                       Sua conta fica desativada. CPF e Pix saem agora. Você pode voltar em até 30 dias com o mesmo e-mail. Clientes, fiados e pagamentos desta conta são apagados depois desse prazo.{' '}
                       {googleOnly
@@ -185,10 +185,10 @@ export default function DeleteAccountPanels({ googleOnly, onDelete, onDeleteNow 
                     </p>
                   </div>
                   <div className="flex flex-col gap-3">
-                    <button type="button" onClick={openSecretModal} className="w-full py-4 bg-red-600 text-white rounded-2xl font-black">
+                    <button type="button" onClick={openSecretModal} className="w-full py-4 bg-red-600 text-white rounded-2xl font-bold">
                       Excluir Tudo Permanentemente
                     </button>
-                    <button type="button" onClick={closeAll} className="w-full py-4 border-2 border-slate-200 rounded-2xl font-black text-slate-600">
+                    <button type="button" onClick={closeAll} className="w-full py-4 border-2 border-slate-200 rounded-2xl font-bold text-slate-600">
                       Desistir — Manter minha conta
                     </button>
                   </div>

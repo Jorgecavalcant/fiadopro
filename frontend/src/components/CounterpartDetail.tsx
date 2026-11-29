@@ -113,7 +113,7 @@ export default function CounterpartDetail({
         ) : (
           <button
             onClick={() => setIsPayModalOpen(true)}
-            className="bg-emerald-600 text-white px-4 py-2.5 rounded-xl font-black text-sm shadow-lg hover:bg-emerald-700 transition-all active:scale-95"
+            className="bg-emerald-600 text-white px-4 py-2.5 rounded-xl font-bold text-sm shadow-lg hover:bg-emerald-700 transition-all active:scale-95"
           >
             Realizar Pagamento
           </button>
@@ -141,7 +141,7 @@ export default function CounterpartDetail({
                   </p>
                 </div>
                 <div className="text-right">
-                  <p className="font-black text-slate-700">{formatCurrency(Number(t.amount))}</p>
+                  <p className="font-bold text-slate-700">{formatCurrency(Number(t.amount))}</p>
                   <span className={`fp-status-pill ${status.className}`}>
                     {status.label}
                   </span>
@@ -150,7 +150,7 @@ export default function CounterpartDetail({
               {counterpart.owner_closed && t.status === 'PENDING' && (
                 <button
                   type="button"
-                  className="mt-2 text-xs font-black text-slate-600 underline"
+                  className="mt-2 text-xs font-bold text-slate-600 underline"
                   onClick={() => {
                     void cancelTransaction(t.id).then((ok) => {
                       if (ok) void reload();
@@ -318,7 +318,7 @@ function PaymentModal({ openDebts, onClose, onSubmit }: PaymentModalProps) {
                     setAmount(next);
                     if (amountError) setAmountError('');
                   }}
-                  className="w-full px-5 py-4 bg-white border-2 border-[#CCD2E9] rounded-t42md text-4xl font-black focus:outline-none focus:border-[#2E9D6F]"
+                  className="w-full px-5 py-4 bg-white border-2 border-[#CCD2E9] rounded-t42md text-4xl font-bold focus:outline-none focus:border-[#2E9D6F]"
                 />
                 {amountError ? (
                   <p role="alert" className="text-sm font-bold text-red-600 mt-2">

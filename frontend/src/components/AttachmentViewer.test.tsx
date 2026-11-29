@@ -28,4 +28,20 @@ describe('AttachmentViewer', () => {
     act(() => root.unmount());
     expect(revoke).toHaveBeenCalledWith('blob:test-pdf');
   });
+
+  it('trava o foco, fecha com Escape e devolve o foco ao acionador', async () => {
+    const trigger = document.createElement('button'); document.body.appendChild(trigger); trigger.focus();
+    const host = document.createElement('div'); document.body.appendChild(host);
+    const root = createRoot(host); const onClose = vi.fn();
+    await act(async () => root.render(<AttachmentViewer attachment={{ data: 'data:image/png;base64,aGk=', mimeType: 'image/png', name: 'nota.png' }} onClose={onClose} />));
+    const close = host.querySelector<HTMLButtonElement>('button[aria-label="Fechar anexo"]')!;
+    expect(document.activeElement).toBe(close);
+    close.focus();
+    await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })));
+    expect(document.activeElement).toBe(host.querySelector('a[download]'));
+    await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(onClose).toHaveBeenCalledOnce();
+    act(() => root.unmount());
+    expect(document.activeElement).toBe(trigger);
+  });
 });
