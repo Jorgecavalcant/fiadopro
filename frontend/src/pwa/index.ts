@@ -110,13 +110,17 @@ export function mountInstallPrompt(win: Window = window, doc: Document = documen
       install.textContent = 'Instalar';
       install.addEventListener('click', async () => {
         if (!deferredPrompt) return;
-        await deferredPrompt.prompt();
-        const choice = await deferredPrompt.userChoice;
-        deferredPrompt = null;
-        if (choice.outcome === 'accepted') dismiss();
-        else {
-          banner?.remove();
-          banner = null;
+        try {
+          await deferredPrompt.prompt();
+          const choice = await deferredPrompt.userChoice;
+          deferredPrompt = null;
+          if (choice.outcome === 'accepted') dismiss();
+          else {
+            banner?.remove();
+            banner = null;
+          }
+        } catch {
+          install.textContent = 'Tente novamente';
         }
       });
       actions.append(install);

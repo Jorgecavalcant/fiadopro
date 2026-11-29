@@ -38,7 +38,7 @@ function setBrowser({
   });
 }
 
-function dispatchInstallPrompt() {
+function dispatchInstallPrompt({ reject = false }: { reject?: boolean } = {}) {
   let prompted = 0;
   const event = new HappyDOMEvent('beforeinstallprompt', { cancelable: true }) as HappyDOMEvent & {
     prompt: () => Promise<void>;
@@ -46,6 +46,7 @@ function dispatchInstallPrompt() {
   };
   event.prompt = vi.fn(async () => {
     prompted += 1;
+    if (reject) throw new Error('Prompt unavailable');
   });
   event.userChoice = Promise.resolve({ outcome: 'accepted', platform: 'web' });
   browserWindow.dispatchEvent(event);
@@ -151,6 +152,25 @@ describe('PWA', () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(install.prompted()).toBe(1);
+  });
+
+  it('keeps Android installation retryable if the native prompt rejects', async () => {
+    setBrowser({
+      userAgent:
+        'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36',
+    });
+    cleanups.push(
+      mountInstallPrompt(
+        browserWindow as unknown as Window,
+        browserWindow.document as unknown as Document,
+      ),
+    );
+    dispatchInstallPrompt({ reject: true });
+    const install = browserWindow.document.querySelector('.fp-install-prompt__install');
+    (install as unknown as { click: () => void } | null)?.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(install?.textContent).toBe('Tente novamente');
   });
 
   it('persists closing the prompt and tolerates storage errors', () => {
