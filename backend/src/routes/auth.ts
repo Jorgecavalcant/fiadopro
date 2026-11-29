@@ -287,6 +287,7 @@ router.post('/login', async (req: Request, res: Response, next: NextFunction) =>
       const phoneRow = await query('SELECT phone FROM users WHERE id = $1', [user.id]);
       phone = (phoneRow.rows[0]?.phone as string | null | undefined) ?? null;
     } catch {
+      console.warn('[auth] login phone lookup failed; user profile completion may be required');
       phone = null;
     }
     res.json({

@@ -42,6 +42,32 @@ router.get('/inbox', async (req: AuthRequest, res: Response, next: NextFunction)
   }
 });
 
+/** Pendências que eu criei; não concede permissão para decidir sobre elas. */
+router.get('/inbox/sent', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const result = await query(
+      `SELECT t.id, t.type, t.amount, t.description, t.occurred_at, t.due_date, t.status,
+              t.attachment, t.created_at, c.name AS customer_name,
+              COALESCE(lu.full_name, c.name) AS counterpart_name,
+              (c.linked_user_id IS NOT NULL) AS linked
+         FROM transactions t
+         JOIN customers c ON c.id = t.customer_id
+         LEFT JOIN users lu ON lu.id = c.linked_user_id
+        WHERE (t.status IN ('PENDING', 'REJECTED') OR (t.status = 'CONFIRMED' AND c.linked_user_id IS NULL))
+          AND t.created_by_user_id = $1
+          AND t.owner_user_id = $1
+          AND c.owner_user_id = $1
+          AND c.deleted_at IS NULL
+        ORDER BY t.created_at DESC
+        LIMIT 100`,
+      [req.user!.sub],
+    );
+    res.json({ success: true, items: result.rows, total: result.rowCount });
+  } catch (err) {
+    next(err);
+  }
+});
+
 /**
  * GET /api/counterpart — minha visão como CLIENTE: saldo a pagar/receber
  * por comerciante, calculado só com lançamentos CONFIRMED.
