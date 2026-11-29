@@ -63,6 +63,11 @@ export interface InboxItem {
   counterpart_id: string;
   counterpart_name: string;
   counterpart_phone: string | null;
+  is_read?: boolean;
+}
+
+export async function markNotificationRead(key: string): Promise<boolean> {
+  return Boolean(await jsonFetch('/notifications/reads', { method: 'POST', body: JSON.stringify({ key }) }));
 }
 
 export interface SentPendingItem extends InboxItem {

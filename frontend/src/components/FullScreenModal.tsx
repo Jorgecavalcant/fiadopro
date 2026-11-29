@@ -47,7 +47,7 @@ export default function FullScreenModal({ children, onClose }: FullScreenModalPr
 
   const hasDialog = React.isValidElement<{ role?: string }>(children) && children.props.role === 'dialog';
   return createPortal(
-    <div ref={ref} role={hasDialog ? undefined : 'dialog'} aria-modal={hasDialog ? undefined : true} aria-label={hasDialog ? undefined : 'Janela'} tabIndex={-1}>
+    <div ref={ref} className="fp-fullscreen-modal" role={hasDialog ? undefined : 'dialog'} aria-modal={hasDialog ? undefined : true} aria-label={hasDialog ? undefined : 'Janela'} tabIndex={-1}>
       {children}
     </div>, document.body,
   );

@@ -8,6 +8,7 @@ import {
   approveTransaction,
   rejectTransaction,
   resendTransaction,
+  markNotificationRead,
 } from '../services/syncService';
 import { formatBrDate } from '../utils/formatBr';
 import { AppDialog } from './ui/AppDialog';
@@ -36,11 +37,13 @@ export default function InboxAprovacoes({ formatCurrency, onChanged }: InboxApro
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectNote, setRejectNote] = useState('');
+  const [readIds, setReadIds] = useState<Set<string>>(new Set());
 
   const reload = useCallback(async () => {
     setLoading(true);
     const [incoming, outgoing] = await Promise.all([fetchInbox(), fetchSentPending()]);
     setItems(incoming);
+    setReadIds((current) => new Set([...current, ...incoming.filter((item) => item.is_read).map((item) => item.id)]));
     setSent(outgoing);
     setLoading(false);
   }, []);
@@ -62,17 +65,23 @@ export default function InboxAprovacoes({ formatCurrency, onChanged }: InboxApro
     }
   };
 
+  const markAllViewed = async () => {
+    const unread = items.filter((item) => !readIds.has(item.id));
+    await Promise.all(unread.map((item) => markNotificationRead(item.id)));
+    setReadIds((current) => new Set([...current, ...unread.map((item) => item.id)]));
+    onChanged();
+  };
+
   return (
     <div className="p-4 max-w-2xl mx-auto">
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-xl font-bold text-slate-800">Lembretes</h2>
-        <button
-          onClick={() => void reload()}
-          className="min-h-11 min-w-11 rounded-lg p-2 hover:bg-slate-100 text-slate-500"
-          title="Atualizar"
-        >
-          <RefreshCw size={18} />
-        </button>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => void markAllViewed()} className="min-h-11 rounded-lg px-3 text-sm text-[color:var(--fp-navy)]">Marcar todas como vistas</button>
+          <button type="button" onClick={() => void reload()} className="min-h-11 min-w-11 rounded-lg p-2 hover:bg-slate-100 text-slate-500" title="Atualizar" aria-label="Atualizar">
+            <RefreshCw size={18} />
+          </button>
+        </div>
       </div>
 
       {loading && <p className="text-slate-500 text-sm">Carregando…</p>}
@@ -104,17 +113,18 @@ export default function InboxAprovacoes({ formatCurrency, onChanged }: InboxApro
                     {item.description && (
                       <p className="text-sm text-slate-500 mt-1">{item.description}</p>
                     )}
-                    <p className="text-xs text-slate-400 mt-1">
-                      {formatBrDate(item.occurred_at)}
-                      {item.due_date ? ` · vence ${formatBrDate(item.due_date)}` : ''}
-                    </p>
                     {item.attachment && (
                       <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
                         <Paperclip size={12} /> Comprovante anexado — confira antes de aprovar
                       </p>
                     )}
+                    <p className="text-xs text-slate-400 mt-1">
+                      {formatBrDate(item.occurred_at)}
+                      {item.due_date ? ` · vence ${formatBrDate(item.due_date)}` : ''}
+                    </p>
                   </div>
                 </div>
+                {!readIds.has(item.id) ? <button type="button" onClick={async () => { await markNotificationRead(item.id); setReadIds((current) => new Set([...current, item.id])); onChanged(); }} className="mt-2 min-h-11 text-sm text-[color:var(--fp-navy)]">Marcar como vista</button> : null}
 
                 {rejectingId === item.id ? (
                   <AppDialog
@@ -175,9 +185,10 @@ export default function InboxAprovacoes({ formatCurrency, onChanged }: InboxApro
                     ? 'Lançamento registrado só para você'
                     : item.status === 'REJECTED'
                       ? 'Lançamento recusado'
-                      : `Aguardando aprovação de ${item.counterpart_name}`}{' '}
+                    : `Pendente de aprovação de ${item.counterpart_name}`}{' '}
                   · {item.type === 'DEBT' ? 'Despesa' : item.type}
                 </p>
+                {!readIds.has(item.id) ? <button type="button" onClick={async () => { await markNotificationRead(item.id); setReadIds((current) => new Set([...current, item.id])); onChanged(); }} className="mt-2 min-h-11 text-sm text-[color:var(--fp-navy)]">Marcar como vista</button> : null}
                 <p className="mt-1 text-lg font-bold text-slate-900">
                   {formatCurrency(Number(item.amount))}
                 </p>

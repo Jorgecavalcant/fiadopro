@@ -1,4 +1,5 @@
 import { Router, Response, NextFunction } from 'express';
+import { z } from 'zod';
 import { query } from '../config/database.js';
 import { confirmedBalanceExpr } from '../domain/balance.js';
 import { requireAuth, AuthRequest } from '../middleware/auth.js';
@@ -6,6 +7,38 @@ import { ApiError } from '../middleware/errorHandler.js';
 
 const router = Router();
 router.use(requireAuth);
+const NotificationReadSchema = z.object({ key: z.string().min(1).max(255) });
+
+router.get('/notifications/reads', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const result = await query('SELECT notification_key, read_at FROM notification_reads WHERE user_id = $1', [req.user!.sub]);
+    res.json({ success: true, reads: result.rows });
+  } catch (err) { next(err); }
+});
+
+router.post('/notifications/reads', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const parsed = NotificationReadSchema.safeParse(req.body);
+    if (!parsed.success) return next(new ApiError(400, 'Notificação inválida', 'INVALID_NOTIFICATION'));
+    const key = parsed.data.key;
+    const allowed = await query(
+      `SELECT 1 FROM transactions t JOIN customers c ON c.id = t.customer_id
+         LEFT JOIN users lu ON lu.id = c.linked_user_id AND lu.deleted_at IS NULL AND lu.purge_completed_at IS NULL
+        WHERE t.id::text = $1 AND t.status = 'PENDING' AND (
+          (c.linked_user_id = $2 AND c.deleted_at IS NULL AND t.created_by_user_id = c.owner_user_id)
+          OR (c.owner_user_id = $2 AND c.deleted_at IS NULL AND lu.id IS NOT NULL AND t.created_by_user_id = c.linked_user_id)
+          OR (c.owner_user_id = $2 AND c.deleted_at IS NULL AND t.created_by_user_id = $2 AND c.linked_user_id IS NOT NULL)
+        ) LIMIT 1`, [key, req.user!.sub],
+    );
+    if (!allowed.rows[0]) return next(new ApiError(404, 'Notificação não encontrada', 'NOTIFICATION_NOT_FOUND'));
+    const result = await query(
+      `INSERT INTO notification_reads (user_id, notification_key) VALUES ($1, $2)
+       ON CONFLICT (user_id, notification_key) DO UPDATE SET read_at = EXCLUDED.read_at
+       RETURNING notification_key, read_at`, [req.user!.sub, key],
+    );
+    res.json({ success: true, read: result.rows[0] });
+  } catch (err) { next(err); }
+});
 
 /**
  * GET /api/inbox — lançamentos PENDING que EU preciso aprovar/recusar.
@@ -20,6 +53,7 @@ router.get('/inbox', async (req: AuthRequest, res: Response, next: NextFunction)
     const result = await query(
       `SELECT t.id, t.type, t.amount, t.description, t.occurred_at, t.due_date, t.status,
               t.attachment, t.created_at,
+              (nr.notification_key IS NOT NULL) AS is_read,
               c.name AS customer_name,
               CASE WHEN c.linked_user_id = $1 THEN o.id ELSE lu.id END AS counterpart_id,
               CASE WHEN c.linked_user_id = $1 THEN o.full_name ELSE lu.full_name END AS counterpart_name,
@@ -28,6 +62,7 @@ router.get('/inbox', async (req: AuthRequest, res: Response, next: NextFunction)
          JOIN customers c ON c.id = t.customer_id
          JOIN users o ON o.id = t.owner_user_id
          LEFT JOIN users lu ON lu.id = c.linked_user_id
+         LEFT JOIN notification_reads nr ON nr.user_id = $1 AND nr.notification_key = t.id::text
         WHERE t.status = 'PENDING'
           AND (
                 (c.linked_user_id = $1 AND t.created_by_user_id = c.owner_user_id)

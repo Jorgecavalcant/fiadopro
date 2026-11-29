@@ -204,21 +204,11 @@ const PLANS: Record<PlanType, SubscriptionPlan> = {
 };
 
 // Credit score calculation
-const scoreCategory = (score: number, t: any) => {
-  if (score >= 800)
-    return { label: t.excellent, color: 'text-green-600', bg: 'bg-green-100', bar: 'bg-green-500' };
-  if (score >= 600)
-    return { label: t.positive, color: 'text-green-500', bg: 'bg-green-50', bar: 'bg-green-400' };
-  if (score >= 400)
-    return { label: t.risk, color: 'text-amber-600', bg: 'bg-amber-100', bar: 'bg-amber-500' };
-  if (score >= 300)
-    return {
-      label: t.highRisk,
-      color: 'text-orange-600',
-      bg: 'bg-orange-100',
-      bar: 'bg-orange-500',
-    };
-  return { label: t.banned, color: 'text-red-600', bg: 'bg-red-100', bar: 'bg-red-500' };
+const scoreCategory = (score: number, _t: any) => {
+  if (score >= 701) return { label: 'Excelente', color: 'text-green-700', bg: 'bg-green-100', bar: 'bg-green-600' };
+  if (score >= 501) return { label: 'Bom', color: 'text-green-700', bg: 'bg-green-50', bar: 'bg-green-500' };
+  if (score >= 301) return { label: 'Regular', color: 'text-amber-700', bg: 'bg-amber-100', bar: 'bg-amber-500' };
+  return { label: 'Baixo', color: 'text-red-700', bg: 'bg-red-100', bar: 'bg-red-600' };
 };
 
 // AdBanner component
@@ -466,7 +456,7 @@ const CustomerManagementView = ({
       creditBalance: customersWithBalance.filter((c) => c.rawBalance < 0).length,
       avgScore: customersWithBalance.length
         ? Math.round(
-            customersWithBalance.reduce((s, c) => s + (c.score ?? 700), 0) /
+            customersWithBalance.reduce((s, c) => s + (c.score ?? 500), 0) /
               customersWithBalance.length,
           )
         : 0,
@@ -494,10 +484,10 @@ const CustomerManagementView = ({
         .sort((a, b) => b.rawBalance - a.rawBalance)
         .slice(0, 10),
       menor_score: [...customersWithBalance]
-        .sort((a, b) => (a.score ?? 700) - (b.score ?? 700))
+        .sort((a, b) => (a.score ?? 500) - (b.score ?? 500))
         .slice(0, 10),
       maior_score: [...customersWithBalance]
-        .sort((a, b) => (b.score ?? 700) - (a.score ?? 700))
+        .sort((a, b) => (b.score ?? 500) - (a.score ?? 500))
         .slice(0, 10),
     }),
     [customersWithBalance, computed],
@@ -548,7 +538,7 @@ const CustomerManagementView = ({
     }
     if (activeTab === 'maior_saldo_atraso')
       return { label: 'Atraso', value: formatCurrency(c.rawBalance), color: '#DC2626' };
-    const score = c.score ?? 700;
+    const score = c.score ?? 500;
     return {
       label: 'Score',
       value: String(score),
@@ -873,7 +863,7 @@ const CustomerManagementView = ({
                       </div>
                     </div>
                     <div style={{ textAlign: 'right', flexShrink: 0, minWidth: 120 }}>
-                      {scoreBar(c.score ?? 700)}
+                      {scoreBar(c.score ?? 500)}
                       {(() => {
                         const sense = balanceDirection(c.rawBalance, formatCurrency);
                         return (
@@ -3509,7 +3499,7 @@ const App: React.FC = () => {
 
   const refreshInbox = useCallback(async () => {
     const items = await fetchInbox();
-    setInboxCount(items.length);
+    setInboxCount(items.filter((item) => !item.is_read).length);
   }, []);
 
   const refreshSyncedInbox = useCallback(async () => {
@@ -5280,9 +5270,12 @@ const App: React.FC = () => {
               className="fp-page-slide"
               style={{
                 position: 'fixed',
-                inset: 0,
-                zIndex: 200,
-                background: '#F8FAFC',
+                top: 0,
+                right: 0,
+                bottom: 76,
+                left: 0,
+                zIndex: 29,
+                background: 'var(--fp-bg)',
                 display: 'flex',
                 flexDirection: 'column',
               }}

@@ -26,14 +26,14 @@ const tx = (over: Partial<Transaction> = {}): Transaction => ({
 
 describe('calculateScore', () => {
   it('retorna 850 para cliente marcado como confiável', () => {
-    expect(calculateScore({ id: 'c1', trusted: true }, [])).toBe(850);
+    expect(calculateScore({ id: 'c1', trusted: true }, [])).toBe(500);
   });
 
   it('retorna 700 (neutro) quando não há transações confirmadas', () => {
-    expect(calculateScore({ id: 'c1' }, [])).toBe(700);
+    expect(calculateScore({ id: 'c1' }, [])).toBe(500);
     // transação pendente não conta
     const pending = tx({ status: 'PENDING' });
-    expect(calculateScore({ id: 'c1' }, [pending])).toBe(700);
+    expect(calculateScore({ id: 'c1' }, [pending])).toBe(500);
   });
 
   it('penaliza dívida sem nenhum pagamento (ratio < 0.5 → -80)', () => {
@@ -69,7 +69,7 @@ describe('calculateScore', () => {
 
   it('ignora transações de outros clientes', () => {
     const outro = tx({ customerId: 'c2', amount: 9999, type: 'DEBT' });
-    expect(calculateScore({ id: 'c1' }, [outro])).toBe(700);
+    expect(calculateScore({ id: 'c1' }, [outro])).toBe(500);
   });
 });
 

@@ -14,6 +14,7 @@ it('traps focus, closes with Escape and restores focus', () => {
   const close = vi.fn(() => root.render(null));
   act(() => root.render(<FullScreenModal onClose={close}><button>Primeiro</button><button>Último</button></FullScreenModal>));
   const dialog = document.querySelector('[role="dialog"]')!;
+  expect(dialog.classList.contains('fp-fullscreen-modal')).toBe(true);
   const buttons = dialog.querySelectorAll('button');
   expect(document.activeElement).toBe(buttons[0]);
   act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true })));

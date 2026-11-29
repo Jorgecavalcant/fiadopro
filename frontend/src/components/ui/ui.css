@@ -69,7 +69,7 @@
 }
 
 .fp-quick-label {
-  font-size: 12px;
+  font-size: 16px;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -184,7 +184,9 @@
   gap: 6px;
 }
 .fp-shortcuts { width: 100%; }
-.fp-shortcuts .fp-quick-label { font-size: 12px; text-align: center; white-space: normal; line-height: 1.2; }
+.fp-shortcuts .fp-quick-label { font-size: 16px; text-align: center; white-space: normal; line-height: 1.2; }
+.fp-shortcuts .fp-quick { min-height: 52px; align-content: start; padding: 2px 4px; }
+.fp-shortcuts .fp-quick-pill { width: 52px; height: 52px; }
 .fp-balance-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -203,6 +205,7 @@
   box-sizing: border-box;
   overflow: hidden;
 }
+.fp-balance-action-label { font-size: 16px !important; font-weight: 600 !important; }
 .fp-balance-grid p {
   margin: 0;
   font-size: clamp(11px, 2.8vw, 13px);
@@ -266,6 +269,8 @@
 
 html, body, #root { height: 100%; }
 .fp-shell { display: flex; height: 100%; min-height: 100%; background: var(--fp-bg); }
+.fp-fullscreen-modal { position: relative; z-index: 29; }
+@media (min-width: 1100px) { .fp-fullscreen-modal { z-index: 60; } }
 .fp-content { width: 100%; max-width: 1120px; margin: 0 auto; padding: 8px 16px 24px; box-sizing: border-box; }
 .fp-side { display: none; }
 .fp-main { flex: 1; min-width: 0; width: 100%; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
@@ -277,8 +282,8 @@ html, body, #root { height: 100%; }
   background: var(--fp-bg);
 }
 .fp-top h1 { margin: 0; font-size: 20px; font-weight: 600; white-space: nowrap; }
-.fp-scroll { flex: 1; min-width: 0; width: 100%; overflow: auto; overflow-x: hidden; padding-bottom: 96px; }
-body:has(.fp-fab) .fp-scroll { padding-bottom: 168px; }
+.fp-scroll { flex: 1; min-width: 0; width: 100%; overflow: auto; overflow-x: hidden; padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+body:has(.fp-fab) .fp-scroll { padding-bottom: calc(148px + env(safe-area-inset-bottom)); }
 .fp-home, .fp-flow, .fp-ai, .fp-ai-pro { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
 .fp-ai-pro p { overflow-wrap: break-word; }
 .fp-pie { box-sizing: border-box; }
@@ -297,6 +302,7 @@ body:has(.fp-fab) .fp-scroll { padding-bottom: 168px; }
   border-top: 1px solid var(--fp-line);
   padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
 }
+.fp-tabbar { min-height: 64px; }
 .fp-tabbar button {
   display: grid;
   justify-items: center;
@@ -351,6 +357,9 @@ body:has(.fp-fab) .fp-scroll { padding-bottom: 168px; }
 
 @media (min-width: 1100px) {
   .fp-side {
+    position: sticky;
+    top: 0;
+    height: 100vh;
     display: flex;
     flex-direction: column;
     width: 240px;
@@ -521,10 +530,13 @@ body:has(.fp-fab) .fp-scroll { padding-bottom: 168px; }
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.fp-score { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; }
+.fp-score { display: flex; align-items: center; gap: 8px; margin-top: 12px; max-width: 720px; flex-wrap: wrap; font-size: 13px; }
+.fp-score-title { font-weight: 600; }
 .fp-score strong { font-size: 15px; font-weight: 600; }
-.fp-score-track { flex: 1; height: 6px; background: var(--fp-tile); border-radius: 999px; overflow: hidden; }
+.fp-score-track { flex: 1 1 120px; max-width: 220px; height: 6px; background: var(--fp-tile); border-radius: 999px; overflow: hidden; }
 .fp-score-track span { display: block; height: 100%; background: var(--fp-in); }
+.fp-score-label { color: var(--fp-muted); font-weight: 500; }
+.fp-score-help { margin: 4px 0 0; color: var(--fp-muted); font-size: 12px; }
 .fp-text-link { border: 0; background: none; color: var(--fp-navy); font-size: 13px; font-weight: 500; padding: 0; cursor: pointer; }
 .fp-detail-actions { margin: 12px 0; }
 .fp-flow .font-black { font-weight: 600; }
@@ -724,7 +736,7 @@ body:has(.fp-fab) .fp-scroll { padding-bottom: 168px; }
 .fp-flow [class~="bg-indigo-900"], .fp-flow [class~="bg-indigo-900"] h3, .fp-flow [class~="bg-indigo-900"] p { color: var(--fp-text); }
 .fp-page-slide { background: var(--fp-bg) !important; }
 .fp-balance-grid p { font-size: 13px; }
-.fp-quick-label { font-size: 13px; }
+.fp-quick-label { font-size: 16px; }
 .fp-chart-mobile { padding-right: 0; min-width: 0; }
 body:has(.fp-fab) .fp-chart-mobile {
   padding-right: clamp(56px, 18vw, 72px);

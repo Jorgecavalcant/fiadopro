@@ -14,9 +14,8 @@ export const calculateScore = (
   customer: { id: string; trusted?: boolean },
   transactions: Transaction[],
 ): number => {
-  if (customer.trusted) return 850;
   const cTx = transactions.filter((t) => t.customerId === customer.id && t.status === 'CONFIRMED');
-  if (cTx.length === 0) return 700;
+  if (cTx.length === 0) return 500;
   let score = 700;
   const debts = cTx.filter((t) => t.type === 'DEBT');
   const payments = cTx.filter((t) => t.type === 'PAYMENT' || t.type === 'ABATIMENTO');

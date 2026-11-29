@@ -10,6 +10,7 @@ const { fetchInboxMock, fetchSentMock } = vi.hoisted(() => ({
 vi.mock('../services/syncService', () => ({
   fetchInbox: fetchInboxMock,
   fetchSentPending: fetchSentMock,
+  markNotificationRead: vi.fn().mockResolvedValue(true),
   approveTransaction: vi.fn(),
   rejectTransaction: vi.fn(),
   resendTransaction: vi.fn(),
@@ -94,14 +95,16 @@ describe('Lembretes', () => {
         <InboxAprovacoes formatCurrency={(amount) => `R$ ${amount}`} onChanged={() => undefined} />,
       );
     });
-    expect(document.body.textContent).toContain('Aguardando aprovação de Cliente');
+    expect(document.body.textContent).toContain('Pendente de aprovação de Cliente');
     expect(document.body.textContent).toContain('Compra');
+    expect(document.querySelector('button')?.textContent).not.toContain('Marcar como vista');
     expect(
       [...document.querySelectorAll('button')].map((button) => button.textContent),
     ).not.toContain('Aprovar');
     expect(
       [...document.querySelectorAll('button')].map((button) => button.textContent),
     ).not.toContain('Recusar');
+    expect(document.body.textContent).toContain('Pendente de aprovação de Cliente');
   });
 
   it('shows a clear note when the customer has no linked account', async () => {
