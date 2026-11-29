@@ -154,7 +154,7 @@ describe('PWA', () => {
     expect(install.prompted()).toBe(1);
   });
 
-  it('keeps Android installation retryable if the native prompt rejects', async () => {
+  it('explains how to recover if the Android prompt rejects', async () => {
     setBrowser({
       userAgent:
         'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36',
@@ -170,7 +170,10 @@ describe('PWA', () => {
     (install as unknown as { click: () => void } | null)?.click();
     await Promise.resolve();
     await Promise.resolve();
-    expect(install?.textContent).toBe('Tente novamente');
+    expect(install?.isConnected).toBe(false);
+    expect(browserWindow.document.querySelector('.fp-install-prompt__text')?.textContent).toBe(
+      'A instalação não abriu. Recarregue a página para tentar novamente.',
+    );
   });
 
   it('persists closing the prompt and tolerates storage errors', () => {

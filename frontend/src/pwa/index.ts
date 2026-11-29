@@ -120,7 +120,9 @@ export function mountInstallPrompt(win: Window = window, doc: Document = documen
             banner = null;
           }
         } catch {
-          install.textContent = 'Tente novamente';
+          deferredPrompt = null;
+          text.textContent = 'A instalação não abriu. Recarregue a página para tentar novamente.';
+          install.remove();
         }
       });
       actions.append(install);
