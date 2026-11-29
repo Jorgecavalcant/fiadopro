@@ -3,6 +3,7 @@ import { Crown, CheckCircle2, Loader2, RefreshCcw } from 'lucide-react';
 import { canShowCheckout } from '../utils/androidStore';
 import { formatBrDate } from '../utils/formatBr';
 import { planPricesFromStatus, type AdPolicy } from '../utils/planPrice';
+import { AppDialog } from './ui/AppDialog';
 
 const API_URL = import.meta.env.VITE_API_URL || 'https://www.fiadopro.com.br/api';
 
@@ -54,7 +55,7 @@ const planLabel = (plan: PlanName): string => {
  * Lê /api/billing/status (preço e política de anúncio).
  * O checkout só roda fora do Android. Enterprise não tem preço nem botão.
  */
-const UpgradePlano: React.FC = () => {
+const UpgradePlano: React.FC<{ customerCount?: number; eventCount?: number; customerLimit?: number; eventLimit?: number }> = ({ customerCount = 0, eventCount = 0, customerLimit, eventLimit }) => {
   const [statusData, setStatusData] = useState<BillingStatus | null>(null);
   const [isLoadingStatus, setIsLoadingStatus] = useState(true);
   const [isSubscribing, setIsSubscribing] = useState(false);
@@ -62,6 +63,8 @@ const UpgradePlano: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [needsCpf, setNeedsCpf] = useState(false);
   const [cpf, setCpf] = useState('');
+  const [showCancelDialog, setShowCancelDialog] = useState(false);
+  const [notice, setNotice] = useState('');
   const checkout = canShowCheckout();
 
   const loadStatus = useCallback(async () => {
@@ -144,11 +147,6 @@ const UpgradePlano: React.FC = () => {
 
   const handleCancelSubscription = async () => {
     if (!statusData) return;
-    const confirmMsg = statusData.currentPeriodEnd
-      ? `Tem certeza que deseja cancelar sua assinatura PRO? Você continua com acesso completo até ${formatDate(statusData.currentPeriodEnd)} (fim do período já pago) — depois disso o plano volta para o Gratuito.`
-      : 'Tem certeza que deseja cancelar sua assinatura PRO?';
-    if (!window.confirm(confirmMsg)) return;
-
     setIsCanceling(true);
     setError(null);
     try {
@@ -162,7 +160,7 @@ const UpgradePlano: React.FC = () => {
         throw new Error(data.error?.message || 'Não foi possível cancelar a assinatura.');
       }
       await loadStatus();
-      window.alert(
+      setNotice(
         data.currentPeriodEnd
           ? `Assinatura cancelada. Você ainda pode usar o plano PRO até ${formatDate(data.currentPeriodEnd)}.`
           : 'Assinatura cancelada.',
@@ -200,6 +198,17 @@ const UpgradePlano: React.FC = () => {
           <Loader2 className="w-4 h-4 animate-spin" /> Consultando seu plano...
         </div>
       )}
+
+      {!isLoadingStatus && error && (
+        <button type="button" onClick={loadStatus} className="fp-btn fp-btn-secondary">Tentar de novo</button>
+      )}
+
+      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4" aria-label="Uso do plano">
+        <p className="m-0 text-sm font-bold text-slate-800">Uso do plano</p>
+        <p className="m-0 mt-2 text-sm text-slate-700">{customerCount} de {customerLimit === undefined ? '—' : Number.isFinite(customerLimit) ? customerLimit : 'ilimitado'} clientes</p>
+        <p className="m-0 mt-1 text-sm text-slate-700">{eventCount} de {eventLimit === undefined ? '—' : Number.isFinite(eventLimit) ? eventLimit : 'ilimitado'} eventos</p>
+      </div>
+      {notice && <p role="status" className="text-sm text-emerald-800">{notice}</p>}
 
       {!isLoadingStatus && statusData && (
         <div className="flex items-center justify-between flex-wrap gap-3 bg-slate-50 rounded-2xl p-4">
@@ -288,7 +297,7 @@ const UpgradePlano: React.FC = () => {
 
       {isPro && statusData?.canCancel && !statusData.canceledAt && (
         <button
-          onClick={handleCancelSubscription}
+          onClick={() => setShowCancelDialog(true)}
           disabled={isCanceling}
           className="w-full flex items-center justify-center gap-2 bg-white border-2 border-red-200 text-red-600 py-3 rounded-2xl font-black text-sm hover:bg-red-50 transition-all active:scale-95 disabled:opacity-50"
         >
@@ -304,6 +313,11 @@ const UpgradePlano: React.FC = () => {
       >
         <RefreshCcw className="w-3 h-3" /> Já paguei, verificar novamente
       </button>
+      {showCancelDialog && (
+        <AppDialog title="Cancelar assinatura PRO?" onCancel={() => setShowCancelDialog(false)} onConfirm={() => { setShowCancelDialog(false); void handleCancelSubscription(); }} confirmLabel="Cancelar assinatura">
+          {statusData.currentPeriodEnd ? `Você mantém o acesso até ${formatDate(statusData.currentPeriodEnd)}.` : 'A assinatura será cancelada.'}
+        </AppDialog>
+      )}
     </div>
   );
 };

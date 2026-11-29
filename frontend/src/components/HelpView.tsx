@@ -8,7 +8,7 @@ const HelpView = () => {
     {
       title: 'Menu',
       content:
-        'No celular, a barra de baixo mostra Início, Clientes, Extrato e Menu. No computador, a lateral também tem Dividir conta. No Menu ficam Dividir conta, Aprovações, Minhas dívidas, Lembretes, A pagar, Minhas despesas, Gestão, Insights e Ajuda.',
+        'No celular, a barra de baixo mostra Início, Clientes, Extrato e Menu. No computador, a lateral também tem Dividir conta. No Menu, encontre as opções nos grupos Conta, Movimento, Análises e Ajuda. Dinheiro a devolver mostra os saldos que você precisa devolver.',
     },
     {
       title: 'Novo cliente',
@@ -33,7 +33,7 @@ const HelpView = () => {
     {
       title: 'Devolução',
       content:
-        'No perfil, toque em Devolução e informe o valor. Se você deve a este cliente, o aviso pede para usar Devolução ou Abatimento. Devolver tudo e Abater tudo preenchem o valor que zera o saldo. Esse cliente aparece em A pagar.',
+        'No perfil, toque em Devolução e informe o valor. Se você deve a este cliente, o aviso pede para usar Devolução ou Abatimento. Devolver tudo e Abater tudo preenchem o valor que zera o saldo. Esse cliente aparece em Dinheiro a devolver.',
     },
     {
       title: 'Pontualidade do cliente',
@@ -100,7 +100,7 @@ const HelpView = () => {
       q: 'O que é o Plano PRO?',
       a: isAndroidApp()
         ? 'Se a sua conta já é PRO, você usa até 500 clientes, eventos ilimitados, Insights de IA e sem anúncios.'
-        : 'O Plano Pro libera até 500 clientes, eventos ilimitados, Análise IA e a tela sem anúncio. No menu, o botão é Upgrade para PRO.',
+        : 'O Plano Pro libera até 500 clientes, eventos ilimitados, Análise IA e a tela sem anúncio. No menu, escolha Conhecer o PRO para ver os detalhes.',
     },
     {
       q: 'Como funciona a pontualidade do cliente?',
