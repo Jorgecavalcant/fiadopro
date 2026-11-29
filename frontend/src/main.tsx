@@ -7,6 +7,12 @@ import PrivacyPolicy from './pages/PrivacyPolicy';
 import TermsOfService from './pages/TermsOfService';
 import DeleteAccount from './pages/DeleteAccount';
 import AppErrorBoundary from './components/AppErrorBoundary';
+import { mountInstallPrompt, registerServiceWorker } from './pwa';
+
+if (import.meta.env.PROD) {
+  registerServiceWorker();
+  mountInstallPrompt();
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

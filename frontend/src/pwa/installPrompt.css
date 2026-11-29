@@ -1,0 +1,85 @@
+.fp-install-prompt {
+  position: fixed;
+  z-index: 1000;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  left: max(16px, env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: min(100% - 32px, 620px);
+  margin-inline: auto;
+  padding: 16px;
+  border: 1px solid var(--fp-border);
+  border-radius: var(--fp-radius);
+  background: var(--fp-surface);
+  color: var(--fp-text);
+  box-shadow: var(--shadow-lg);
+  font-family: var(--fp-font);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.fp-install-prompt__copy {
+  min-width: 0;
+}
+.fp-install-prompt__title {
+  margin: 0 0 3px;
+  color: var(--fp-navy);
+  font-size: 16px;
+  font-weight: 700;
+}
+.fp-install-prompt__text {
+  margin: 0;
+  color: var(--fp-muted);
+}
+.fp-install-prompt__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+.fp-install-prompt button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--fp-navy);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.fp-install-prompt button:focus-visible {
+  outline: 3px solid var(--fp-navy);
+  outline-offset: 2px;
+}
+.fp-install-prompt__install {
+  border-color: var(--fp-navy) !important;
+  background: var(--fp-navy) !important;
+  color: #fff !important;
+}
+.fp-install-prompt button:active {
+  transform: scale(0.98);
+}
+
+@media (max-width: 520px) {
+  .fp-install-prompt {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .fp-install-prompt__actions {
+    align-self: flex-end;
+  }
+}
+
+@media (min-width: 1000px) {
+  .fp-install-prompt {
+    right: 24px;
+    left: auto;
+    margin: 0;
+  }
+}
