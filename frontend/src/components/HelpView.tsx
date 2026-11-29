@@ -11,9 +11,9 @@ const HelpView = () => {
         'No celular, a barra de baixo mostra Início, Clientes, Extrato e Menu. No computador, a lateral também tem Dividir conta. No Menu, encontre as opções nos grupos Conta, Movimento, Análises e Ajuda. Dinheiro a devolver mostra os saldos que você precisa devolver.',
     },
     {
-      title: 'Novo cliente',
+      title: 'Nova pessoa',
       content:
-        'Abra Clientes e toque em Novo cliente. Preencha nome e telefone. O cadastro fica salvo neste aparelho.',
+        'Abra Clientes e toque em Nova pessoa. Preencha nome e telefone. O cadastro fica salvo neste aparelho.',
     },
     {
       title: 'Me deve',
@@ -112,7 +112,7 @@ const HelpView = () => {
     },
     {
       q: 'Como registrar uma devolução de mercadoria?',
-      a: 'No perfil do cliente, toque em Devolução e informe o valor. Se ficar saldo a favor, o cliente aparece em A Pagar (Devoluções). Lá os botões são Devolver e Abater.',
+      a: 'No perfil do cliente, toque em Devolução e informe o valor. Se ficar saldo a favor, o cliente aparece em Dinheiro a devolver. Lá os botões são Devolver e Abater.',
     },
     {
       q: 'Consigo imprimir o extrato do cliente?',
@@ -178,7 +178,7 @@ const HelpView = () => {
                       width: 28,
                       height: 28,
                       borderRadius: 8,
-                      background: '#EEF2FF',
+                      background: 'var(--fp-navy-soft)',
                       color: 'var(--fp-navy)',
                       display: 'flex',
                       alignItems: 'center',
@@ -271,7 +271,7 @@ const HelpView = () => {
 
           <div
             style={{
-              background: '#EEF2FF',
+              background: 'var(--fp-navy-soft)',
               borderRadius: 20,
               padding: 28,
               marginBottom: 20,
@@ -323,7 +323,7 @@ const HelpView = () => {
                 fontWeight: 800,
                 fontSize: 14,
                 textDecoration: 'none',
-                boxShadow: '0 4px 14px rgba(99,102,241,0.35)',
+                boxShadow: '0 4px 14px rgba(43,47,119,0.2)',
                 transition: 'opacity 150ms',
               }}
             >
