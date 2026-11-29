@@ -31,9 +31,10 @@ export function MarketingTab() {
           ['contratos', 'Contratos'],
           ['resultados', 'Resultados'],
         ] as const).map(([id, label]) => (
-          <button key={id} type="button" className={section === id ? 'on' : ''} onClick={() => { setSection(id); setCreating(false); }}>{label}</button>
+          <button key={id} id={`marketing-tab-${id}`} type="button" role="tab" aria-controls="marketing-panel" aria-selected={section === id} className={section === id ? 'on' : ''} onClick={() => { setSection(id); setCreating(false); }}>{label}</button>
         ))}
       </div>
+      <div id="marketing-panel" role="tabpanel" aria-labelledby={`marketing-tab-${section}`}>
       {section === 'geral' && !creating ? (
         <MarketingOverview onOpen={openRow} onCreate={() => { setCreating(true); setSponsorId(null); setContractId(null); }} />
       ) : null}
@@ -47,6 +48,7 @@ export function MarketingTab() {
       ) : null}
       {section === 'contratos' && !creating && !sponsorId ? <p>Escolha um patrocinador na visão geral ou comece um novo.</p> : null}
       {section === 'resultados' && !creating ? <MarketingResults /> : null}
+      </div>
     </div>
   );
 }

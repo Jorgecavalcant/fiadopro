@@ -89,7 +89,7 @@ export function MarketingFlow({
           </span>
         ))}
       </div>
-      {error ? <p className="fp-field-error">{error}</p> : null}
+      {error ? <p className="fp-field-error" role="alert">{error}</p> : null}
       {step === 0 ? <SponsorStep sponsorId={sponsor} saving={busy} onSaving={setBusy} onSaved={(id) => { setSponsor(id); onOpen(id, contract); saved('✓ Patrocinador salvo', 0); }} /> : null}
       {step === 1 && sponsor ? <ContractStep sponsorId={sponsor} contractId={contract} saving={busy} onSaving={setBusy} onBack={() => setStep(0)} onSaved={(id) => { setContract(id); onOpen(sponsor, id); saved('✓ Contrato salvo', 1); }} /> : null}
       {step === 2 && contract ? <ArtStep contractId={contract} saving={busy} onSaving={setBusy} onBack={() => setStep(1)} onSaved={() => saved('✓ Arte salva', 2)} /> : null}

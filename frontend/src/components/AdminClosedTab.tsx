@@ -98,7 +98,7 @@ export const AdminClosedTab: React.FC = () => {
         Contas que ainda podem voltar. O nome aparece só com a inicial. E-mail, telefone, CPF e Pix
         não entram nesta lista.
       </p>
-      {error && <p className="text-sm font-semibold text-slate-700">{error}</p>}
+      {error && <p role="alert" className="fp-admin-error">{error}</p>}
       <div className="fp-card">
         {loading ? (
           <p className="text-slate-400 font-semibold py-16 text-center">Carregando...</p>
@@ -160,7 +160,7 @@ export const AdminClosedTab: React.FC = () => {
 
       {detail && (
         <div className="fp-card p-5 space-y-2">
-          <p className="font-black text-slate-900">{detail.name}</p>
+          <p className="font-semibold text-slate-900">{detail.name}</p>
           <p className="text-sm text-slate-600">Encerrada em {formatWhen(detail.deleted_at)}</p>
           <p className="text-sm text-slate-600">
             Exclusão prevista em {formatWhen(detail.purge_after)}
@@ -209,7 +209,7 @@ export const AdminClosedTab: React.FC = () => {
             aria-labelledby="reactivate-title"
             onClick={(event) => event.stopPropagation()}
           >
-            <h3 id="reactivate-title" className="text-lg font-black text-slate-900 mb-2">
+            <h3 id="reactivate-title" className="text-lg font-semibold text-slate-900 mb-2">
               Reativar conta
             </h3>
             <p className="text-sm text-slate-500 mb-4">
@@ -225,7 +225,7 @@ export const AdminClosedTab: React.FC = () => {
             >
               <div className="space-y-1">
                 <label
-                  className="text-[10px] font-black text-slate-400 uppercase tracking-widest"
+                  className="fp-admin-label"
                   htmlFor="reactivate-note"
                 >
                   Observação
