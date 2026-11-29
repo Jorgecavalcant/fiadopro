@@ -155,7 +155,7 @@ describe('início', () => {
     expect(receivedTotal).toBe(150);
   });
 
-  it('resumo do mês usa Me devem / Me pagaram e mantém Falta receber', async () => {
+  it('resumo do mês usa Recebi e mantém Me devem / Falta receber', async () => {
     await render(
       <HomePanel
         {...baseProps}
@@ -168,14 +168,14 @@ describe('início', () => {
     );
     const text = document.body.textContent ?? '';
     expect(text).toContain('Me devem');
-    expect(text).toContain('Me pagaram');
+    expect(text).toContain('Recebi');
     expect(text).toContain('Falta receber');
-    expect(text).toContain('Me devem e Me pagaram · últimos 14 dias');
+    expect(text).toContain('Me devem e Recebi · últimos 14 dias');
     expect(text).not.toContain('Lançado');
     expect(text).not.toContain('Fiado e Recebido');
     expect(text).not.toContain('Recebido sobre o lançado');
     expect(document.querySelector('.fp-month-nums .fp-amt-debt')?.textContent).toContain('400.00');
     expect(document.querySelector('.fp-month-nums .fp-amt-paid')?.textContent).toContain('150.00');
-    expect(document.querySelector('[aria-label="Me pagaram sobre Me devem"]')).toBeTruthy();
+    expect(document.querySelector('[aria-label="Recebi sobre Me devem"]')).toBeTruthy();
   });
 });

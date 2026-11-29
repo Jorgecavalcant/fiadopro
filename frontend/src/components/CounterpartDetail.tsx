@@ -23,17 +23,17 @@ const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
 const STATUS_LABEL: Record<CounterpartTransaction['status'], { label: string; className: string }> =
   {
-    CONFIRMED: { label: 'Confirmado', className: 'bg-emerald-100 text-emerald-700' },
-    PENDING: { label: 'Aguardando aprovação', className: 'bg-amber-100 text-amber-700' },
-    REJECTED: { label: 'Recusado', className: 'bg-red-100 text-red-700' },
-    CANCELLED: { label: 'Cancelado', className: 'bg-slate-100 text-slate-600' },
+    CONFIRMED: { label: 'Confirmado', className: 'ok' },
+    PENDING: { label: 'Aguardando aprovação', className: 'pending' },
+    REJECTED: { label: 'Recusado', className: 'danger' },
+    CANCELLED: { label: 'Cancelado', className: 'neutral' },
   };
 
 const TYPE_LABEL: Record<CounterpartTransaction['type'], string> = {
-  DEBT: 'Dívida',
-  PAYMENT: 'Pagamento',
+  DEBT: 'Me devem',
+  PAYMENT: 'Recebi',
   REFUND: 'Devolução',
-  ABATIMENTO: 'Abatimento',
+  ABATIMENTO: 'Dinheiro a devolver',
 };
 
 export default function CounterpartDetail({
@@ -65,6 +65,7 @@ export default function CounterpartDetail({
   }, [transactions, search]);
 
   const openDebts = transactions.filter((t) => t.type === 'DEBT' && t.status !== 'REJECTED');
+  const rawBalance = Number(counterpart.balance);
 
   const handleExport = () => {
     const blob = new Blob([JSON.stringify(transactions, null, 2)], { type: 'application/json' });
@@ -85,7 +86,7 @@ export default function CounterpartDetail({
         <div className="flex-1">
           <h2 className="text-lg font-bold text-slate-800">{counterpart.owner_name}</h2>
           <p className="text-sm text-slate-500">
-            Saldo: <span className="font-bold">{formatCurrency(Number(counterpart.balance))}</span>
+            {rawBalance < 0 ? 'Você deve' : rawBalance > 0 ? 'Me devem' : 'Saldo'}: <span className="font-bold">{formatCurrency(Math.abs(rawBalance))}</span>
           </p>
         </div>
         <button
@@ -141,9 +142,7 @@ export default function CounterpartDetail({
                 </div>
                 <div className="text-right">
                   <p className="font-black text-slate-700">{formatCurrency(Number(t.amount))}</p>
-                  <span
-                    className={`inline-block mt-1 text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${status.className}`}
-                  >
+                  <span className={`fp-status-pill ${status.className}`}>
                     {status.label}
                   </span>
                 </div>
@@ -162,7 +161,7 @@ export default function CounterpartDetail({
                 </button>
               )}
               {t.attachment && (
-                <p className="text-xs text-indigo-500 mt-2 flex items-center gap-1">
+                <p className="text-xs text-slate-600 mt-2 flex items-center gap-1">
                   <Paperclip size={12} /> Comprovante anexado
                 </p>
               )}
@@ -308,7 +307,7 @@ function PaymentModal({ openDebts, onClose, onSubmit }: PaymentModalProps) {
           <div style={{ maxWidth: 520, margin: '0 auto', padding: '24px 16px' }}>
             <form noValidate onSubmit={handleSubmit} className="space-y-6">
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase mb-2">
+                <label className="block text-xs font-semibold text-slate-600 mb-2">
                   Valor (R$)
                 </label>
                 <CurrencyInput
@@ -328,7 +327,7 @@ function PaymentModal({ openDebts, onClose, onSubmit }: PaymentModalProps) {
                 ) : null}
               </div>
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase mb-2">
+                <label className="block text-xs font-semibold text-slate-600 mb-2">
                   Descrição
                 </label>
                 <input
@@ -339,7 +338,7 @@ function PaymentModal({ openDebts, onClose, onSubmit }: PaymentModalProps) {
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase mb-2">
+                <label className="block text-xs font-semibold text-slate-600 mb-2">
                   Referente a
                 </label>
                 <select
@@ -356,7 +355,7 @@ function PaymentModal({ openDebts, onClose, onSubmit }: PaymentModalProps) {
                 </select>
               </div>
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase mb-2">
+                <label className="block text-xs font-semibold text-slate-600 mb-2">
                   Forma de Pagamento
                 </label>
                 <select
@@ -371,7 +370,7 @@ function PaymentModal({ openDebts, onClose, onSubmit }: PaymentModalProps) {
                 </select>
               </div>
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase mb-2">
+                <label className="block text-xs font-semibold text-slate-600 mb-2">
                   Comprovante (opcional)
                 </label>
                 <label className="flex items-center gap-2 bg-white border-2 border-dashed border-[#CCD2E9] text-slate-600 px-5 py-3 rounded-t42md font-bold text-sm cursor-pointer hover:border-[#2E9D6F] hover:text-[#2E9D6F] transition-all w-fit">

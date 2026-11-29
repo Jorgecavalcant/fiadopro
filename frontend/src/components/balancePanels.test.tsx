@@ -52,16 +52,16 @@ function LaunchHarness({ initial }: { initial: Transaction[] }) {
   return (
     <div>
       <button type="button" onClick={() => open('DEBT')}>
-        Me deve
+        Me devem
       </button>
       <button type="button" onClick={() => open('PAYMENT')}>
-        Me pagaram
+        Recebi
       </button>
       <button type="button" onClick={() => open('REFUND')}>
         Registrar Devolução
       </button>
       <button type="button" onClick={() => open('ABATIMENTO')}>
-        Registrar Abatimento
+        Dinheiro a devolver
       </button>
       <CurrentBalanceBanner rawBalance={balance} formatCurrency={money} />
       <CreditBalanceNotice rawBalance={balance} formatCurrency={money} />
@@ -145,7 +145,7 @@ describe('saldo nas abas e aviso credor', () => {
     expect(view.host.textContent).toContain('Você deve');
     expect(view.host.textContent).toContain('425,00');
     await act(async () => {
-      clickText(view.host, 'Registrar Abatimento');
+      clickText(view.host, 'Dinheiro a devolver');
     });
     expect(view.host.textContent).toContain('Saldo atual');
     expect(view.host.textContent).toContain('Você deve');
@@ -170,9 +170,9 @@ describe('saldo nas abas e aviso credor', () => {
   it('Abater tudo preenche 350,00 e depois de salvar fica Em dia', async () => {
     const view = await renderHarness([row('DEBT', 350)]);
     await act(async () => {
-      clickText(view.host, 'Registrar Abatimento');
+      clickText(view.host, 'Dinheiro a devolver');
     });
-    expect(view.host.textContent).toContain('Te deve');
+    expect(view.host.textContent).toContain('Me devem');
     expect(view.host.textContent).toContain('350,00');
     await act(async () => {
       clickText(view.host, 'Abater tudo');
@@ -203,7 +203,7 @@ describe('saldo nas abas e aviso credor', () => {
     confirm.mockClear();
     const abate = await renderHarness([row('DEBT', 350)]);
     await act(async () => {
-      clickText(abate.host, 'Registrar Abatimento');
+      clickText(abate.host, 'Dinheiro a devolver');
     });
     await act(async () => {
       setNativeValue(amountInput(abate.host), '400,00');
@@ -213,7 +213,7 @@ describe('saldo nas abas e aviso credor', () => {
     });
     expect(confirm).toHaveBeenCalled();
     expect(String(confirm.mock.calls[confirm.mock.calls.length - 1]?.[0])).toContain('crédito');
-    expect(abate.host.textContent).toContain('Te deve');
+    expect(abate.host.textContent).toContain('Me devem');
     confirm.mockRestore();
     abate.cleanup();
   });
@@ -245,10 +245,10 @@ describe('saldo nas abas e aviso credor', () => {
   it('as quatro abas mostram saldo, campo de valor e Salvando...', async () => {
     const view = await renderHarness([row('DEBT', 80)]);
     for (const tab of [
-      'Me deve',
-      'Me pagaram',
+      'Me devem',
+      'Recebi',
       'Registrar Devolução',
-      'Registrar Abatimento',
+      'Dinheiro a devolver',
     ]) {
       await act(async () => {
         clickText(view.host, tab);
@@ -257,7 +257,7 @@ describe('saldo nas abas e aviso credor', () => {
       expect(amountInput(view.host)).toBeTruthy();
     }
     await act(async () => {
-      clickText(view.host, 'Me deve');
+      clickText(view.host, 'Me devem');
       setNativeValue(amountInput(view.host), '0');
     });
     await act(async () => {

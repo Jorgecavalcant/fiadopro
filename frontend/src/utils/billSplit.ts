@@ -4,6 +4,15 @@ import type { BillItem } from '../types';
 
 export const round2 = (n: number): number => Math.round(n * 100) / 100;
 
+/** Divide o total dos itens em centavos entre quem participa, sem perder centavos. */
+export function splitItemsEvenly(totalCents: number, participantCount: number): number[] {
+  if (!Number.isInteger(totalCents) || totalCents < 0) throw new Error('O total deve estar em centavos inteiros.');
+  if (!Number.isInteger(participantCount) || participantCount <= 0) return [];
+  const base = Math.floor(totalCents / participantCount);
+  const remainder = totalCents % participantCount;
+  return Array.from({ length: participantCount }, (_, index) => base + (index < remainder ? 1 : 0));
+}
+
 /** Quantidade do item. Itens legados (criados antes de quantity existir) caem no fallback = 1. */
 export const getItemQuantity = (item: Pick<BillItem, 'quantity'>): number => item.quantity ?? 1;
 

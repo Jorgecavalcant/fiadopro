@@ -7,12 +7,12 @@ export function balanceDirection(
   formatCurrency: (value: number) => string,
 ): { text: string; color: string } {
   if (rawBalance > 0) {
-    return { text: `Te deve ${formatCurrency(rawBalance)}`, color: '#B3261E' };
+    return { text: `Me devem ${formatCurrency(rawBalance)}`, color: '#8E1414' };
   }
   if (rawBalance < 0) {
-    return { text: `Você deve ${formatCurrency(Math.abs(rawBalance))}`, color: '#1F7A4D' };
+    return { text: `Você deve ${formatCurrency(Math.abs(rawBalance))}`, color: '#0B5C38' };
   }
-  return { text: 'Em dia', color: '#5C5C5C' };
+  return { text: 'Em dia', color: '#3A4250' };
 }
 
 /** O mesmo cartão das quatro abas de lançamento. */
@@ -26,8 +26,7 @@ export function CurrentBalanceBanner({
   const sense = balanceDirection(rawBalance, formatCurrency);
   return (
     <div className="fp-card fp-balance-now" role="status" aria-label="Saldo atual">
-      <p>Saldo atual</p>
-      <strong style={{ color: sense.color }}>{sense.text}</strong>
+      <div><p>Saldo atual</p><strong style={{ color: sense.color }}>{sense.text}</strong></div>
     </div>
   );
 }
@@ -71,7 +70,7 @@ export function WholeBalanceButton({
       type="button"
       onClick={() => onFill(amount)}
       className="mt-3 w-full py-3 rounded-full font-semibold text-base text-white"
-      style={{ background: '#2B2F77' }}
+      style={{ background: '#1B2450' }}
     >
       {label}
     </button>

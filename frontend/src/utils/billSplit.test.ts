@@ -5,7 +5,24 @@ import {
   getItemUnitPrice,
   planEventSplitRecords,
   formatDateBR,
+  splitItemsEvenly,
 } from './billSplit';
+
+describe('splitItemsEvenly', () => {
+  it('rateia 8 itens entre 5 pessoas e preserva R$ 323,00', () => {
+    const items = [25, 38, 42, 19, 56, 31, 47, 65];
+    const totalCents = items.reduce((sum, item) => sum + item * 100, 0);
+    const shares = splitItemsEvenly(totalCents, 5);
+    expect(shares).toEqual([6460, 6460, 6460, 6460, 6460]);
+    expect(shares.reduce((sum, amount) => sum + amount, 0)).toBe(32300);
+  });
+
+  it('distribui os centavos restantes sem alterar a soma', () => {
+    const shares = splitItemsEvenly(100, 3);
+    expect(shares).toEqual([34, 33, 33]);
+    expect(shares.reduce((sum, amount) => sum + amount, 0)).toBe(100);
+  });
+});
 
 describe('computeItemPrice', () => {
   it('calcula price = quantity * unitPrice', () => {

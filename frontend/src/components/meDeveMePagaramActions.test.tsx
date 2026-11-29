@@ -33,17 +33,17 @@ describe('ações Me deve / Me pagaram na ficha e no Acesso Rápido', () => {
     expect(detailStart).toBeGreaterThan(-1);
     const detailBlock = appSource.slice(detailStart, detailStart + 1800);
 
-    expect(detailBlock).toContain('aria-label="Me deve"');
-    expect(detailBlock).toContain('title="Me deve"');
+    expect(detailBlock).toContain('aria-label="Me devem"');
+    expect(detailBlock).toContain('title="Me devem"');
     expect(detailBlock).toContain('fp-quick-pill fp-quick-pill--debt');
-    expect(detailBlock).toContain('>Me deve<');
-    expect(detailBlock).toContain('aria-label="Me pagaram"');
+    expect(detailBlock).toContain('>Me devem<');
+    expect(detailBlock).toContain('aria-label="Recebi"');
     expect(detailBlock).toContain('fp-quick-pill fp-quick-pill--paid');
-    expect(detailBlock).toContain('>Me pagaram<');
+    expect(detailBlock).toContain('>Recebi<');
     expect(detailBlock).toContain('ArrowUpRight');
     expect(detailBlock).toContain('ArrowDownLeft');
     expect(detailBlock).not.toMatch(/Nova despesa/i);
-    expect(detailBlock).toContain('Abatimento');
+    expect(detailBlock).toContain('Dinheiro a devolver');
     expect(detailBlock).toContain('Devolução');
   });
 
@@ -52,8 +52,8 @@ describe('ações Me deve / Me pagaram na ficha e no Acesso Rápido', () => {
     expect(quickStart).toBeGreaterThan(-1);
     const quickBlock = appSource.slice(quickStart, quickStart + 2200);
 
-    expect(quickBlock).toContain("label: 'Me deve'");
-    expect(quickBlock).toContain("label: 'Me pagaram'");
+    expect(quickBlock).toContain("label: 'Me devem'");
+    expect(quickBlock).toContain("label: 'Recebi'");
     expect(quickBlock).toContain('fp-quick-pill fp-quick-pill--debt');
     expect(quickBlock).toContain('fp-quick-pill fp-quick-pill--paid');
     expect(quickBlock).toContain('aria-label={btn.label}');
