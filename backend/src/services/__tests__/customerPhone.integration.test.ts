@@ -137,6 +137,7 @@ async function createSchema() {
       id UUID PRIMARY KEY,
       customer_id UUID,
       status TEXT
+      ,event_id UUID
     )
   `);
 }

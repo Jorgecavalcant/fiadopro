@@ -52,6 +52,7 @@ export const ImportTransactionSchema = z.object({
   totalInstallments: z.number().int().positive().optional().nullable(),
   installmentGroupId: z.string().uuid().optional().nullable(),
   interestRate: z.number().min(0).max(100).optional().nullable(),
+  eventId: z.string().uuid().optional().nullable(),
 });
 
 const ImportSchema = z.object({
@@ -155,8 +156,8 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
       const r = await query(
         `INSERT INTO transactions (id, customer_id, owner_user_id, type, status, amount, description,
                                    occurred_at, due_date, payment_method, attachment,
-                                   installment_number, total_installments, installment_group_id, interest_rate)
-         VALUES ($1, $2, $3, $4, 'CONFIRMED', $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14)
+                                   installment_number, total_installments, installment_group_id, interest_rate, event_id)
+         VALUES ($1, $2, $3, $4, 'CONFIRMED', $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15)
          ON CONFLICT (id) DO NOTHING`,
         [
           t.id,
@@ -173,6 +174,7 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
           t.totalInstallments ?? null,
           t.installmentGroupId ?? null,
           t.interestRate ?? null,
+          t.eventId ?? null,
         ],
       );
       transactionsImported += r.rowCount ?? 0;

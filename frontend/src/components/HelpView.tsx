@@ -90,11 +90,11 @@ const HelpView = () => {
   const faqItems = [
     {
       q: 'Os dados ficam salvos se eu fechar o app?',
-      a: 'Sim! Todos os dados são salvos automaticamente no armazenamento local do seu dispositivo (localStorage). Não é necessária conexão com internet para usar o FiadoPro.',
+      a: 'Sim. Quando você entra na conta, os eventos do Dividir conta são salvos no servidor e ficam disponíveis em outros aparelhos. O app também mantém um cache neste dispositivo para uso offline.',
     },
     {
       q: 'Posso usar em mais de um dispositivo?',
-      a: 'Na versão atual, os dados são salvos localmente em cada dispositivo. Para usar em múltiplos dispositivos, utilize a função de Exportar/Importar dados nas configurações do perfil.',
+      a: 'Os eventos do Dividir conta acompanham sua conta entre dispositivos quando há conexão com a internet. Os demais dados continuam sincronizados conforme os recursos disponíveis no app.',
     },
     {
       q: 'O que é o Plano PRO?',
