@@ -173,7 +173,7 @@ export const AdminAuditTab: React.FC = () => {
         />
       </form>
 
-      {error && <p className="text-sm font-semibold text-red-600">{error}</p>}
+      {error && <p role="alert" className="fp-admin-error">{error}</p>}
 
       <div className="fp-card overflow-x-auto">
         {loading ? (

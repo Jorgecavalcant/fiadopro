@@ -204,7 +204,7 @@ const AdminAIConfig: React.FC = () => {
         IA ativada
       </label>
 
-      {error && <p style={{ color: '#B91C1C', fontSize: 12, marginBottom: 12 }}>{error}</p>}
+      {error && <p role="alert" style={{ color: '#9B3024', fontSize: 14, marginBottom: 12 }}>{error}</p>}
       {savedAt && !error && (
         <p style={{ color: '#15803D', fontSize: 12, marginBottom: 12 }}>Configuração salva.</p>
       )}
