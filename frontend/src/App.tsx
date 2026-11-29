@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef, useReducer } from 'react';
 import {
   Plus,
   Search,
@@ -107,6 +107,8 @@ import { hapticMedium, hapticSuccess } from './utils/haptics';
 import { showToast } from './utils/toast';
 import { confirmDialog } from './utils/confirmDialog';
 import { filterOwnerExpenses, type ExpensePeriod } from './utils/ownerExpenses';
+import { matchesCustomerSearch } from './utils/customerSearch';
+import { initialInvoiceReviewState, invoiceReviewReducer } from './utils/invoiceReview';
 import { mapAuthUser } from './services/sessionUser';
 import { createEvent, updateEvent, deleteEvent, loadUserEvents, migrateUserEvents, readPendingEvents, savePendingEvents } from './services/eventsService';
 import { canShowCheckout } from './utils/androidStore';
@@ -421,11 +423,13 @@ const CustomerManagementView = ({
   transactions,
   navigateToCustomer,
   formatCurrency,
+  t,
 }: {
   customersWithBalance: any[];
   transactions: any[];
   navigateToCustomer: (id: string) => void;
   formatCurrency: (v: number) => string;
+  t: Translation;
 }) => {
   const [activeTab, setActiveTab] = React.useState<'todos' | RankingType>('todos');
   const [search, setSearch] = React.useState('');
@@ -494,13 +498,9 @@ const CustomerManagementView = ({
   );
 
   const allFiltered = React.useMemo(
-    () =>
-      customersWithBalance.filter(
-        (c) =>
-          !search ||
-          c.name.toLowerCase().includes(search.toLowerCase()) ||
-          (c.phone || '').includes(search),
-      ),
+    () => {
+      return customersWithBalance.filter((customer) => matchesCustomerSearch(customer, search));
+    },
     [customersWithBalance, search],
   );
 
@@ -710,11 +710,11 @@ const CustomerManagementView = ({
               cursor: 'pointer',
               fontWeight: 800,
               fontSize: 13,
-              background: activeTab === tab.id ? '#4F46E5' : 'white',
+              background: activeTab === tab.id ? 'var(--fp-navy)' : 'white',
               color: activeTab === tab.id ? 'white' : '#475569',
               boxShadow:
                 activeTab === tab.id
-                  ? '0 4px 12px rgba(79,70,229,0.3)'
+                  ? '0 4px 12px rgba(43,47,119,0.18)'
                   : '0 1px 3px rgba(0,0,0,0.06)',
               transition: 'all 150ms',
             }}
@@ -732,7 +732,7 @@ const CustomerManagementView = ({
                   alignItems: 'center',
                   justifyContent: 'center',
                   padding: '0 5px',
-                  background: activeTab === tab.id ? 'rgba(255,255,255,0.25)' : '#EEF2FF',
+                  background: activeTab === tab.id ? 'rgba(255,255,255,0.25)' : 'var(--fp-navy-soft)',
                   color: activeTab === tab.id ? 'white' : 'var(--fp-navy)',
                 }}
               >
@@ -742,6 +742,7 @@ const CustomerManagementView = ({
           </button>
         ))}
       </div>
+      {activeTab !== 'todos' && <p role="note" className="text-sm text-slate-600">{t.rankingExplanation}</p>}
 
       {/* TODOS: full customer table */}
       {activeTab === 'todos' && (
@@ -813,9 +814,9 @@ const CustomerManagementView = ({
                       transition: 'all 150ms',
                     }}
                     onMouseEnter={(e) => {
-                      (e.currentTarget as HTMLDivElement).style.borderColor = '#C7D2FE';
+                      (e.currentTarget as HTMLDivElement).style.borderColor = 'var(--fp-border)';
                       (e.currentTarget as HTMLDivElement).style.boxShadow =
-                        '0 4px 16px rgba(99,102,241,0.08)';
+                        '0 4px 16px rgba(43,47,119,0.08)';
                     }}
                     onMouseLeave={(e) => {
                       (e.currentTarget as HTMLDivElement).style.borderColor = '#F1F5F9';
@@ -922,7 +923,7 @@ const CustomerManagementView = ({
                     ? '#F1F5F9'
                     : index === 2
                       ? '#FEF3C7'
-                      : '#EEF2FF';
+                      : 'var(--fp-navy-soft)';
               const medalColor =
                 index === 0
                   ? '#D97706'
@@ -947,9 +948,9 @@ const CustomerManagementView = ({
                     transition: 'all 150ms',
                   }}
                   onMouseEnter={(e) => {
-                    (e.currentTarget as HTMLDivElement).style.borderColor = '#C7D2FE';
+                    (e.currentTarget as HTMLDivElement).style.borderColor = 'var(--fp-border)';
                     (e.currentTarget as HTMLDivElement).style.boxShadow =
-                      '0 4px 16px rgba(99,102,241,0.08)';
+                      '0 4px 16px rgba(43,47,119,0.08)';
                   }}
                   onMouseLeave={(e) => {
                     (e.currentTarget as HTMLDivElement).style.borderColor = '#F1F5F9';
@@ -978,7 +979,7 @@ const CustomerManagementView = ({
                       width: 40,
                       height: 40,
                       borderRadius: 12,
-                      background: '#EEF2FF',
+                      background: 'var(--fp-navy-soft)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -1237,7 +1238,8 @@ const EventDetailView = ({
   onParticipantsLimit,
 }: any) => {
   const [isScanning, setIsScanning] = useState(false);
-  const [invoicePreview, setInvoicePreview] = useState<Array<{ name: string; price: number }>>([]);
+  const [invoiceReview, dispatchInvoiceReview] = useReducer(invoiceReviewReducer, initialInvoiceReviewState);
+  const invoicePreview = invoiceReview.items;
   const [invoiceError, setInvoiceError] = useState<string | null>(null);
   const [confirmEventDelete, setConfirmEventDelete] = useState(false);
   const [confirmSplit, setConfirmSplit] = useState(false);
@@ -1348,7 +1350,7 @@ const EventDetailView = ({
       });
       const items = await extractItemsFromInvoice(base64, file.type);
       if (!items.length) throw new Error('Nenhum item foi encontrado. Tente uma imagem mais nítida.');
-      setInvoicePreview(items.map((item) => ({ name: item.name, price: item.price })));
+      dispatchInvoiceReview({ type: 'open', items: items.map((item) => ({ name: item.name, price: item.price })) });
     } catch (error) {
       setInvoiceError(error instanceof Error ? error.message : t.scanError);
     } finally {
@@ -1358,14 +1360,14 @@ const EventDetailView = ({
   };
 
   const updateInvoiceItem = (index: number, values: Partial<{ name: string; price: number }>) => {
-    setInvoicePreview((items) => items.map((item, i) => i === index ? { ...item, ...values } : item));
+    dispatchInvoiceReview({ type: 'update', index, values });
   };
 
   const confirmInvoiceItems = () => {
     const items = invoicePreview.filter((item) => item.name.trim() && Number.isFinite(item.price) && item.price >= 0);
     if (!items.length) return;
     updateEventContent((ev) => ({ ...ev, items: [...ev.items, ...items.map((item) => ({ id: generateId(), name: item.name.trim(), quantity: 1, unitPrice: item.price, price: item.price }))] }));
-    setInvoicePreview([]);
+    dispatchInvoiceReview({ type: 'discard' });
   };
 
   const handlePrintEvent = () => {
@@ -1686,14 +1688,15 @@ const EventDetailView = ({
                   />
                 </label>
                 {invoiceError && <p role="alert" className="w-full text-sm text-red-700 bg-red-50 rounded-xl p-3">{invoiceError}</p>}
-                {invoicePreview.length > 0 && <div role="dialog" aria-modal="true" aria-label="Revisar itens da nota fiscal" className="fixed inset-0 z-[100] bg-black/50 p-4 flex items-center justify-center" onClick={() => setInvoicePreview([])}>
+                {invoicePreview.length > 0 && !invoiceReview.isOpen && <button type="button" className="fp-btn fp-btn-secondary min-h-11" onClick={() => dispatchInvoiceReview({ type: 'open', items: invoicePreview })}>{t.continueInvoiceReview} ({invoicePreview.length})</button>}
+                {invoiceReview.isOpen && invoicePreview.length > 0 && <div role="dialog" aria-modal="true" aria-label="Revisar itens da nota fiscal" className="fixed inset-0 z-[100] bg-black/50 p-4 flex items-center justify-center" onClick={() => dispatchInvoiceReview({ type: 'dismiss' })}>
                   <div className="bg-white rounded-2xl p-5 w-full max-w-xl max-h-[85vh] overflow-auto" onClick={(event) => event.stopPropagation()}>
                     <h3 className="text-lg font-bold mb-1">Revise os itens da nota</h3><p className="text-sm text-slate-600 mb-4">Edite nome e valor antes de adicionar ao evento.</p>
                     <div className="space-y-3">{invoicePreview.map((item, index) => <div key={index} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <input aria-label={`Nome do item ${index + 1}`} value={item.name} onChange={(event) => updateInvoiceItem(index, { name: event.target.value })} className="border rounded-lg px-3 py-2 min-w-0" />
                       <input aria-label={`Valor do item ${index + 1}`} inputMode="decimal" value={item.price.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} onChange={(event) => { const digits = event.target.value.replace(/\D/g, ''); updateInvoiceItem(index, { price: Number(digits) / 100 }); }} className="border rounded-lg px-3 py-2 min-w-0" />
                     </div>)}</div>
-                    <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 mt-5"><button type="button" className="fp-btn fp-btn-secondary" onClick={() => setInvoicePreview([])}>Descartar</button><button type="button" className="fp-btn fp-btn-primary" onClick={confirmInvoiceItems}>Confirmar e adicionar</button></div>
+                    <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 mt-5"><button type="button" className="fp-btn fp-btn-secondary" onClick={() => dispatchInvoiceReview({ type: 'discard' })}>Descartar</button><button type="button" className="fp-btn fp-btn-primary" onClick={confirmInvoiceItems}>Confirmar e adicionar</button></div>
                   </div>
                 </div>}
                 <button
@@ -2575,7 +2578,7 @@ const CustomerDetailView = ({
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #fff; color: #0f172a; padding: 40px; }
-  .logo { font-size: 20px; font-weight: 900; color: #4F46E5; margin-bottom: 28px; }
+  .logo { font-size: 20px; font-weight: 900; color: #2B2F77; margin-bottom: 28px; }
   .logo span { color: #94a3b8; font-weight: 400; font-size: 13px; margin-left: 10px; }
   .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 28px; padding-bottom: 20px; border-bottom: 2px solid #e2e8f0; }
   .customer-name { font-size: 22px; font-weight: 900; }
@@ -4539,9 +4542,7 @@ const App: React.FC = () => {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
         <div className="bg-white w-full max-w-md p-10 rounded-t42xl shadow-2xl text-center space-y-6 animate-in fade-in zoom-in">
-          <div className="bg-slate-100 w-24 h-24 rounded-3xl flex items-center justify-center mx-auto text-[var(--fp-navy)]">
-            <Wallet className="w-12 h-12" />
-          </div>
+          <Wallet className="w-10 h-10 mx-auto text-[var(--fp-navy)] mb-2" aria-hidden="true" />
           <div>
             <h1 className="text-3xl font-bold text-slate-900">{t.loginTitle}</h1>
             <p className="text-slate-500 font-medium mt-2">
@@ -4569,7 +4570,7 @@ const App: React.FC = () => {
               <div ref={googleBtnRef} className="w-full flex justify-center min-h-[44px]" />
               <div className="flex items-center gap-4 py-1">
                 <div className="flex-1 h-px bg-slate-100"></div>
-                <span className="text-xs font-bold text-slate-300 uppercase">ou</span>
+                <span className="text-xs font-bold text-slate-600 uppercase">ou</span>
                 <div className="flex-1 h-px bg-slate-100"></div>
               </div>
               <div className="space-y-3 text-left">
@@ -4580,7 +4581,7 @@ const App: React.FC = () => {
                   placeholder="E-mail"
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
-                  className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
+                  className="fp-auth-input w-full px-5 py-3 bg-white rounded-xl border border-[var(--fp-border)] font-bold"
                   />
                 </label>
                 <label className="block text-sm font-bold text-slate-700">
@@ -4590,7 +4591,7 @@ const App: React.FC = () => {
                   placeholder="Senha"
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
-                  className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
+                  className="fp-auth-input w-full px-5 py-3 bg-white rounded-xl border border-[var(--fp-border)] font-bold"
                   />
                 </label>
                 {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
@@ -4606,7 +4607,7 @@ const App: React.FC = () => {
                     setLoginError('');
                     setForgotSent(false);
                   }}
-                  className="w-full text-center text-slate-400 text-sm font-bold hover:underline"
+                  className="w-full text-center text-slate-600 text-sm font-bold hover:underline"
                 >
                   Esqueceu a senha?
                 </button>
@@ -4631,7 +4632,7 @@ const App: React.FC = () => {
                 placeholder="Seu nome"
                 value={loginName}
                 onChange={(e) => setLoginName(e.target.value)}
-                className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
+                className="fp-auth-input w-full px-5 py-3 bg-white rounded-xl border border-[var(--fp-border)] font-bold"
                 />
               </label>
               <label className="block text-sm font-bold text-slate-700">
@@ -4641,7 +4642,7 @@ const App: React.FC = () => {
                 placeholder="E-mail"
                 value={loginEmail}
                 onChange={(e) => setLoginEmail(e.target.value)}
-                className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
+                className="fp-auth-input w-full px-5 py-3 bg-white rounded-xl border border-[var(--fp-border)] font-bold"
                 />
               </label>
               <label className="block text-sm font-bold text-slate-700">
@@ -4652,7 +4653,7 @@ const App: React.FC = () => {
                 placeholder="Telefone com DDD"
                 value={loginPhone}
                 onChange={(e) => setLoginPhone(e.target.value)}
-                className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
+                className="fp-auth-input w-full px-5 py-3 bg-white rounded-xl border border-[var(--fp-border)] font-bold"
                 />
               </label>
               <label className="block text-sm font-bold text-slate-700">
@@ -4662,7 +4663,7 @@ const App: React.FC = () => {
                 placeholder="Senha (min. 8 caracteres)"
                 value={loginPassword}
                 onChange={(e) => setLoginPassword(e.target.value)}
-                className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
+                className="fp-auth-input w-full px-5 py-3 bg-white rounded-xl border border-[var(--fp-border)] font-bold"
                 />
               </label>
               {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
@@ -4732,7 +4733,7 @@ const App: React.FC = () => {
                     placeholder="E-mail"
                     value={forgotEmail}
                     onChange={(e) => setForgotEmail(e.target.value)}
-                    className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
+                  className="fp-auth-input w-full px-5 py-3 bg-white rounded-xl border border-[var(--fp-border)] font-bold"
                     />
                   </label>
                   {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
@@ -4749,7 +4750,7 @@ const App: React.FC = () => {
                   setLoginMode('login');
                   setLoginError('');
                 }}
-                className="w-full text-center text-slate-400 text-sm font-bold hover:underline"
+                className="w-full text-center text-slate-600 text-sm font-bold hover:underline"
               >
                 ← Voltar para login
               </button>
@@ -4765,7 +4766,7 @@ const App: React.FC = () => {
                 placeholder="Nova senha (min. 8 caracteres)"
                 value={resetNewPassword}
                 onChange={(e) => setResetNewPassword(e.target.value)}
-                className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
+                  className="fp-auth-input w-full px-5 py-3 bg-white rounded-xl border border-[var(--fp-border)] font-bold"
                 />
               </label>
               <label className="block text-sm font-bold text-slate-700">
@@ -4924,12 +4925,12 @@ const App: React.FC = () => {
                   <UserPlus className="w-6 h-6" /> {t.addCustomer}
                 </button>
               </div>
-              {searchTerm && !customersWithBalance.some((c) => c.name.toLowerCase().includes(searchTerm.toLowerCase())) && (
-                <div role="status"><p>Ninguém encontrado</p><button type="button" onClick={() => setIsCustomerModalOpen(true)} className="text-[var(--fp-navy)] font-bold underline">Nova pessoa</button></div>
+              {searchTerm && !customersWithBalance.some((customer) => matchesCustomerSearch(customer, searchTerm)) && (
+                <div role="status"><p>Ninguém encontrado</p><button type="button" onClick={() => setIsCustomerModalOpen(true)} className="text-[var(--fp-navy)] font-bold underline">{t.newPerson}</button></div>
               )}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {customersWithBalance
-                  .filter((c) => c.name.toLowerCase().includes(searchTerm.toLowerCase()))
+                  .filter((customer) => matchesCustomerSearch(customer, searchTerm))
                   .map((c) => (
                     <div
                       key={c.id}
@@ -5225,6 +5226,7 @@ const App: React.FC = () => {
               transactions={transactions}
               navigateToCustomer={navigateToCustomer}
               formatCurrency={formatCurrency}
+              t={t}
             />
           )}
           {activeView === AppView.HELP && <HelpView />}
@@ -5434,7 +5436,7 @@ const App: React.FC = () => {
                                 (e.currentTarget as HTMLButtonElement).style.borderColor =
                                   '#C7D2FE';
                                 (e.currentTarget as HTMLButtonElement).style.boxShadow =
-                                  '0 2px 8px rgba(99,102,241,0.1)';
+                                  '0 2px 8px rgba(43,47,119,0.1)';
                               }}
                               onMouseLeave={(e) => {
                                 (e.currentTarget as HTMLButtonElement).style.borderColor =
@@ -5651,7 +5653,7 @@ const App: React.FC = () => {
                           fontSize: 11,
                           fontWeight: 900,
                           color: 'var(--fp-navy)',
-                          background: '#EEF2FF',
+                          background: 'var(--fp-navy-soft)',
                           border: 'none',
                           borderRadius: 10,
                           cursor: 'pointer',

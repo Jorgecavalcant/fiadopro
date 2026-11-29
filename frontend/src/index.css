@@ -422,9 +422,10 @@ button.fp-kpi-card {
 .fp-badge-success { background: #DCFCE7; color: #166534; }
 .fp-badge-danger  { background: #FEE2E2; color: #991B1B; }
 .fp-badge-warning { background: #FEF3C7; color: #92400E; }
-.fp-badge-primary { background: #EEF2FF; color: #3730A3; }
+.fp-badge-primary { background: var(--fp-navy-soft); color: var(--fp-navy); }
 .fp-badge-purple  { background: #F3E8FF; color: #6B21A8; }
 .fp-badge-muted   { background: #F1F5F9; color: #475569; }
+.fp-auth-input::placeholder { color: #64748B; opacity: 1; }
 
 /* ============================================================
    SCORE BAR
