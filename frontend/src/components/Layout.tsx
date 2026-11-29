@@ -29,6 +29,12 @@ export const SIDE_NAV: NavItem[] = [
 ];
 
 export const TAB_NAV: NavItem[] = SIDE_NAV.filter((item) => item.id !== AppView.SPLIT_BILL);
+export const MOBILE_NAV: NavItem[] = [
+  SIDE_NAV[0],
+  SIDE_NAV[1],
+  SIDE_NAV[3],
+  SIDE_NAV[4],
+];
 
 function activeNav(view: AppView): AppView {
   if (view === AppView.CUSTOMERS || view === AppView.CUSTOMER_DETAIL) return AppView.CUSTOMERS;
@@ -90,8 +96,8 @@ const Layout = ({
           <div className="fp-content">{children}</div>
         </main>
       </div>
-      <nav className="fp-tabbar" aria-label="Navegação">
-        {TAB_NAV.map((entry) => {
+      <nav className="fp-tabbar" aria-label="Navegação principal">
+        {MOBILE_NAV.map((entry) => {
           const Icon = entry.icon;
           const on = entry.id === current;
           return (

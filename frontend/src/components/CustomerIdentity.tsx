@@ -42,17 +42,19 @@ export function CustomerIdentity({
         {balanceText}
       </p>
       <div className="fp-score">
-        <span>Pontualidade</span>
+        <span className="fp-score-title">Pontualidade</span>
         <div className="fp-score-track" aria-hidden="true">
           <span style={{ width: `${Math.min(100, score / 10)}%` }} />
         </div>
         <strong aria-label={`${score} ${scoreLabel}`}>{score}</strong>
+        <span className="fp-score-label">{scoreLabel}</span>
         {onToggleTrusted ? (
-          <button type="button" className="fp-text-link" onClick={onToggleTrusted}>
-            {trusted ? 'Confiável' : 'Marcar'}
+          <button type="button" className="fp-text-link" onClick={onToggleTrusted} title="Marcar cliente como confiável">
+            {trusted ? 'Confiável' : 'Marcar confiável'}
           </button>
         ) : null}
       </div>
+      <p className="fp-score-help">A marcação é manual e não altera a pontuação.</p>
       {children}
     </article>
   );

@@ -165,7 +165,7 @@ export function HomePanel({
               aria-label="Me devem"
               title="Me devem"
             >
-              <p>Me devem</p>
+              <p className="fp-balance-action-label">Me devem</p>
               <strong className="fp-amt-debt">{money(receivable)}</strong>
               <span className="fp-debtors">{hidden ? '••••' : activeDebtorLabel(activeDebtors)}</span>
             </button>
@@ -176,7 +176,7 @@ export function HomePanel({
               aria-label="Recebi"
               title="Recebi"
             >
-              <p>Recebi</p>
+              <p className="fp-balance-action-label">Recebi</p>
               <strong className="fp-amt-paid">{money(receivedTotal)}</strong>
             </button>
             <button
