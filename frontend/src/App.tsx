@@ -695,10 +695,12 @@ const CustomerManagementView = ({
       </div>
 
       {/* Tabs */}
-      <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
+      <div role="tablist" aria-label="Gestão de clientes" style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
         {tabs.map((tab) => (
           <button
             key={tab.id}
+            role="tab"
+            aria-selected={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
             style={{
               flexShrink: 0,
@@ -4797,21 +4799,27 @@ const App: React.FC = () => {
                 <div className="flex-1 h-px bg-slate-100"></div>
               </div>
               <div className="space-y-3 text-left">
-                <input
+                <label className="block text-sm font-bold text-slate-700">
+                  E-mail
+                  <input
                   type="email"
                   placeholder="E-mail"
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
                   className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-                />
-                <input
+                  />
+                </label>
+                <label className="block text-sm font-bold text-slate-700">
+                  Senha
+                  <input
                   type="password"
                   placeholder="Senha"
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
                   className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-                />
-                {loginError && <p className="text-red-500 text-sm font-bold">{loginError}</p>}
+                  />
+                </label>
+                {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
                 <button
                   onClick={() => handleEmailLogin(loginEmail, loginPassword)}
                   className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-black shadow-xl"
@@ -4842,36 +4850,48 @@ const App: React.FC = () => {
           )}
           {loginMode === 'register' && (
             <div className="space-y-3 text-left">
-              <input
+              <label className="block text-sm font-bold text-slate-700">
+                Seu nome
+                <input
                 type="text"
                 placeholder="Seu nome"
                 value={loginName}
                 onChange={(e) => setLoginName(e.target.value)}
                 className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-              />
-              <input
+                />
+              </label>
+              <label className="block text-sm font-bold text-slate-700">
+                E-mail
+                <input
                 type="email"
                 placeholder="E-mail"
                 value={loginEmail}
                 onChange={(e) => setLoginEmail(e.target.value)}
                 className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-              />
-              <input
+                />
+              </label>
+              <label className="block text-sm font-bold text-slate-700">
+                Telefone com DDD
+                <input
                 id="register-phone"
                 type="tel"
                 placeholder="Telefone com DDD"
                 value={loginPhone}
                 onChange={(e) => setLoginPhone(e.target.value)}
                 className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-              />
-              <input
+                />
+              </label>
+              <label className="block text-sm font-bold text-slate-700">
+                Senha
+                <input
                 type="password"
-                placeholder="Senha (min. 6 caracteres)"
+                placeholder="Senha (min. 8 caracteres)"
                 value={loginPassword}
                 onChange={(e) => setLoginPassword(e.target.value)}
                 className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-              />
-              {loginError && <p className="text-red-500 text-sm font-bold">{loginError}</p>}
+                />
+              </label>
+              {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
               <label
                 style={{
                   display: 'flex',
@@ -4931,14 +4951,17 @@ const App: React.FC = () => {
                   <p className="text-slate-500 text-sm">
                     Digite seu e-mail e enviaremos um link para redefinir sua senha.
                   </p>
-                  <input
+                  <label className="block text-sm font-bold text-slate-700">
+                    E-mail
+                    <input
                     type="email"
                     placeholder="E-mail"
                     value={forgotEmail}
                     onChange={(e) => setForgotEmail(e.target.value)}
                     className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-                  />
-                  {loginError && <p className="text-red-500 text-sm font-bold">{loginError}</p>}
+                    />
+                  </label>
+                  {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
                   <button
                     onClick={handleForgotPassword}
                     className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-black shadow-xl"
@@ -4961,21 +4984,27 @@ const App: React.FC = () => {
           {loginMode === 'reset' && (
             <div className="space-y-3 text-left">
               <p className="text-slate-500 text-sm">Digite sua nova senha.</p>
-              <input
+              <label className="block text-sm font-bold text-slate-700">
+                Nova senha (mín. 8 caracteres)
+                <input
                 type="password"
                 placeholder="Nova senha (min. 8 caracteres)"
                 value={resetNewPassword}
                 onChange={(e) => setResetNewPassword(e.target.value)}
                 className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-              />
-              <input
+                />
+              </label>
+              <label className="block text-sm font-bold text-slate-700">
+                Confirmar nova senha
+                <input
                 type="password"
                 placeholder="Confirmar nova senha"
                 value={resetConfirm}
                 onChange={(e) => setResetConfirm(e.target.value)}
                 className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-              />
-              {loginError && <p className="text-red-500 text-sm font-bold">{loginError}</p>}
+                />
+              </label>
+              {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
               <button
                 onClick={handleResetPassword}
                 className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-black shadow-xl"
@@ -5125,12 +5154,18 @@ const App: React.FC = () => {
                   <UserPlus className="w-6 h-6" /> {t.addCustomer}
                 </button>
               </div>
+              {searchTerm && !customersWithBalance.some((c) => c.name.toLowerCase().includes(searchTerm.toLowerCase())) && (
+                <div role="status"><p>Ninguém encontrado</p><button type="button" onClick={() => setIsCustomerModalOpen(true)} className="text-indigo-600 font-bold underline">Nova pessoa</button></div>
+              )}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {customersWithBalance
                   .filter((c) => c.name.toLowerCase().includes(searchTerm.toLowerCase()))
                   .map((c) => (
                     <div
                       key={c.id}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigateToCustomer(c.id); } }}
                       onClick={() => navigateToCustomer(c.id)}
                       className="fp-card fp-person-card"
                     >
@@ -5464,7 +5499,7 @@ const App: React.FC = () => {
         )}
 
         {isQuickAddOpen && (
-          <FullScreenModal>
+          <FullScreenModal onClose={() => { setIsQuickAddOpen(false); setQuickAddSearch(''); setQuickAddStep(1); }}>
             <div
               className="fp-page-slide"
               style={{
@@ -5738,7 +5773,7 @@ const App: React.FC = () => {
         )}
 
         {isNotesModalOpen && selectedCustomer && (
-          <FullScreenModal>
+          <FullScreenModal onClose={() => setIsNotesModalOpen(false)}>
             <div
               className="fp-page-slide"
               style={{
@@ -6035,7 +6070,7 @@ const App: React.FC = () => {
         )}
 
         {(isCustomerModalOpen || isEditCustomerModalOpen) && (
-          <FullScreenModal>
+          <FullScreenModal onClose={() => { setDuplicateCustomer(null); setCustomerFormWarning(''); setIsCustomerModalOpen(false); setIsEditCustomerModalOpen(false); setPendingTransactionAfterCreate(false); setPendingNewCustomerName(''); }}>
             <div
               className="fp-page-slide"
               style={{
@@ -6351,7 +6386,7 @@ const App: React.FC = () => {
         )}
 
         {isTransactionModalOpen && (
-          <FullScreenModal>
+          <FullScreenModal onClose={() => { setIsTransactionModalOpen(false); setInstallmentPreFill(null); }}>
             <div
               className="fp-page-slide"
               style={{
@@ -6708,7 +6743,7 @@ const App: React.FC = () => {
         )}
 
         {isUpgradeModalOpen && canShowCheckout() && (
-          <FullScreenModal>
+          <FullScreenModal onClose={() => { setPlanLimitReason(null); setIsUpgradeModalOpen(false); }}>
             <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-[200] flex items-center justify-center p-4">
               <div className="bg-white w-full max-w-2xl rounded-t42xl shadow-2xl p-10 space-y-8 animate-in zoom-in overflow-y-auto max-h-[90vh]">
                 {planLimitReason && (
@@ -6819,7 +6854,7 @@ const App: React.FC = () => {
         )}
 
         {isEventModalOpen && (
-          <FullScreenModal>
+          <FullScreenModal onClose={() => setIsEventModalOpen(false)}>
             <div
               className="fp-page-slide"
               style={{
