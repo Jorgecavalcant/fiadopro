@@ -11,7 +11,6 @@ import {
   Phone,
   Trash2,
   Users,
-  User as UserIcon,
   TrendingUp,
   Crown,
   CheckCircle2,
@@ -26,15 +25,10 @@ import {
   CheckCircle,
   Loader2,
   RefreshCcw,
-  MapPin,
-  Mail,
   Filter,
-  MessageCircle,
-  Download,
   Upload,
   ClipboardList,
   Camera,
-  Percent,
   Undo2,
 } from 'lucide-react';
 import {
@@ -60,9 +54,7 @@ import {
 import Layout from './components/Layout';
 import AdminPanel from './components/AdminPanel';
 import { adminPanelFor } from './utils/adminAccess';
-import UpgradePlano from './components/UpgradePlano';
 import FullScreenModal from './components/FullScreenModal';
-import DeleteAccountPanels from './components/DeleteAccountPanels';
 import { requestAccountDeletion, requestImmediateAccountDeletion } from './utils/deleteAccountFlow';
 import {
   getFinancialAdvice,
@@ -72,6 +64,7 @@ import {
 import { translations, Translation } from './translations';
 import HelpView from './components/HelpView';
 import { MenuView } from './components/MenuView';
+import { MinhaConta } from './components/MinhaConta';
 import { StatementView } from './components/StatementView';
 import { AppDialog } from './components/ui/AppDialog';
 import { HomePanel } from './components/HomePanel';
@@ -132,7 +125,6 @@ import {
   resendTransaction,
   cancelTransaction,
   saveCustomerToServer,
-  updateProfile,
 } from './services/syncService';
 import {
   STORAGE_KEY,
@@ -3123,192 +3115,6 @@ const CustomerDetailView = ({
   );
 };
 
-const ProfileView = ({
-  user,
-  setUser,
-  t,
-  setActiveView,
-  onExport,
-  onImport,
-  onDeleteAccount,
-  onDeleteAccountNow,
-  customersCount,
-  eventsCount,
-  customerLimit,
-  eventLimit,
-}: any) => {
-  const [editUser, setEditUser] = useState({ ...user });
-  const [savingProfile, setSavingProfile] = useState(false);
-  const [profileSyncWarning, setProfileSyncWarning] = useState('');
-
-  const handleWhatsAppProfile = () => {
-    if (editUser.phone) {
-      window.open(`https://wa.me/55${editUser.phone.replace(/\D/g, '')}`, '_blank');
-    }
-  };
-
-  const handleSaveProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavingProfile(true);
-    setProfileSyncWarning('');
-    // Servidor é a fonte de verdade para o vínculo cliente↔usuário (por
-    // telefone/e-mail) — sem sincronizar aqui, quem cadastrar você pelo
-    // telefone nunca vai gerar lançamento, mesmo com o número certo.
-    const synced = await updateProfile({
-      full_name: editUser.name,
-      phone: editUser.phone || null,
-      pix_key: editUser.pixKey || null,
-    });
-    if (!synced) {
-      setProfileSyncWarning(
-        'Não foi possível sincronizar com o servidor agora (sem conexão?). Os dados foram salvos só neste dispositivo — o vínculo por telefone/e-mail com outros usuários não vai funcionar até você conseguir salvar online.',
-      );
-    }
-    setUser(editUser);
-    setSavingProfile(false);
-    setActiveView(AppView.DASHBOARD);
-  };
-
-  return (
-    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="bg-white p-6 md:p-12 rounded-t42xl border border-slate-200 shadow-sm">
-        <div className="flex flex-col md:flex-row items-center gap-6 mb-12 pb-12 border-b border-slate-100">
-          <div className="w-24 h-24 bg-indigo-600 rounded-t42lg flex items-center justify-center text-white font-black text-4xl shadow-xl shadow-indigo-100">
-            {user.name.charAt(0)}
-          </div>
-          <div className="text-center md:text-left">
-            <h2 className="text-3xl font-black text-slate-900">{user.name}</h2>
-            <p className="text-slate-400 font-bold">{user.email}</p>
-          </div>
-        </div>
-        {profileSyncWarning && (
-          <div className="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-2xl text-amber-700 text-sm font-semibold">
-            {profileSyncWarning}
-          </div>
-        )}
-        <form onSubmit={handleSaveProfile} className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          <div className="space-y-2">
-            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
-              <UserIcon className="w-3 h-3" /> {t.fullName}
-            </label>
-            <input
-              value={editUser.name}
-              onChange={(e) => setEditUser({ ...editUser, name: e.target.value })}
-              className="w-full px-6 py-4 bg-slate-50 border-none rounded-2xl font-bold"
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
-              <Mail className="w-3 h-3" /> {t.email}
-            </label>
-            <input
-              value={editUser.email}
-              onChange={(e) => setEditUser({ ...editUser, email: e.target.value })}
-              className="w-full px-6 py-4 bg-slate-50 border-none rounded-2xl font-bold"
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
-              <Phone className="w-3 h-3" /> {t.phoneNumber}
-            </label>
-            <div className="relative">
-              <input
-                value={editUser.phone || ''}
-                onChange={(e) => setEditUser({ ...editUser, phone: e.target.value })}
-                placeholder="(00) 00000-0000"
-                className="w-full px-6 py-4 bg-slate-50 border-none rounded-2xl font-bold pr-16"
-              />
-              {editUser.phone && (
-                <button
-                  type="button"
-                  onClick={handleWhatsAppProfile}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-2 bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 transition-colors"
-                >
-                  <MessageCircle className="w-5 h-5" />
-                </button>
-              )}
-            </div>
-          </div>
-          <div className="space-y-2">
-            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
-              <MapPin className="w-3 h-3" /> {t.address}
-            </label>
-            <input
-              value={editUser.address || ''}
-              onChange={(e) => setEditUser({ ...editUser, address: e.target.value })}
-              placeholder="Rua, Número, Bairro, Cidade"
-              className="w-full px-6 py-4 bg-slate-50 border-none rounded-2xl font-bold"
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
-              <ZapIcon className="w-3 h-3" /> {t.pixKeyLabel}
-            </label>
-            <input
-              value={editUser.pixKey || ''}
-              onChange={(e) => setEditUser({ ...editUser, pixKey: e.target.value })}
-              placeholder={t.pixKeyPlaceholder}
-              className="w-full px-6 py-4 bg-slate-50 border-none rounded-2xl font-bold"
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
-              <Percent className="w-3 h-3" /> Taxa de Juros Padrão (% ao mês)
-            </label>
-            <input
-              type="number"
-              step="0.1"
-              min="0"
-              max="100"
-              value={editUser.defaultInterestRate || 0}
-              onChange={(e) =>
-                setEditUser({ ...editUser, defaultInterestRate: parseFloat(e.target.value) || 0 })
-              }
-              placeholder="Ex: 2.5"
-              className="w-full px-6 py-4 bg-slate-50 border-none rounded-2xl font-bold"
-            />
-          </div>
-          <div className="md:col-span-2 pt-6">
-            <SaveButton
-              saving={savingProfile}
-              label={t.saveChanges}
-              className="w-full bg-indigo-600 text-white py-5 rounded-t42lg font-black text-lg shadow-xl shadow-indigo-100 hover:bg-indigo-700 transition-all active:scale-95 disabled:opacity-60 flex items-center justify-center gap-2"
-            />
-          </div>
-        </form>
-      </div>
-
-      <div className="bg-white p-8 rounded-t42lg border border-slate-200 shadow-sm space-y-4">
-        <h3 className="text-lg font-black text-slate-800 flex items-center gap-3">
-          <Download className="w-5 h-5 text-indigo-600" /> {t.exportData} / {t.importData}
-        </h3>
-        <div className="flex gap-4 flex-wrap">
-          <button
-            onClick={onExport}
-            className="flex items-center gap-2 bg-indigo-600 text-white px-6 py-3 rounded-2xl font-black text-sm shadow-lg hover:bg-indigo-700 transition-all active:scale-95"
-          >
-            <Download className="w-4 h-4" /> {t.exportData}
-          </button>
-          <label className="flex items-center gap-2 bg-slate-100 text-slate-700 px-6 py-3 rounded-2xl font-black text-sm cursor-pointer hover:bg-slate-200 transition-all active:scale-95">
-            <Upload className="w-4 h-4" /> {t.importData}
-            <input type="file" accept=".json" className="hidden" onChange={onImport} />
-          </label>
-          <button
-            onClick={() => setActiveView(AppView.AUDIT_LOG)}
-            className="flex items-center gap-2 bg-slate-100 text-slate-700 px-6 py-3 rounded-2xl font-black text-sm hover:bg-slate-200 transition-all active:scale-95"
-          >
-            <ClipboardList className="w-4 h-4" /> {t.auditLog}
-          </button>
-        </div>
-      </div>
-
-      <UpgradePlano customerCount={customersCount} eventCount={eventsCount} customerLimit={customerLimit} eventLimit={eventLimit} />
-
-      <DeleteAccountPanels googleOnly={user?.hasPassword === false} onDelete={onDeleteAccount} onDeleteNow={onDeleteAccountNow} />
-    </div>
-  );
-};
-
 const ToPayView: React.FC<{
   customers: CustomerWithBalance[];
   formatCurrency: (amount: number) => string;
@@ -3459,25 +3265,18 @@ const calcInstallment = (principal: number, ratePercent: number, n: number): num
   return (principal * (r * Math.pow(1 + r, n))) / (Math.pow(1 + r, n) - 1);
 };
 
-// Simple Zap icon since lucide zap is often used for Pix in BR context
-const ZapIcon = ({ className }: { className?: string }) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="3"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-  </svg>
-);
-
 const App: React.FC = () => {
   const [language, setLanguage] = useState<Language>('pt-BR');
   const [user, setUser] = useState<User | null>(null);
-  const [activeView, setActiveView] = useState<AppView>(AppView.DASHBOARD);
+  const [activeView, setActiveViewState] = useState<AppView>(AppView.DASHBOARD);
+  const profileLeaveGuard = useRef<(next: AppView) => boolean>(() => true);
+  const setActiveView = useCallback((next: AppView) => {
+    if (activeView === AppView.PROFILE && next !== AppView.PROFILE && !profileLeaveGuard.current(next)) return;
+    setActiveViewState(next);
+  }, [activeView]);
+  const registerProfileLeaveGuard = useCallback((guard: (next: AppView) => boolean) => {
+    profileLeaveGuard.current = guard;
+  }, []);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [events, setEventsState] = useState<BillEvent[]>([]);
@@ -5169,7 +4968,7 @@ const App: React.FC = () => {
               setActiveView={setActiveView}
               setTransactionType={setTransactionType}
               setIsTransactionModalOpen={(v: boolean) => {
-                if (v) setInstallmentInterestRate(user?.defaultInterestRate || 2.5);
+                if (v) setInstallmentInterestRate(user?.defaultInterestRate ?? 2.5);
                 setIsTransactionModalOpen(v);
               }}
               handleGetAdvice={handleGetAdvice}
@@ -5210,7 +5009,7 @@ const App: React.FC = () => {
                 });
                 setTransactionType('PAYMENT');
                 setEditTransactionData(null);
-                setInstallmentInterestRate(user?.defaultInterestRate || 2.5);
+                setInstallmentInterestRate(user?.defaultInterestRate ?? 2.5);
                 setIsTransactionModalOpen(true);
               }}
             />
@@ -5389,20 +5188,19 @@ const App: React.FC = () => {
             </div>
           )}
 
-          {activeView === AppView.PROFILE && (
-            <ProfileView
+          {activeView === AppView.PROFILE && user && (
+            <MinhaConta
               user={user}
-              setUser={setUser}
-              t={t}
-              setActiveView={setActiveView}
+              setUser={(nextUser) => setUser(nextUser)}
               onExport={handleExportData}
               onImport={handleImportData}
+              onAuditLog={() => setActiveView(AppView.AUDIT_LOG)}
               onDeleteAccount={handleDeleteAccount}
               onDeleteAccountNow={handleDeleteAccountNow}
-              customersCount={customers.length}
-              eventsCount={events.length}
-              customerLimit={plan.maxCustomers}
-              eventLimit={plan.maxEvents}
+              onPlan={() => setIsUpgradeModalOpen(true)}
+              planName={plan.type === 'PRO' ? 'Pro' : plan.type === 'ENTERPRISE' ? 'Enterprise' : 'Gratuito'}
+              onRegisterLeaveGuard={registerProfileLeaveGuard}
+              onForceNavigate={setActiveViewState}
             />
           )}
 
@@ -5606,7 +5404,7 @@ const App: React.FC = () => {
                                 setSelectedCustomerId(c.id);
                                 setTransactionType(quickAddType);
                                 setEditTransactionData(null);
-                                setInstallmentInterestRate(user?.defaultInterestRate || 2.5);
+                                setInstallmentInterestRate(user?.defaultInterestRate ?? 2.5);
                                 pendingQuickTransactionOpen.current = true;
                                 setActiveView(AppView.CUSTOMER_DETAIL);
                                 setIsTransactionModalOpen(true);
@@ -6207,7 +6005,7 @@ const App: React.FC = () => {
                             setActiveView(AppView.CUSTOMER_DETAIL);
                             setTransactionType(quickAddType);
                             setEditTransactionData(null);
-                            setInstallmentInterestRate(user?.defaultInterestRate || 2.5);
+                            setInstallmentInterestRate(user?.defaultInterestRate ?? 2.5);
                             setTimeout(() => setIsTransactionModalOpen(true), 100);
                             setPendingTransactionAfterCreate(false);
                             setPendingNewCustomerName('');

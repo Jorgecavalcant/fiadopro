@@ -21,4 +21,12 @@ describe('mapAuthUser', () => {
       '11987654321',
     );
   });
+
+  it('maps server persisted address and default interest rate into the session user', () => {
+    const user = mapAuthUser({
+      id: 'user-1', email: 'pessoa@example.com', full_name: 'Pessoa',
+      address: 'Rua A, 10', pix_key: 'pix@example.com', default_interest_rate: '4.25',
+    });
+    expect(user).toMatchObject({ address: 'Rua A, 10', pixKey: 'pix@example.com', defaultInterestRate: 4.25 });
+  });
 });
