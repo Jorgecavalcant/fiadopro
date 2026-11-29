@@ -2,11 +2,15 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { CheckCircle, XCircle, Clock, RefreshCw, Paperclip } from 'lucide-react';
 import {
   InboxItem,
+  SentPendingItem,
   fetchInbox,
+  fetchSentPending,
   approveTransaction,
   rejectTransaction,
+  resendTransaction,
 } from '../services/syncService';
 import { formatBrDate } from '../utils/formatBr';
+import { AppDialog } from './ui/AppDialog';
 
 interface InboxAprovacoesProps {
   formatCurrency: (v: number) => string;
@@ -27,6 +31,7 @@ const typeLabel: Record<string, string> = {
  */
 export default function InboxAprovacoes({ formatCurrency, onChanged }: InboxAprovacoesProps) {
   const [items, setItems] = useState<InboxItem[]>([]);
+  const [sent, setSent] = useState<SentPendingItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
@@ -34,7 +39,9 @@ export default function InboxAprovacoes({ formatCurrency, onChanged }: InboxApro
 
   const reload = useCallback(async () => {
     setLoading(true);
-    setItems(await fetchInbox());
+    const [incoming, outgoing] = await Promise.all([fetchInbox(), fetchSentPending()]);
+    setItems(incoming);
+    setSent(outgoing);
     setLoading(false);
   }, []);
 
@@ -50,6 +57,7 @@ export default function InboxAprovacoes({ formatCurrency, onChanged }: InboxApro
     setRejectNote('');
     if (ok) {
       setItems((prev) => prev.filter((i) => i.id !== id));
+      setSent((prev) => prev.filter((i) => i.id !== id));
       onChanged();
     }
   };
@@ -57,10 +65,10 @@ export default function InboxAprovacoes({ formatCurrency, onChanged }: InboxApro
   return (
     <div className="p-4 max-w-2xl mx-auto">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-xl font-bold text-slate-800">Aprovações pendentes</h2>
+        <h2 className="text-xl font-bold text-slate-800">Lembretes</h2>
         <button
           onClick={() => void reload()}
-          className="p-2 rounded-lg hover:bg-slate-100 text-slate-500"
+          className="min-h-11 min-w-11 rounded-lg p-2 hover:bg-slate-100 text-slate-500"
           title="Atualizar"
         >
           <RefreshCw size={18} />
@@ -69,86 +77,146 @@ export default function InboxAprovacoes({ formatCurrency, onChanged }: InboxApro
 
       {loading && <p className="text-slate-500 text-sm">Carregando…</p>}
 
-      {!loading && items.length === 0 && (
-        <div className="text-center py-12 text-slate-400">
+      {!loading && items.length === 0 && sent.length === 0 && (
+        <div className="text-center py-12 text-slate-500">
           <Clock size={40} className="mx-auto mb-3" />
-          <p>Nenhum lançamento aguardando sua aprovação.</p>
+          <p>Nenhum lembrete pendente.</p>
         </div>
       )}
 
-      <div className="space-y-3">
-        {items.map((item) => (
-          <div key={item.id} className="bg-white rounded-xl shadow-sm border border-slate-100 p-4">
-            <div className="flex justify-between items-start gap-3">
-              <div>
-                <p className="text-sm font-semibold text-slate-800">
-                  {typeLabel[item.type] ?? item.type} por{' '}
-                  <span className="text-indigo-600">{item.counterpart_name}</span>
+      {items.length > 0 && (
+        <section aria-labelledby="reminders-incoming-title">
+          <h3 id="reminders-incoming-title" className="mb-3 text-base font-semibold text-slate-900">
+            Para você aprovar
+          </h3>
+          <div className="space-y-3">
+            {items.map((item) => (
+              <div key={item.id} className="fp-card p-4">
+                <div className="flex justify-between items-start gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-[color:var(--fp-text)]">
+                      {typeLabel[item.type] ?? item.type} por{' '}
+                      <span className="text-[color:var(--fp-navy)]">{item.counterpart_name}</span>
+                    </p>
+                    <p className="text-lg font-bold text-slate-900 mt-1">
+                      {formatCurrency(Number(item.amount))}
+                    </p>
+                    {item.description && (
+                      <p className="text-sm text-slate-500 mt-1">{item.description}</p>
+                    )}
+                    <p className="text-xs text-slate-400 mt-1">
+                      {formatBrDate(item.occurred_at)}
+                      {item.due_date ? ` · vence ${formatBrDate(item.due_date)}` : ''}
+                    </p>
+                    {item.attachment && (
+                      <p className="text-xs text-indigo-500 mt-1 flex items-center gap-1">
+                        <Paperclip size={12} /> Comprovante anexado — confira antes de aprovar
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {rejectingId === item.id ? (
+                  <AppDialog
+                    title="Recusar lançamento?"
+                    confirmLabel={busyId === item.id ? 'Salvando…' : 'Recusar'}
+                    onConfirm={() => void decide(item.id, false, rejectNote || undefined)}
+                    onCancel={() => {
+                      setRejectingId(null);
+                      setRejectNote('');
+                    }}
+                  >
+                    <label className="block">
+                      <span>Motivo da recusa (opcional)</span>
+                      <textarea
+                        autoFocus
+                        value={rejectNote}
+                        onChange={(event) => setRejectNote(event.target.value)}
+                        maxLength={500}
+                        rows={3}
+                        className="fp-input mt-2 w-full"
+                      />
+                    </label>
+                  </AppDialog>
+                ) : (
+                  <div className="flex gap-2 mt-3">
+                    <button
+                      disabled={busyId === item.id}
+                      onClick={() => void decide(item.id, true)}
+                      className="fp-btn fp-btn-primary min-h-11 flex-1 gap-2 disabled:opacity-50"
+                    >
+                      <CheckCircle size={16} /> Aprovar
+                    </button>
+                    <button
+                      disabled={busyId === item.id}
+                      onClick={() => setRejectingId(item.id)}
+                      className="fp-btn fp-btn-secondary min-h-11 flex-1 gap-2 disabled:opacity-50"
+                    >
+                      <XCircle size={16} /> Recusar
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {sent.length > 0 && (
+        <section aria-labelledby="reminders-sent-title" className="mt-8">
+          <h3 id="reminders-sent-title" className="mb-3 text-base font-semibold text-slate-900">
+            Lançamentos que você criou
+          </h3>
+          <div className="space-y-3">
+            {sent.map((item) => (
+              <article key={item.id} className="fp-card p-4">
+                <p className="font-semibold text-[color:var(--fp-text)]">
+                  {!item.linked
+                    ? 'Lançamento registrado só para você'
+                    : item.status === 'REJECTED'
+                      ? 'Lançamento recusado'
+                      : `Aguardando aprovação de ${item.counterpart_name}`}{' '}
+                  · {item.type === 'DEBT' ? 'Despesa' : item.type}
                 </p>
-                <p className="text-lg font-bold text-slate-900 mt-1">
+                <p className="mt-1 text-lg font-bold text-slate-900">
                   {formatCurrency(Number(item.amount))}
                 </p>
                 {item.description && (
-                  <p className="text-sm text-slate-500 mt-1">{item.description}</p>
+                  <p className="mt-1 text-sm text-slate-600">{item.description}</p>
                 )}
-                <p className="text-xs text-slate-400 mt-1">
-                  {formatBrDate(item.occurred_at)}
-                  {item.due_date ? ` · vence ${formatBrDate(item.due_date)}` : ''}
-                </p>
-                {item.attachment && (
-                  <p className="text-xs text-indigo-500 mt-1 flex items-center gap-1">
-                    <Paperclip size={12} /> Comprovante anexado — confira antes de aprovar
+                <p className="mt-1 text-xs text-slate-500">{formatBrDate(item.occurred_at)}</p>
+                {!item.linked ? (
+                  <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+                    {item.counterpart_name} ainda não tem conta no Fiado Pro. Este lançamento vale
+                    só para você.
+                  </p>
+                ) : item.status === 'REJECTED' ? (
+                  <button
+                    type="button"
+                    className="fp-btn fp-btn-secondary mt-3 min-h-11"
+                    onClick={async () => {
+                      if (await resendTransaction(item.id)) {
+                        setSent((prev) =>
+                          prev.map((entry) =>
+                            entry.id === item.id ? { ...entry, status: 'PENDING' } : entry,
+                          ),
+                        );
+                        onChanged();
+                      }
+                    }}
+                  >
+                    Reenviar lembrete
+                  </button>
+                ) : (
+                  <p className="mt-3 text-sm text-slate-600">
+                    Aguardando a resposta de {item.counterpart_name}.
                   </p>
                 )}
-              </div>
-            </div>
-
-            {rejectingId === item.id ? (
-              <div className="mt-3 space-y-2">
-                <input
-                  value={rejectNote}
-                  onChange={(e) => setRejectNote(e.target.value)}
-                  placeholder="Motivo da recusa (opcional)"
-                  className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm"
-                  maxLength={500}
-                />
-                <div className="flex gap-2">
-                  <button
-                    disabled={busyId === item.id}
-                    onClick={() => void decide(item.id, false, rejectNote || undefined)}
-                    className="flex-1 bg-red-600 text-white rounded-lg py-2 text-sm font-semibold disabled:opacity-50"
-                  >
-                    Confirmar recusa
-                  </button>
-                  <button
-                    onClick={() => setRejectingId(null)}
-                    className="flex-1 bg-slate-100 text-slate-600 rounded-lg py-2 text-sm font-semibold"
-                  >
-                    Cancelar
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex gap-2 mt-3">
-                <button
-                  disabled={busyId === item.id}
-                  onClick={() => void decide(item.id, true)}
-                  className="flex-1 flex items-center justify-center gap-2 bg-emerald-600 text-white rounded-lg py-2 text-sm font-semibold disabled:opacity-50"
-                >
-                  <CheckCircle size={16} /> Aprovar
-                </button>
-                <button
-                  disabled={busyId === item.id}
-                  onClick={() => setRejectingId(item.id)}
-                  className="flex-1 flex items-center justify-center gap-2 bg-red-50 text-red-600 rounded-lg py-2 text-sm font-semibold disabled:opacity-50"
-                >
-                  <XCircle size={16} /> Recusar
-                </button>
-              </div>
-            )}
+              </article>
+            ))}
           </div>
-        ))}
-      </div>
+        </section>
+      )}
     </div>
   );
 }

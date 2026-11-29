@@ -30,11 +30,8 @@ import {
   Mail,
   Filter,
   MessageCircle,
-  Bell,
   Download,
   Upload,
-  ThumbsUp,
-  ThumbsDown,
   ClipboardList,
   Camera,
   Percent,
@@ -115,6 +112,7 @@ import { Keyboard } from '@capacitor/keyboard';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { hapticMedium, hapticSuccess } from './utils/haptics';
 import { showToast } from './utils/toast';
+import { mapAuthUser } from './services/sessionUser';
 import { canShowCheckout } from './utils/androidStore';
 import {
   DuplicateCustomerNotice,
@@ -3392,127 +3390,6 @@ const ToPayView: React.FC<{
   );
 };
 
-// --- NotificationsView: aprovação/rejeição de pagamentos pendentes ---
-const NotificationsView = ({
-  transactions,
-  setTransactions,
-  customers,
-  formatCurrency,
-  t,
-  user,
-  setAuditLog,
-}: {
-  transactions: Transaction[];
-  setTransactions: React.Dispatch<React.SetStateAction<Transaction[]>>;
-  customers: Customer[];
-  formatCurrency: (n: number) => string;
-  t: Translation;
-  user: { id: string; name: string } | null;
-  setAuditLog: React.Dispatch<React.SetStateAction<AuditEntry[]>>;
-}) => {
-  const pending = transactions.filter((tx) => tx.status === 'PENDING');
-
-  const handleApprove = (txId: string) => {
-    setTransactions((prev) =>
-      prev.map((tx) => (tx.id === txId ? { ...tx, status: 'CONFIRMED' } : tx)),
-    );
-    setAuditLog((prev) => [
-      ...prev,
-      {
-        id: generateId(),
-        timestamp: Date.now(),
-        userId: user?.id || '',
-        userName: user?.name || '',
-        action: 'PAYMENT_CONFIRM',
-        entity: 'TRANSACTION',
-        entityId: txId,
-        description: t.paymentApproved || 'Pagamento aprovado',
-      },
-    ]);
-  };
-
-  const handleReject = (txId: string) => {
-    setTransactions((prev) =>
-      prev.map((tx) => (tx.id === txId ? { ...tx, status: 'REJECTED' } : tx)),
-    );
-    setAuditLog((prev) => [
-      ...prev,
-      {
-        id: generateId(),
-        timestamp: Date.now(),
-        userId: user?.id || '',
-        userName: user?.name || '',
-        action: 'PAYMENT_REJECT',
-        entity: 'TRANSACTION',
-        entityId: txId,
-        description: t.paymentRejected || 'Pagamento recusado',
-      },
-    ]);
-  };
-
-  if (pending.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center h-full py-20 text-slate-400">
-        <Bell className="w-24 h-24 mb-6" />
-        <p className="text-xl font-semibold">{t.noPendingPayments}</p>
-        <p className="text-sm text-slate-500 mt-2">{t.allGoodHere}</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-6 animate-in fade-in duration-500">
-      <h2 className="text-3xl font-black text-slate-900 mb-6 flex items-center gap-3">
-        <Bell className="w-8 h-8 text-indigo-600" /> {t.pendingPayments}
-      </h2>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {pending.map((tx) => {
-          const customer = customers.find((c) => c.id === tx.customerId);
-          return (
-            <div
-              key={tx.id}
-              className="bg-white p-8 rounded-t42xl border border-slate-200 shadow-sm"
-            >
-              <div className="flex items-center gap-5 mb-6">
-                <div className="w-16 h-16 bg-amber-50 rounded-2xl flex items-center justify-center text-amber-600 font-black text-2xl shadow-sm">
-                  {customer?.name.charAt(0) || '?'}
-                </div>
-                <div>
-                  <h3 className="text-lg font-black text-slate-900">
-                    {customer?.name || t.unknownCustomer}
-                  </h3>
-                  <p className="text-xs text-slate-400 font-bold">{tx.description}</p>
-                </div>
-              </div>
-              <div className="pt-4 border-t border-slate-50 mb-6">
-                <p className="text-[10px] text-slate-400 font-black uppercase tracking-[0.2em] mb-1">
-                  {t.amount}
-                </p>
-                <p className="text-2xl font-black text-emerald-600">{formatCurrency(tx.amount)}</p>
-                <p className="text-xs text-slate-400 mt-1">{formatBrDateTime(tx.timestamp)}</p>
-              </div>
-              <div className="flex gap-3">
-                <button
-                  onClick={() => handleApprove(tx.id)}
-                  className="flex-1 flex items-center justify-center gap-2 bg-emerald-500 text-white py-3 rounded-2xl font-black text-sm shadow-lg active:scale-95 transition-all"
-                >
-                  <ThumbsUp className="w-4 h-4" /> {t.approvePayment}
-                </button>
-                <button
-                  onClick={() => handleReject(tx.id)}
-                  className="flex-1 flex items-center justify-center gap-2 bg-red-100 text-red-600 py-3 rounded-2xl font-black text-sm active:scale-95 transition-all hover:bg-red-500 hover:text-white"
-                >
-                  <ThumbsDown className="w-4 h-4" /> {t.rejectPaymentBtn}
-                </button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-};
-
 // --- AuditLogView: histórico de todas as alterações ---
 const AuditLogView = ({ auditLog, t }: { auditLog: AuditEntry[]; t: Translation }) => {
   const sorted = [...auditLog].sort((a, b) => b.timestamp - a.timestamp);
@@ -3651,6 +3528,7 @@ const App: React.FC = () => {
   const [customerNameError, setCustomerNameError] = useState('');
   const [eventNameError, setEventNameError] = useState('');
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  const pendingQuickTransactionOpen = useRef(false);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
@@ -3722,6 +3600,15 @@ const App: React.FC = () => {
     const items = await fetchInbox();
     setInboxCount(items.length);
   }, []);
+
+  const refreshSyncedInbox = useCallback(async () => {
+    const result = await bootstrapSync(customers, transactions);
+    if (result.online) {
+      setCustomers(result.customers);
+      setTransactions(result.transactions);
+    }
+    await refreshInbox();
+  }, [customers, refreshInbox, transactions]);
 
   useEffect(() => {
     if (!user) {
@@ -3900,17 +3787,7 @@ const App: React.FC = () => {
       .then((r) => r.json())
       .then((data) => {
         if (data.success && data.user) {
-          applySessionUser({
-            id: data.user.id,
-            name: data.user.full_name || data.user.email,
-            email: data.user.email,
-            role: data.user.role,
-            hasPassword:
-              typeof data.user.has_password === 'boolean' ? data.user.has_password : undefined,
-            phone: data.user.phone ?? undefined,
-            pixKey: data.user.pix_key ?? undefined,
-            avatar: data.user.avatar_url ?? undefined,
-          });
+          applySessionUser(mapAuthUser(data.user));
         }
       })
       .catch(() => {
@@ -3995,7 +3872,9 @@ const App: React.FC = () => {
 
   // Fechar todos os modais ao navegar entre views
   useEffect(() => {
-    setIsTransactionModalOpen(false);
+    const keepQuickTransaction = pendingQuickTransactionOpen.current;
+    pendingQuickTransactionOpen.current = false;
+    if (!keepQuickTransaction) setIsTransactionModalOpen(false);
     setIsCustomerModalOpen(false);
     setIsEditCustomerModalOpen(false);
     setIsQuickAddOpen(false);
@@ -4545,14 +4424,7 @@ const App: React.FC = () => {
         throw new Error(data.error?.message || data.message || 'Falha no login com Google');
       setRecoverAccount(null);
       skipFullscreenThisSession();
-      applySessionUser({
-        id: data.user.id,
-        name: data.user.full_name || data.user.email,
-        email: data.user.email,
-        role: data.user.role,
-        hasPassword: data.user.has_password === true,
-        phone: data.user.phone ?? undefined,
-      });
+      applySessionUser(mapAuthUser(data.user));
       setActiveView(AppView.DASHBOARD);
     } catch (err: any) {
       setLoginError(err.message || 'Erro ao entrar com Google. Tente novamente.');
@@ -4586,13 +4458,7 @@ const App: React.FC = () => {
         throw new Error(data.error?.message || data.message || 'E-mail ou senha incorretos');
       setRecoverAccount(null);
       skipFullscreenThisSession();
-      applySessionUser({
-        id: data.user.id,
-        name: data.user.full_name || data.user.email,
-        email: data.user.email,
-        role: data.user.role,
-        hasPassword: data.user.has_password === true,
-      });
+      applySessionUser(mapAuthUser(data.user));
       setLoginError('');
     } catch (err: any) {
       setLoginError(err.message || 'Erro ao fazer login. Tente novamente.');
@@ -4643,14 +4509,7 @@ const App: React.FC = () => {
         throw new Error(data.error?.message || data.message || 'Erro ao criar conta');
       setRecoverAccount(null);
       skipFullscreenThisSession();
-      applySessionUser({
-        id: data.user.id,
-        name: data.user.full_name || data.user.email,
-        email: data.user.email,
-        role: data.user.role,
-        hasPassword: data.user.has_password === true,
-        phone: data.user.phone ?? loginPhone,
-      });
+      applySessionUser(mapAuthUser(data.user, phone));
       setLoginError('');
     } catch (err: any) {
       setLoginError(err.message || 'Erro ao criar conta. Tente novamente.');
@@ -4710,13 +4569,7 @@ const App: React.FC = () => {
       if (!res.ok || !data.success)
         throw new Error(data.error?.message || data.message || 'Token invalido ou expirado.');
       skipFullscreenThisSession();
-      applySessionUser({
-        id: data.user.id,
-        name: data.user.full_name || data.user.email,
-        email: data.user.email,
-        role: data.user.role,
-        hasPassword: data.user.has_password === true,
-      });
+      applySessionUser(mapAuthUser(data.user));
     } catch (err: any) {
       setLoginError((err as any).message || 'Erro ao redefinir senha.');
     }
@@ -5069,9 +4922,7 @@ const App: React.FC = () => {
               (c) => c.rawBalance < 0 && c.overpaymentStrategy === 'RETURN',
             ).length
           }
-          pendingCount={transactions.filter((tx) => tx.status === 'PENDING').length}
           ownerExpensesCount={ownerExpenses.filter((e) => !e.isPaid).length}
-          inboxCount={inboxCount}
           isAdmin={user?.role === 'admin'}
         >
         <CompleteSignupGate
@@ -5087,11 +4938,9 @@ const App: React.FC = () => {
               formatCurrency={formatCurrency}
               navigateToCustomer={navigateToCustomer}
               setActiveView={setActiveView}
-              notificationCount={
-                inboxCount + transactions.filter((tx) => tx.status === 'PENDING').length
-              }
+          notificationCount={inboxCount}
               onNotifications={() => {
-                setActiveView(inboxCount > 0 ? AppView.INBOX : AppView.NOTIFICATIONS);
+                setActiveView(AppView.NOTIFICATIONS);
               }}
               isPro={isPro}
               adPlan={
@@ -5360,21 +5209,16 @@ const App: React.FC = () => {
             />
           )}
           {activeView === AppView.NOTIFICATIONS && (
-            <NotificationsView
-              transactions={transactions}
-              setTransactions={setTransactions}
-              customers={customers}
+            <InboxAprovacoes
               formatCurrency={formatCurrency}
-              t={t}
-              user={user}
-              setAuditLog={setAuditLog}
+              onChanged={() => { void refreshSyncedInbox(); }}
             />
           )}
           {activeView === AppView.INBOX && (
             <InboxAprovacoes
               formatCurrency={formatCurrency}
               onChanged={() => {
-                void refreshInbox();
+                void refreshSyncedInbox();
               }}
             />
           )}
@@ -5636,11 +5480,16 @@ const App: React.FC = () => {
                                 setIsQuickAddOpen(false);
                                 setQuickAddSearch('');
                                 setQuickAddStep(1);
-                                navigateToCustomer(c.id);
-                                if (c.counterpartClosed) return;
+                                if (c.counterpartClosed) {
+                                  showToast(`${c.name} encerrou a conta. Não é possível criar um lançamento.`);
+                                  return;
+                                }
+                                setSelectedCustomerId(c.id);
                                 setTransactionType(quickAddType);
                                 setEditTransactionData(null);
                                 setInstallmentInterestRate(user?.defaultInterestRate || 2.5);
+                                pendingQuickTransactionOpen.current = true;
+                                setActiveView(AppView.CUSTOMER_DETAIL);
                                 setIsTransactionModalOpen(true);
                               }}
                               style={{

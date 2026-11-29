@@ -64,6 +64,15 @@ export interface InboxItem {
   counterpart_phone: string | null;
 }
 
+export interface SentPendingItem extends InboxItem {
+  linked: boolean;
+}
+
+export async function fetchSentPending(): Promise<SentPendingItem[]> {
+  const data = await jsonFetch('/inbox/sent');
+  return data ? (data.items as SentPendingItem[]) : [];
+}
+
 export interface Counterpart {
   owner_id: string;
   owner_name: string;

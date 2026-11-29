@@ -13,10 +13,8 @@ interface LayoutProps {
   onUpgrade: () => void;
   user: User | null;
   onLogout: () => void;
-  pendingCount?: number;
   refundsCount?: number;
   ownerExpensesCount?: number;
-  inboxCount?: number;
   isAdmin?: boolean;
 }
 
