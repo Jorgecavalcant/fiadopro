@@ -45,6 +45,7 @@ interface ServerTransaction {
   total_installments: number | null;
   installment_group_id: string | null;
   interest_rate: number | null;
+  event_id: string | null;
 }
 
 export interface InboxItem {
@@ -127,7 +128,7 @@ const toClientTransaction = (s: ServerTransaction, local?: Transaction): Transac
   installmentGroupId: s.installment_group_id ?? local?.installmentGroupId,
   interestRate: s.interest_rate ?? local?.interestRate,
   // eventId e fromUserId são conceitos locais — preservados do cache
-  eventId: local?.eventId,
+  eventId: s.event_id ?? local?.eventId,
   fromUserId: local?.fromUserId,
 });
 
@@ -145,6 +146,7 @@ const toServerTransactionBody = (t: Transaction) => ({
   total_installments: t.totalInstallments ?? null,
   installment_group_id: t.installmentGroupId ?? null,
   interest_rate: t.interestRate ?? null,
+  event_id: t.eventId ?? null,
 });
 
 const toServerCustomerBody = (c: Customer) => ({
@@ -257,6 +259,7 @@ export async function bootstrapSync(
           totalInstallments: t.totalInstallments ?? null,
           installmentGroupId: t.installmentGroupId ?? null,
           interestRate: t.interestRate ?? null,
+          eventId: t.eventId ?? null,
         })),
       }),
     });

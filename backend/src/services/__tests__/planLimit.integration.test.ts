@@ -133,6 +133,7 @@ async function createTransactionsTable() {
       installment_group_id UUID,
       interest_rate NUMERIC,
       applies_to_transaction_id UUID,
+      event_id UUID,
       created_at TIMESTAMPTZ DEFAULT NOW(),
       updated_at TIMESTAMPTZ DEFAULT NOW()
     )

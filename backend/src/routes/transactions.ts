@@ -47,6 +47,7 @@ export const TransactionSchema = z.object({
   total_installments: z.number().int().positive().optional().nullable(),
   installment_group_id: z.string().uuid().optional().nullable(),
   interest_rate: z.number().min(0).max(100).optional().nullable(),
+  event_id: z.string().uuid().optional().nullable(),
   // Referência opcional a um lançamento específico (ex.: pagamento contra
   // uma dívida pontual). Ausente = pagamento avulso contra o saldo total.
   applies_to_transaction_id: z.string().uuid().optional().nullable(),
@@ -62,7 +63,7 @@ const toDate = (v: number | string | null | undefined): Date | null => {
 const TX_COLUMNS = `id, customer_id, owner_user_id, created_by_user_id, type, status, amount, description,
   occurred_at, due_date, payment_method, attachment, installment_number,
   total_installments, installment_group_id, interest_rate, applies_to_transaction_id,
-  created_at, updated_at`;
+  event_id, created_at, updated_at`;
 
 async function logEvent(transactionId: string, actorUserId: string, action: string, note?: string) {
   await query(
@@ -98,7 +99,7 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
       where += ` AND occurred_at >= NOW() - ($${params.length}::int * INTERVAL '1 month')`;
     }
     const result = await query(
-      `SELECT ${TX_COLUMNS} FROM transactions WHERE ${where} ORDER BY occurred_at DESC LIMIT 2000`,
+      `SELECT t.* FROM transactions t WHERE ${where} ORDER BY occurred_at DESC LIMIT 2000`,
       params,
     );
     res.json({ success: true, transactions: result.rows, total: result.rowCount });
@@ -183,9 +184,9 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
       `INSERT INTO transactions (id, customer_id, owner_user_id, created_by_user_id, type, status, amount, description,
                                  occurred_at, due_date, payment_method, attachment,
                                  installment_number, total_installments, installment_group_id, interest_rate,
-                                 applies_to_transaction_id)
+                                 applies_to_transaction_id, event_id)
        VALUES (COALESCE($1::uuid, uuid_generate_v4()), $2, $3, $4, $5, $6, $7, $8,
-               COALESCE($9, NOW()), $10, $11, $12::jsonb, $13, $14, $15, $16, $17)
+               COALESCE($9, NOW()), $10, $11, $12::jsonb, $13, $14, $15, $16, $17, $18)
        ON CONFLICT (id) DO NOTHING
        RETURNING ${TX_COLUMNS}`,
       [
@@ -206,6 +207,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
         body.installment_group_id ?? null,
         body.interest_rate ?? null,
         body.applies_to_transaction_id ?? null,
+        body.event_id ?? null,
       ],
     );
     if (!result.rows[0]) return next(new ApiError(409, 'Lançamento já existe', 'ALREADY_EXISTS'));
