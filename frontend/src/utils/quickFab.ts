@@ -1,6 +1,6 @@
 import { AppView } from '../types';
 
-/** FAB de Acesso Rápido no Início e nas listas; oculto só no Menu. */
+/** Na home, as ações já ficam visíveis nos atalhos; o FAB aparece nas demais telas. */
 export function showQuickFab(view: AppView): boolean {
-  return view !== AppView.MENU;
+  return view !== AppView.MENU && view !== AppView.DASHBOARD;
 }

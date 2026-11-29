@@ -4,7 +4,7 @@ const TermsOfService: React.FC = () => {
   return (
     <div
       style={{
-        maxWidth: 720,
+        maxWidth: '70ch',
         margin: '0 auto',
         padding: '40px 24px',
         fontFamily: 'system-ui, -apple-system, sans-serif',
@@ -19,7 +19,7 @@ const TermsOfService: React.FC = () => {
             display: 'inline-flex',
             alignItems: 'center',
             gap: 6,
-            color: '#4f46e5',
+            color: 'var(--fp-navy)',
             textDecoration: 'none',
             fontSize: 14,
             fontWeight: 600,
@@ -108,7 +108,7 @@ const TermsOfService: React.FC = () => {
         <p>
           O usuário pode cancelar sua conta e solicitar a exclusão de seus dados a qualquer momento,
           diretamente pelo aplicativo ou pelo e-mail{' '}
-          <a href="mailto:contato@tech42.com.br" style={{ color: '#4f46e5' }}>
+          <a href="mailto:contato@tech42.com.br" style={{ color: 'var(--fp-navy)' }}>
             contato@tech42.com.br
           </a>
           .
@@ -145,7 +145,7 @@ const TermsOfService: React.FC = () => {
         <p>Dúvidas sobre estes termos podem ser enviadas para:</p>
         <p style={{ marginTop: 8 }}>
           <strong>E-mail:</strong>{' '}
-          <a href="mailto:contato@tech42.com.br" style={{ color: '#4f46e5' }}>
+          <a href="mailto:contato@tech42.com.br" style={{ color: 'var(--fp-navy)' }}>
             contato@tech42.com.br
           </a>
         </p>
@@ -165,7 +165,7 @@ const TermsOfService: React.FC = () => {
       >
         <p>
           Estes termos estão disponíveis em{' '}
-          <a href="/termos" style={{ color: '#4f46e5' }}>
+          <a href="/termos" style={{ color: 'var(--fp-navy)' }}>
             fiadopro.com.br/termos
           </a>{' '}
           e podem ser baixados a qualquer momento.

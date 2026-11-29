@@ -48,14 +48,18 @@ export default function MinhasDividas({ formatCurrency }: MinhasDividasProps) {
 
   return (
     <div className="p-4 max-w-2xl mx-auto">
+      <section className="mb-5 rounded-2xl bg-[var(--fp-navy)] text-white p-5" aria-label="Resumo das dívidas">
+        <p className="text-sm opacity-90">Total que devo</p>
+        <p className="text-3xl font-bold mt-1">{formatCurrency(counterparts.reduce((sum, cp) => sum + Math.max(0, Number(cp.balance) || 0), 0))}</p>
+      </section>
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-xl font-bold text-slate-800">Minhas dívidas</h2>
         <button
           onClick={() => void reload()}
-          className="p-2 rounded-lg hover:bg-slate-100 text-slate-500"
-          title="Atualizar"
+          className="min-h-11 inline-flex items-center gap-2 px-3 rounded-lg hover:bg-slate-100 text-slate-700"
+          aria-label="Atualizar dívidas"
         >
-          <RefreshCw size={18} />
+          <RefreshCw size={18} /> Atualizar
         </button>
       </div>
 
@@ -81,7 +85,7 @@ export default function MinhasDividas({ formatCurrency }: MinhasDividasProps) {
             <div
               key={cp.customer_id}
               onClick={() => setSelected(cp)}
-              className="bg-white rounded-xl shadow-sm border border-slate-100 p-4 cursor-pointer hover:border-indigo-200 transition-colors"
+              className="bg-white rounded-xl shadow-sm border border-slate-100 p-4 cursor-pointer hover:border-[var(--fp-navy)] transition-colors"
             >
               <div className="flex justify-between items-center gap-3">
                 <div>

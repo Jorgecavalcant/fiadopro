@@ -96,8 +96,8 @@ describe('pergunta à IA', () => {
 });
 
 describe('acabamento', () => {
-  it('mostra o botão flutuante no Início, Clientes e Extrato', () => {
-    expect(showQuickFab(AppView.DASHBOARD)).toBe(true);
+  it('evita repetir os atalhos da home no botão flutuante', () => {
+    expect(showQuickFab(AppView.DASHBOARD)).toBe(false);
     expect(showQuickFab(AppView.CUSTOMERS)).toBe(true);
     expect(showQuickFab(AppView.STATEMENT)).toBe(true);
     expect(showQuickFab(AppView.MENU)).toBe(false);

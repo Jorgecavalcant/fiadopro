@@ -131,7 +131,7 @@ const HelpView = () => {
     cursor: 'pointer',
     fontWeight: 700,
     fontSize: 13,
-    background: activeSection === id ? '#6366F1' : 'transparent',
+    background: activeSection === id ? 'var(--fp-navy)' : 'transparent',
     color: activeSection === id ? 'white' : 'var(--fp-muted)',
     transition: 'background 150ms, color 150ms',
   });
@@ -179,7 +179,7 @@ const HelpView = () => {
                       height: 28,
                       borderRadius: 8,
                       background: '#EEF2FF',
-                      color: '#6366F1',
+                      color: 'var(--fp-navy)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -239,7 +239,7 @@ const HelpView = () => {
                     marginBottom: 6,
                   }}
                 >
-                  <span style={{ color: '#6366F1', marginRight: 8 }}>P:</span>
+                  <span style={{ color: 'var(--fp-navy)', marginRight: 8 }}>P:</span>
                   {item.q}
                 </p>
                 <p
@@ -283,7 +283,7 @@ const HelpView = () => {
                 width: 56,
                 height: 56,
                 borderRadius: 16,
-                background: '#6366F1',
+                background: 'var(--fp-navy)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -307,7 +307,7 @@ const HelpView = () => {
             <p style={{ fontWeight: 900, fontSize: 16, color: '#4338CA', marginBottom: 8 }}>
               Suporte por E-mail
             </p>
-            <p style={{ fontSize: 13, color: '#6366F1', marginBottom: 20 }}>
+            <p style={{ fontSize: 13, color: 'var(--fp-navy)', marginBottom: 20 }}>
               suportejc.planejamento@gmail.com
             </p>
             <a
@@ -316,7 +316,7 @@ const HelpView = () => {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 8,
-                background: '#6366F1',
+                background: 'var(--fp-navy)',
                 color: 'white',
                 padding: '12px 28px',
                 borderRadius: 12,
@@ -346,15 +346,15 @@ const HelpView = () => {
               }}
             >
               <li style={{ fontSize: 13, color: 'var(--fp-muted)', display: 'flex', gap: 8 }}>
-                <span style={{ color: '#6366F1', fontWeight: 800, flexShrink: 0 }}>•</span>
+                <span style={{ color: 'var(--fp-navy)', fontWeight: 800, flexShrink: 0 }}>•</span>
                 Atendimento via e-mail, de segunda a sexta, das 9h às 18h.
               </li>
               <li style={{ fontSize: 13, color: 'var(--fp-muted)', display: 'flex', gap: 8 }}>
-                <span style={{ color: '#6366F1', fontWeight: 800, flexShrink: 0 }}>•</span>
+                <span style={{ color: 'var(--fp-navy)', fontWeight: 800, flexShrink: 0 }}>•</span>
                 Prazo de resposta: até 1 dia útil.
               </li>
               <li style={{ fontSize: 13, color: 'var(--fp-muted)', display: 'flex', gap: 8 }}>
-                <span style={{ color: '#6366F1', fontWeight: 800, flexShrink: 0 }}>•</span>
+                <span style={{ color: 'var(--fp-navy)', fontWeight: 800, flexShrink: 0 }}>•</span>
                 Descreva detalhadamente seu problema ou dúvida para agilizar o atendimento.
               </li>
             </ul>

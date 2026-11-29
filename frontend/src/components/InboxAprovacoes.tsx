@@ -109,7 +109,7 @@ export default function InboxAprovacoes({ formatCurrency, onChanged }: InboxApro
                       {item.due_date ? ` · vence ${formatBrDate(item.due_date)}` : ''}
                     </p>
                     {item.attachment && (
-                      <p className="text-xs text-indigo-500 mt-1 flex items-center gap-1">
+                      <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
                         <Paperclip size={12} /> Comprovante anexado — confira antes de aprovar
                       </p>
                     )}

@@ -755,3 +755,13 @@ body:has(.fp-fab) .fp-month {
   .fp-side { align-self: stretch; min-height: 100%; }
 }
 .fp-field small { display: block; margin-top: 4px; color: var(--fp-muted); font-size: 13px; font-weight: 400; }
+:root {
+  --fp-confirm-overlay: rgb(8 23 42 / 55%);
+}
+.fp-confirm-dialog { width: min(32rem, calc(100vw - 2rem)); border: 1px solid var(--fp-border, #dbe2ea); border-radius: 1rem; padding: 0; color: var(--fp-text, #10243a); box-shadow: 0 24px 80px rgb(0 0 0 / 25%); }
+.fp-confirm-dialog::backdrop { background: var(--fp-confirm-overlay); }
+.fp-confirm-dialog__content { padding: 1.5rem; }
+.fp-confirm-dialog__actions { display: flex; justify-content: flex-end; gap: .75rem; margin-top: 1.5rem; }
+.fp-confirm-dialog__actions button { min-height: 44px; padding: .5rem 1rem; border: 1px solid var(--fp-border, #dbe2ea); border-radius: .625rem; font-weight: 600; }
+.fp-confirm-dialog__actions button:last-child { color: white; background: var(--fp-navy, #10243a); }
+.fp-quick-search:focus-visible { border-color: var(--fp-navy) !important; outline: 2px solid var(--fp-navy); outline-offset: 2px; }
