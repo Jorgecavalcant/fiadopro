@@ -527,6 +527,7 @@ body:has(.fp-fab) .fp-scroll { padding-bottom: 168px; }
 .fp-score-track span { display: block; height: 100%; background: var(--fp-in); }
 .fp-text-link { border: 0; background: none; color: var(--fp-navy); font-size: 13px; font-weight: 500; padding: 0; cursor: pointer; }
 .fp-detail-actions { margin: 12px 0; }
+.fp-flow .font-black { font-weight: 600; }
 .fp-flow .uppercase { text-transform: none; letter-spacing: 0; }
 .fp-flow .shadow-xl, .fp-flow .shadow-lg, .fp-flow .shadow-md, .fp-flow .shadow-sm { box-shadow: none; }
 .fp-field { display: block; margin-bottom: 12px; font-size: 13px; font-weight: 500; color: var(--fp-text); }
