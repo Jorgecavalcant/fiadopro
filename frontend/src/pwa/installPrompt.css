@@ -33,6 +33,7 @@
 .fp-install-prompt__text {
   margin: 0;
   color: var(--fp-muted);
+  text-wrap: pretty;
 }
 .fp-install-prompt__actions {
   display: flex;
