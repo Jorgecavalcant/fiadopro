@@ -179,17 +179,17 @@ const UpgradePlano: React.FC<{ customerCount?: number; eventCount?: number; cust
   return (
     <div className="bg-white p-8 rounded-t42lg border border-slate-200 shadow-sm space-y-6">
       <div className="flex items-center gap-3">
-        <div className="bg-indigo-600 w-12 h-12 rounded-2xl flex items-center justify-center text-amber-300 shadow-lg shrink-0">
+        <div className="bg-[var(--fp-navy)] w-12 h-12 rounded-2xl flex items-center justify-center text-amber-300 shadow-lg shrink-0">
           <Crown className="w-6 h-6" />
         </div>
         <div>
-          <h3 className="text-lg font-black text-slate-800">
+          <h3 className="text-lg font-bold text-slate-800">
             {isEnterprise ? 'Enterprise' : 'Plano PRO'}
           </h3>
           {checkout && !isEnterprise && (
             <p className="text-sm text-slate-400 font-medium">Assinatura no site</p>
           )}
-          {proPriceText && <p className="text-sm font-black text-slate-800">{proPriceText}</p>}
+          {proPriceText && <p className="text-sm font-bold text-slate-800">{proPriceText}</p>}
         </div>
       </div>
 
@@ -213,20 +213,20 @@ const UpgradePlano: React.FC<{ customerCount?: number; eventCount?: number; cust
       {!isLoadingStatus && statusData && (
         <div className="flex items-center justify-between flex-wrap gap-3 bg-slate-50 rounded-2xl p-4">
           <div>
-            <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+            <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
               Plano atual
             </p>
-            <p className="text-xl font-black text-slate-800">{planLabel(statusData.plan)}</p>
+            <p className="text-xl font-bold text-slate-800">{planLabel(statusData.plan)}</p>
           </div>
           <div className="text-right">
-            <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+            <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
               Relatórios até
             </p>
             <p className="text-sm font-bold text-slate-600">{statusData.maxReportMonths} meses</p>
           </div>
           {statusData.currentPeriodEnd && (
             <div className="text-right">
-              <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+              <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
                 Válido até
               </p>
               <p className="text-sm font-bold text-slate-600">
@@ -254,7 +254,7 @@ const UpgradePlano: React.FC<{ customerCount?: number; eventCount?: number; cust
 
           {needsCpf && (
             <div className="space-y-1">
-              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+              <label className="text-xs font-bold text-slate-400 uppercase tracking-widest">
                 CPF ou CNPJ
               </label>
               <input
@@ -269,7 +269,7 @@ const UpgradePlano: React.FC<{ customerCount?: number; eventCount?: number; cust
           <button
             onClick={handleSubscribe}
             disabled={isSubscribing}
-            className="w-full flex items-center justify-center gap-2 bg-indigo-600 text-white py-4 rounded-2xl font-black text-base shadow-lg shadow-indigo-100 hover:bg-indigo-700 transition-all active:scale-95 disabled:opacity-50"
+            className="w-full flex items-center justify-center gap-2 bg-[var(--fp-navy)] text-white py-4 rounded-2xl font-bold text-base shadow-lg shadow-slate-100 hover:bg-[var(--fp-navy)] transition-all active:scale-95 disabled:opacity-50"
           >
             {isSubscribing ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -299,7 +299,7 @@ const UpgradePlano: React.FC<{ customerCount?: number; eventCount?: number; cust
         <button
           onClick={() => setShowCancelDialog(true)}
           disabled={isCanceling}
-          className="w-full flex items-center justify-center gap-2 bg-white border-2 border-red-200 text-red-600 py-3 rounded-2xl font-black text-sm hover:bg-red-50 transition-all active:scale-95 disabled:opacity-50"
+          className="w-full flex items-center justify-center gap-2 bg-white border-2 border-red-200 text-red-600 py-3 rounded-2xl font-bold text-sm hover:bg-red-50 transition-all active:scale-95 disabled:opacity-50"
         >
           {isCanceling ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
           Cancelar assinatura
@@ -309,7 +309,7 @@ const UpgradePlano: React.FC<{ customerCount?: number; eventCount?: number; cust
       <button
         onClick={loadStatus}
         disabled={isLoadingStatus}
-        className="w-full flex items-center justify-center gap-2 text-slate-400 text-xs font-black uppercase tracking-widest hover:text-slate-600 transition-colors"
+        className="w-full flex items-center justify-center gap-2 text-slate-400 text-xs font-bold uppercase tracking-widest hover:text-slate-600 transition-colors"
       >
         <RefreshCcw className="w-3 h-3" /> Já paguei, verificar novamente
       </button>

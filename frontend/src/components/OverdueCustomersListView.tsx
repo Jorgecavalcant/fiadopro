@@ -24,7 +24,7 @@ export function OverdueCustomersListView({
           <AlertTriangle className="w-10 h-10" />
         </div>
         <div>
-          <h2 className="text-2xl font-black text-red-900">Em atraso</h2>
+          <h2 className="text-2xl font-bold text-red-900">Em atraso</h2>
           <p className="text-red-700 font-medium leading-relaxed">
             Clientes com dívida vencida em aberto.
           </p>
@@ -37,7 +37,7 @@ export function OverdueCustomersListView({
             <div className="bg-slate-50 w-24 h-24 rounded-full flex items-center justify-center mx-auto mb-6">
               <CheckCircle2 className="w-12 h-12 text-slate-300" />
             </div>
-            <h3 className="text-xl font-black text-slate-800">Ninguém em atraso</h3>
+            <h3 className="text-xl font-bold text-slate-800">Ninguém em atraso</h3>
           </div>
         ) : (
           rows.map((row) => (
@@ -48,11 +48,11 @@ export function OverdueCustomersListView({
               className="bg-white p-8 rounded-t42xl border border-slate-200 hover:border-red-400 hover:shadow-xl transition-all cursor-pointer group text-left"
             >
               <div className="flex items-center gap-5 mb-8">
-                <div className="w-14 h-14 bg-red-50 rounded-2xl flex items-center justify-center text-red-600 font-black text-2xl group-hover:bg-red-600 group-hover:text-white transition-all">
+                <div className="w-14 h-14 bg-red-50 rounded-2xl flex items-center justify-center text-red-600 font-bold text-2xl group-hover:bg-red-600 group-hover:text-white transition-all">
                   {row.name.charAt(0)}
                 </div>
                 <div>
-                  <h3 className="font-black text-slate-900 text-lg group-hover:text-red-600 transition-colors">
+                  <h3 className="font-bold text-slate-900 text-lg group-hover:text-red-600 transition-colors">
                     {row.name}
                   </h3>
                   {row.phone ? (
@@ -64,10 +64,10 @@ export function OverdueCustomersListView({
               </div>
               <div className="pt-6 border-t border-slate-50 flex justify-between items-center">
                 <div>
-                  <p className="text-[10px] text-slate-400 font-black uppercase tracking-[0.2em] mb-1">
+                  <p className="text-xs text-slate-400 font-bold uppercase tracking-[0.2em] mb-1">
                     Saldo atual
                   </p>
-                  <p className="text-2xl font-black text-red-700">{formatCurrency(row.balance)}</p>
+                  <p className="text-2xl font-bold text-red-700">{formatCurrency(row.balance)}</p>
                 </div>
                 <ChevronRight className="w-6 h-6 text-slate-200 group-hover:text-red-400 group-hover:translate-x-2 transition-all" />
               </div>

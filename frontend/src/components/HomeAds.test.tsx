@@ -100,6 +100,11 @@ function events(fetchMock: ReturnType<typeof adsFetch>) {
 beforeEach(() => {
   resetSponsorSession();
   sessionStorage.clear();
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  vi.stubGlobal('localStorage', {
+    getItem: () => JSON.stringify({ day, count: 1 }),
+    setItem: vi.fn(),
+  });
   vi.stubGlobal('IntersectionObserver', SeenObserver);
 });
 
@@ -110,6 +115,17 @@ afterEach(() => {
 });
 
 describe('patrocínio no início', () => {
+  it('só consulta patrocínio a partir do segundo acesso diário', async () => {
+    const writes = vi.fn();
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: writes });
+    const fetchMock = adsFetch();
+    vi.stubGlobal('fetch', fetchMock);
+    await show(panel({ adPlan: 'free' }));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(writes).toHaveBeenCalledOnce();
+    expect(document.querySelector('.fp-sponsor-slot')).toBeNull();
+  });
+
   it('o Free mostra a faixa A e a tela cheia uma vez', async () => {
     const fetchMock = adsFetch();
     vi.stubGlobal('fetch', fetchMock);

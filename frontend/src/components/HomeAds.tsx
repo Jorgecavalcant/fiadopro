@@ -137,13 +137,25 @@ export function useHomeAds(plan: AdPlan, flowOpen = false) {
   const [fullHidden, setFullHidden] = useState(false);
   const [closed, setClosed] = useState(false);
   const askedFull = useRef(false);
+  const [eligibleToday] = useState(() => {
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+    try {
+      const key = 'fiado_sponsor_daily_access';
+      const previous = JSON.parse(localStorage.getItem(key) || '{}') as { day?: string; count?: number };
+      const count = previous.day === day ? Number(previous.count || 0) + 1 : 1;
+      localStorage.setItem(key, JSON.stringify({ day, count }));
+      return count >= 2;
+    } catch {
+      return false;
+    }
+  });
   const quiet = plan === 'pro';
   const hideStrip = useCallback(() => setStripHidden(true), []);
   const hideFull = useCallback(() => setFullHidden(true), []);
   const dismissFull = useCallback(() => setClosed(true), []);
 
   useEffect(() => {
-    if (plan === 'enterprise' || plan === 'admin') return;
+    if (!eligibleToday || plan === 'enterprise' || plan === 'admin') return;
     let stop = false;
     loadSlot('faixa')
       .then((item) => {
@@ -155,15 +167,15 @@ export function useHomeAds(plan: AdPlan, flowOpen = false) {
     return () => {
       stop = true;
     };
-  }, [plan]);
+  }, [plan, eligibleToday]);
 
   useEffect(() => {
-    if (plan !== 'free' || flowOpen || held() || askedFull.current || closed) return;
+    if (!eligibleToday || plan !== 'free' || flowOpen || held() || askedFull.current || closed) return;
     askedFull.current = true;
     loadSlot('tela_cheia')
       .then(setFull)
       .catch(() => setFull(null));
-  }, [plan, flowOpen, closed]);
+  }, [plan, flowOpen, closed, eligibleToday]);
 
   return {
     creative: stripHidden ? null : creative,

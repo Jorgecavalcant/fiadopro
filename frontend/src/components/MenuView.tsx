@@ -28,10 +28,10 @@ export function MenuView({
   onUpgrade: () => void;
 }) {
   const items: { view: AppView; title: string; subtitle: string; icon: typeof UserRound }[] = [
-    { view: AppView.PROFILE, title: 'Dados da conta', subtitle: 'Nome e e-mail', icon: UserRound },
+    { view: AppView.PROFILE, title: 'Minha conta', subtitle: 'Dados, Pix e preferências', icon: UserRound },
     { view: AppView.MY_DEBTS, title: 'Minhas dívidas', subtitle: 'O que você deve', icon: ArrowDownLeft },
     { view: AppView.NOTIFICATIONS, title: 'Lembretes', subtitle: 'O que precisa de decisão', icon: Bell },
-    { view: AppView.TO_PAY, title: 'Dinheiro a devolver', subtitle: 'Saldo a devolver', icon: ArrowDownLeft },
+    { view: AppView.TO_PAY, title: 'Dinheiro a devolver', subtitle: 'Valores que você precisa devolver', icon: ArrowDownLeft },
     { view: AppView.MY_EXPENSES, title: 'Minhas despesas', subtitle: 'O que você gastou', icon: Wallet },
     { view: AppView.CUSTOMER_MANAGEMENT, title: 'Gestão', subtitle: 'Rankings', icon: LayoutList },
     { view: AppView.INSIGHTS, title: 'Insights', subtitle: 'Leitura dos números', icon: Sparkles },

@@ -440,7 +440,7 @@ router.post('/verify', (req: Request, res: Response) => {
 router.get('/me', requireAuth, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const result = await query(
-      'SELECT id, email, full_name, phone, pix_key, avatar_url, role, created_at, (password_hash IS NOT NULL) AS has_password FROM users WHERE id = $1',
+      'SELECT id, email, full_name, phone, address, pix_key, default_interest_rate, avatar_url, role, created_at, (password_hash IS NOT NULL) AS has_password FROM users WHERE id = $1',
       [req.user!.sub],
     );
     if (!result.rows[0]) return next(new ApiError(404, 'Usuario nao encontrado', 'USER_NOT_FOUND'));
