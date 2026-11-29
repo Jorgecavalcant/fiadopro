@@ -253,7 +253,7 @@ function PaymentModal({ openDebts, onClose, onSubmit }: PaymentModalProps) {
   };
 
   return (
-    <FullScreenModal>
+    <FullScreenModal onClose={onClose}>
       <div
         className="fp-page-slide"
         style={{

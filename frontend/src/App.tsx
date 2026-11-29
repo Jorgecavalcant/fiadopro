@@ -76,6 +76,7 @@ import { translations, Translation } from './translations';
 import HelpView from './components/HelpView';
 import { MenuView } from './components/MenuView';
 import { StatementView } from './components/StatementView';
+import { AppDialog } from './components/ui/AppDialog';
 import { HomePanel } from './components/HomePanel';
 import { CompleteSignupGate, needsPhoneCompletion } from './components/CompleteSignupGate';
 import { skipFullscreenThisSession } from './components/HomeAds';
@@ -644,9 +645,13 @@ const CustomerManagementView = ({
 
   return (
     <div
-      style={{ display: 'flex', flexDirection: 'column', gap: 24 }}
-      className="animate-in fade-in slide-in-from-bottom-4 duration-500"
+      style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
+      className="animate-in fade-in slide-in-from-bottom-2 duration-200"
     >
+      <header>
+        <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: '#141820' }}>Gestão de clientes</h1>
+        <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--fp-muted)' }}>Acompanhe saldos, atrasos e pontualidade em um só lugar.</p>
+      </header>
       {/* Stats row */}
       <div
         style={{
@@ -690,10 +695,12 @@ const CustomerManagementView = ({
       </div>
 
       {/* Tabs */}
-      <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
+      <div role="tablist" aria-label="Gestão de clientes" style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
         {tabs.map((tab) => (
           <button
             key={tab.id}
+            role="tab"
+            aria-selected={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
             style={{
               flexShrink: 0,
@@ -1144,11 +1151,16 @@ const SplitBillView = ({
   t,
   setTransactions,
   setDebts,
-}: any) => (
+  eventLimit,
+}: any) => {
+  const [eventToDelete, setEventToDelete] = useState<any>(null);
+  return (
+  <>
   <div className="fp-flow" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
     <p style={{ margin: 0, fontSize: 13, color: 'var(--fp-muted)', overflowWrap: 'break-word' }}>
       Divida uma conta entre clientes e acompanhe quem já pagou.
     </p>
+    <p style={{ margin: 0, fontSize: 13, color: 'var(--fp-muted)' }}>{events.length} de {Number.isFinite(eventLimit) ? eventLimit : 'ilimitado'} eventos</p>
     <button type="button" className="fp-btn fp-btn-primary fp-btn-block" onClick={() => setIsEventModalOpen(true)}>
       <Plus size={18} strokeWidth={1.5} /> {t.newEvent}
     </button>
@@ -1181,15 +1193,7 @@ const SplitBillView = ({
                       aria-label="Excluir"
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (confirm(t.confirmDelete)) {
-                          setEvents((prev: BillEvent[]) =>
-                            prev.filter((ev: BillEvent) => ev.id !== event.id),
-                          );
-                          setTransactions((prev: Transaction[]) =>
-                            prev.filter((tx: Transaction) => tx.eventId !== event.id),
-                          );
-                          setDebts((prev: Debt[]) => prev.filter((d: Debt) => d.eventId !== event.id));
-                        }
+                        setEventToDelete(event);
                       }}
                       style={{ border: 0, background: 'transparent', color: '#B3261E', padding: 4, cursor: 'pointer' }}
                     >
@@ -1203,7 +1207,15 @@ const SplitBillView = ({
       )}
     </div>
   </div>
-);
+  {eventToDelete && <AppDialog title="Excluir evento?" confirmText={eventToDelete.name} confirmLabel="Excluir" onCancel={() => setEventToDelete(null)} onConfirm={() => {
+    setEvents((prev: BillEvent[]) => prev.filter((ev: BillEvent) => ev.id !== eventToDelete.id));
+    setTransactions((prev: Transaction[]) => prev.filter((tx: Transaction) => tx.eventId !== eventToDelete.id));
+    setDebts((prev: Debt[]) => prev.filter((d: Debt) => d.eventId !== eventToDelete.id));
+    setEventToDelete(null);
+  }}>Digite o nome do evento para excluir <strong>{eventToDelete.name}</strong> e os lançamentos associados.</AppDialog>}
+  </>
+  );
+};
 
 const EventDetailView = ({
   selectedEventId,
@@ -1227,6 +1239,8 @@ const EventDetailView = ({
   const [isScanning, setIsScanning] = useState(false);
   const [invoicePreview, setInvoicePreview] = useState<Array<{ name: string; price: number }>>([]);
   const [invoiceError, setInvoiceError] = useState<string | null>(null);
+  const [confirmEventDelete, setConfirmEventDelete] = useState(false);
+  const [confirmSplit, setConfirmSplit] = useState(false);
   const [participantDropdown, setParticipantDropdown] = useState<string | null>(null);
   const [participantSearch, setParticipantSearch] = useState<Record<string, string>>({});
   const [lastAddedParticipantId, setLastAddedParticipantId] = useState<string | null>(null);
@@ -1359,7 +1373,7 @@ const EventDetailView = ({
     // então a função saía em silêncio sem imprimir nem avisar (bug corrigido aqui).
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
-      alert('Ative popups no navegador para imprimir o recibo do evento.');
+      showToast('Permita pop-ups para abrir a impressão do evento.');
       return;
     }
 
@@ -1382,14 +1396,15 @@ const EventDetailView = ({
       .join('');
 
     const statusColor = event.isCompleted ? '#10b981' : '#f59e0b';
-    const content = `<html><head><title>${esc(event.name)}</title><style>body { font-family: sans-serif; padding: 40px; color: #334155; } table { width: 100%; border-collapse: collapse; margin-bottom: 30px; } th, td { padding: 10px; border-bottom: 1px solid #e2e8f0; text-align: left; } th { font-size: 12px; text-transform: uppercase; color: #94a3b8; } .status { font-weight: bold; color: ${statusColor}; }</style></head><body><h1>${esc(event.name)} <span class="status">[${event.isCompleted ? 'QUITADO' : 'PENDENTE'}]</span></h1><p>Data: ${esc(formatBrDate(event.date))} | Total: ${formatCurrency(totalBill)}</p><h3>Itens Consumidos</h3><table><thead><tr><th>Item</th><th style="text-align:right">Qtd</th><th style="text-align:right">Valor Unit.</th><th style="text-align:right">Total</th></tr></thead><tbody>${itemsList}</tbody></table><h3>Divisão por cliente</h3><table><thead><tr><th>Nome</th><th>Itens</th><th style="text-align:right">Parte</th></tr></thead><tbody>${participantsList}</tbody></table><script>window.onload = () => window.print();</script></body></html>`;
+    const content = `<html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(event.name)}</title><style>@page{margin:16mm}*{box-sizing:border-box}body{font-family:"IBM Plex Sans",sans-serif;padding:24px;color:#141820}.brand{color:#1B2450;font-weight:700;letter-spacing:.04em}table{width:100%;border-collapse:collapse;margin-bottom:24px}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}th,td{padding:8px;border-bottom:1px solid #d8d9d4;text-align:left;font-size:12px}th{color:#4b5563}.status{font-weight:bold;color:${statusColor}}@media print{body{padding:0}}</style></head><body><div class="brand">FIADO PRO</div><h1>${esc(event.name)} <span class="status">${event.isCompleted ? 'QUITADO' : 'PENDENTE'}</span></h1><p>Data: ${esc(formatBrDate(event.date))} | Total: ${formatCurrency(totalBill)}</p><h3>Itens consumidos</h3><table><thead><tr><th>Item</th><th style="text-align:right">Qtd</th><th style="text-align:right">Valor unitário</th><th style="text-align:right">Total</th></tr></thead><tbody>${itemsList}</tbody></table><h3>Divisão por cliente</h3><table><thead><tr><th>Nome</th><th>Itens</th><th style="text-align:right">Parte</th></tr></thead><tbody>${participantsList}</tbody></table><script>window.onload = () => window.print();</script></body></html>`;
     printWindow.document.write(content);
     printWindow.document.close();
   };
 
-  const handleConfirmSplit = () => {
-    if (!confirm(t.confirmSplitQuestion || t.confirmSplit + '?')) return;
+  const handleConfirmSplit = () => setConfirmSplit(true);
 
+  const confirmSplitNow = () => {
+    setConfirmSplit(false);
     const chosenDue = brDateInputToTimestamp(splitDueDate);
     const wasAlreadyConfirmed = event.isCompleted;
     const newCustomersList: Customer[] = [];
@@ -1612,18 +1627,27 @@ const EventDetailView = ({
             <button
               type="button"
               aria-label="Excluir"
-              onClick={() => {
-                if (confirm(t.confirmDelete)) {
-                  setEvents((prev: any) => prev.filter((ev: any) => ev.id !== event.id));
-                  setActiveView(AppView.SPLIT_BILL);
-                }
-              }}
+              onClick={() => setConfirmEventDelete(true)}
             >
               <Trash2 size={18} strokeWidth={1.5} />
             </button>
           </>
         }
       />
+      {confirmEventDelete && (
+        <AppDialog title="Excluir evento?" confirmText={event.name} onCancel={() => setConfirmEventDelete(false)} onConfirm={() => {
+          setEvents((prev: any) => prev.filter((ev: any) => ev.id !== event.id));
+          setActiveView(AppView.SPLIT_BILL);
+          setConfirmEventDelete(false);
+        }} confirmLabel="Excluir">
+          Confirme a exclusão do evento <strong>{event.name}</strong>.
+        </AppDialog>
+      )}
+      {confirmSplit && (
+        <AppDialog title="Confirmar divisão?" onCancel={() => setConfirmSplit(false)} onConfirm={confirmSplitNow}>
+          {t.confirmSplitQuestion || `${t.confirmSplit}?`}
+        </AppDialog>
+      )}
       <div className="fp-card fp-split-content" style={{ padding: 16 }}>
         <div className="flex flex-col md:flex-row justify-between items-start gap-6 mb-12">
           <div>
@@ -2578,7 +2602,7 @@ const CustomerDetailView = ({
     const url = URL.createObjectURL(blob);
     const win = window.open(url, '_blank');
     if (!win) {
-      alert('Ative popups no navegador para imprimir o extrato.');
+      showToast('Permita pop-ups para abrir a impressão do extrato.');
     }
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   };
@@ -3103,6 +3127,10 @@ const ProfileView = ({
   onImport,
   onDeleteAccount,
   onDeleteAccountNow,
+  customersCount,
+  eventsCount,
+  customerLimit,
+  eventLimit,
 }: any) => {
   const [editUser, setEditUser] = useState({ ...user });
   const [savingProfile, setSavingProfile] = useState(false);
@@ -3269,7 +3297,7 @@ const ProfileView = ({
         </div>
       </div>
 
-      <UpgradePlano />
+      <UpgradePlano customerCount={customersCount} eventCount={eventsCount} customerLimit={customerLimit} eventLimit={eventLimit} />
 
       <DeleteAccountPanels googleOnly={user?.hasPassword === false} onDelete={onDeleteAccount} onDeleteNow={onDeleteAccountNow} />
     </div>
@@ -4771,21 +4799,27 @@ const App: React.FC = () => {
                 <div className="flex-1 h-px bg-slate-100"></div>
               </div>
               <div className="space-y-3 text-left">
-                <input
+                <label className="block text-sm font-bold text-slate-700">
+                  E-mail
+                  <input
                   type="email"
                   placeholder="E-mail"
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
                   className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-                />
-                <input
+                  />
+                </label>
+                <label className="block text-sm font-bold text-slate-700">
+                  Senha
+                  <input
                   type="password"
                   placeholder="Senha"
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
                   className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-                />
-                {loginError && <p className="text-red-500 text-sm font-bold">{loginError}</p>}
+                  />
+                </label>
+                {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
                 <button
                   onClick={() => handleEmailLogin(loginEmail, loginPassword)}
                   className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-black shadow-xl"
@@ -4816,36 +4850,48 @@ const App: React.FC = () => {
           )}
           {loginMode === 'register' && (
             <div className="space-y-3 text-left">
-              <input
+              <label className="block text-sm font-bold text-slate-700">
+                Seu nome
+                <input
                 type="text"
                 placeholder="Seu nome"
                 value={loginName}
                 onChange={(e) => setLoginName(e.target.value)}
                 className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-              />
-              <input
+                />
+              </label>
+              <label className="block text-sm font-bold text-slate-700">
+                E-mail
+                <input
                 type="email"
                 placeholder="E-mail"
                 value={loginEmail}
                 onChange={(e) => setLoginEmail(e.target.value)}
                 className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-              />
-              <input
+                />
+              </label>
+              <label className="block text-sm font-bold text-slate-700">
+                Telefone com DDD
+                <input
                 id="register-phone"
                 type="tel"
                 placeholder="Telefone com DDD"
                 value={loginPhone}
                 onChange={(e) => setLoginPhone(e.target.value)}
                 className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-              />
-              <input
+                />
+              </label>
+              <label className="block text-sm font-bold text-slate-700">
+                Senha
+                <input
                 type="password"
-                placeholder="Senha (min. 6 caracteres)"
+                placeholder="Senha (min. 8 caracteres)"
                 value={loginPassword}
                 onChange={(e) => setLoginPassword(e.target.value)}
                 className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-              />
-              {loginError && <p className="text-red-500 text-sm font-bold">{loginError}</p>}
+                />
+              </label>
+              {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
               <label
                 style={{
                   display: 'flex',
@@ -4905,14 +4951,17 @@ const App: React.FC = () => {
                   <p className="text-slate-500 text-sm">
                     Digite seu e-mail e enviaremos um link para redefinir sua senha.
                   </p>
-                  <input
+                  <label className="block text-sm font-bold text-slate-700">
+                    E-mail
+                    <input
                     type="email"
                     placeholder="E-mail"
                     value={forgotEmail}
                     onChange={(e) => setForgotEmail(e.target.value)}
                     className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-                  />
-                  {loginError && <p className="text-red-500 text-sm font-bold">{loginError}</p>}
+                    />
+                  </label>
+                  {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
                   <button
                     onClick={handleForgotPassword}
                     className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-black shadow-xl"
@@ -4935,21 +4984,27 @@ const App: React.FC = () => {
           {loginMode === 'reset' && (
             <div className="space-y-3 text-left">
               <p className="text-slate-500 text-sm">Digite sua nova senha.</p>
-              <input
+              <label className="block text-sm font-bold text-slate-700">
+                Nova senha (mín. 8 caracteres)
+                <input
                 type="password"
                 placeholder="Nova senha (min. 8 caracteres)"
                 value={resetNewPassword}
                 onChange={(e) => setResetNewPassword(e.target.value)}
                 className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-              />
-              <input
+                />
+              </label>
+              <label className="block text-sm font-bold text-slate-700">
+                Confirmar nova senha
+                <input
                 type="password"
                 placeholder="Confirmar nova senha"
                 value={resetConfirm}
                 onChange={(e) => setResetConfirm(e.target.value)}
                 className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-              />
-              {loginError && <p className="text-red-500 text-sm font-bold">{loginError}</p>}
+                />
+              </label>
+              {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
               <button
                 onClick={handleResetPassword}
                 className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-black shadow-xl"
@@ -5085,6 +5140,7 @@ const App: React.FC = () => {
           )}
           {activeView === AppView.CUSTOMERS && (
             <div className="space-y-6">
+              <p style={{ margin: 0, fontSize: 13, color: 'var(--fp-muted)' }}>{customers.length} de {Number.isFinite(plan.maxCustomers) ? plan.maxCustomers : 'ilimitado'} clientes</p>
               <div className="fp-people-head flex flex-col md:flex-row justify-between items-center gap-4">
                 <SearchField
                   label={t.searchPlaceholder}
@@ -5098,12 +5154,18 @@ const App: React.FC = () => {
                   <UserPlus className="w-6 h-6" /> {t.addCustomer}
                 </button>
               </div>
+              {searchTerm && !customersWithBalance.some((c) => c.name.toLowerCase().includes(searchTerm.toLowerCase())) && (
+                <div role="status"><p>Ninguém encontrado</p><button type="button" onClick={() => setIsCustomerModalOpen(true)} className="text-indigo-600 font-bold underline">Nova pessoa</button></div>
+              )}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {customersWithBalance
                   .filter((c) => c.name.toLowerCase().includes(searchTerm.toLowerCase()))
                   .map((c) => (
                     <div
                       key={c.id}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigateToCustomer(c.id); } }}
                       onClick={() => navigateToCustomer(c.id)}
                       className="fp-card fp-person-card"
                     >
@@ -5206,6 +5268,7 @@ const App: React.FC = () => {
               t={t}
               setTransactions={setTransactions}
               setDebts={setDebts}
+              eventLimit={plan.maxEvents}
             />
           )}
           {activeView === AppView.EVENT_DETAIL && (
@@ -5320,7 +5383,7 @@ const App: React.FC = () => {
           {activeView === AppView.MY_DEBTS && <MinhasDividas formatCurrency={formatCurrency} />}
           {activeView === AppView.AUDIT_LOG && <AuditLogView auditLog={auditLog} t={t} />}
           {activeView === AppView.INSIGHTS && (
-            <div className="space-y-6 animate-in fade-in duration-500">
+            <div className="space-y-6 animate-in fade-in duration-200">
               <div className="bg-indigo-900 text-white p-10 rounded-t42xl shadow-xl">
                 <h2 className="text-3xl font-black mb-4 flex items-center gap-3">
                   <Sparkles className="w-8 h-8 text-amber-400" /> {t.insights}
@@ -5328,6 +5391,7 @@ const App: React.FC = () => {
                 <p className="text-indigo-200 text-lg mb-8 leading-relaxed">
                   {t.aiBusinessDescription}
                 </p>
+                <p className="text-sm text-indigo-100 mb-5">Veja sinais do seu movimento e ideias para organizar as cobranças.</p>
                 <button
                   onClick={async () => {
                     setIsAILoading(true);
@@ -5374,6 +5438,10 @@ const App: React.FC = () => {
               onImport={handleImportData}
               onDeleteAccount={handleDeleteAccount}
               onDeleteAccountNow={handleDeleteAccountNow}
+              customersCount={customers.length}
+              eventsCount={events.length}
+              customerLimit={plan.maxCustomers}
+              eventLimit={plan.maxEvents}
             />
           )}
 
@@ -5431,7 +5499,7 @@ const App: React.FC = () => {
         )}
 
         {isQuickAddOpen && (
-          <FullScreenModal>
+          <FullScreenModal onClose={() => { setIsQuickAddOpen(false); setQuickAddSearch(''); setQuickAddStep(1); }}>
             <div
               className="fp-page-slide"
               style={{
@@ -5705,7 +5773,7 @@ const App: React.FC = () => {
         )}
 
         {isNotesModalOpen && selectedCustomer && (
-          <FullScreenModal>
+          <FullScreenModal onClose={() => setIsNotesModalOpen(false)}>
             <div
               className="fp-page-slide"
               style={{
@@ -6002,7 +6070,7 @@ const App: React.FC = () => {
         )}
 
         {(isCustomerModalOpen || isEditCustomerModalOpen) && (
-          <FullScreenModal>
+          <FullScreenModal onClose={() => { setDuplicateCustomer(null); setCustomerFormWarning(''); setIsCustomerModalOpen(false); setIsEditCustomerModalOpen(false); setPendingTransactionAfterCreate(false); setPendingNewCustomerName(''); }}>
             <div
               className="fp-page-slide"
               style={{
@@ -6318,7 +6386,7 @@ const App: React.FC = () => {
         )}
 
         {isTransactionModalOpen && (
-          <FullScreenModal>
+          <FullScreenModal onClose={() => { setIsTransactionModalOpen(false); setInstallmentPreFill(null); }}>
             <div
               className="fp-page-slide"
               style={{
@@ -6675,7 +6743,7 @@ const App: React.FC = () => {
         )}
 
         {isUpgradeModalOpen && canShowCheckout() && (
-          <FullScreenModal>
+          <FullScreenModal onClose={() => { setPlanLimitReason(null); setIsUpgradeModalOpen(false); }}>
             <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-[200] flex items-center justify-center p-4">
               <div className="bg-white w-full max-w-2xl rounded-t42xl shadow-2xl p-10 space-y-8 animate-in zoom-in overflow-y-auto max-h-[90vh]">
                 {planLimitReason && (
@@ -6786,7 +6854,7 @@ const App: React.FC = () => {
         )}
 
         {isEventModalOpen && (
-          <FullScreenModal>
+          <FullScreenModal onClose={() => setIsEventModalOpen(false)}>
             <div
               className="fp-page-slide"
               style={{
