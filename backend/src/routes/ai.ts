@@ -266,13 +266,18 @@ const AiConfigUpdateSchema = z.object({
   chatModel: z.string().min(1).max(200).optional(),
   visionModel: z.string().min(1).max(200).optional(),
   enabled: z.boolean().optional(),
+  chatFallbacks: z.array(z.string().min(1).max(200)).max(5).optional(),
+  visionFallbacks: z.array(z.string().min(1).max(200)).max(5).optional(),
 });
 
 // GET /api/admin/ai-config
 adminAiConfigRouter.get('/ai-config', async (_req, res, next) => {
   try {
     const config = await getAiConfig();
-    res.json({ success: true, config });
+    res.json({ success: true, config: {
+      chat_model: config.chatModel, vision_model: config.visionModel, enabled: config.enabled,
+      chat_fallbacks: config.chatFallbacks, vision_fallbacks: config.visionFallbacks,
+    } });
   } catch (err) {
     next(err);
   }
@@ -286,6 +291,8 @@ adminAiConfigRouter.put('/ai-config', async (req, res, next) => {
       chatModel: 'chat_model',
       visionModel: 'vision_model',
       enabled: 'enabled',
+      chatFallbacks: 'chat_fallbacks',
+      visionFallbacks: 'vision_fallbacks',
     };
     const fields = Object.entries(body).filter(([, v]) => v !== undefined);
     if (fields.length === 0) {
@@ -299,7 +306,11 @@ adminAiConfigRouter.put('/ai-config', async (req, res, next) => {
       `UPDATE ai_config SET ${setClause}, updated_at = NOW() WHERE id = 1 RETURNING *`,
       values,
     );
-    res.json({ success: true, config: result.rows[0] });
+    const row = result.rows[0];
+    res.json({ success: true, config: {
+      chat_model: row.chat_model, vision_model: row.vision_model, enabled: row.enabled,
+      chat_fallbacks: row.chat_fallbacks || [], vision_fallbacks: row.vision_fallbacks || [],
+    } });
   } catch (err) {
     if (err instanceof z.ZodError) {
       return next(

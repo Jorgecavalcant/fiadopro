@@ -62,6 +62,7 @@ export const AdminGrantsTab: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [confirmation, setConfirmation] = useState('');
 
   const [userId, setUserId] = useState('');
   const [kind, setKind] = useState<GrantKind>('cortesia');
@@ -101,8 +102,12 @@ export const AdminGrantsTab: React.FC = () => {
     if (saving) return;
     setSaving(true);
     setError('');
+    setConfirmation('');
+    const grantedPlan = kind === 'trial' ? 'PRO' : plan;
     try {
-      await adminFetch('/grants', {
+      const result = await adminFetch<{
+        grant: { plan: string | null; expiresAt: string | null };
+      }>('/grants', {
         method: 'POST',
         body: JSON.stringify({
           userId: userId.trim(),
@@ -114,6 +119,9 @@ export const AdminGrantsTab: React.FC = () => {
       });
       setNote('');
       setExpiresAt('');
+      setConfirmation(
+        `A conta selecionada fica ${result.grant.plan ?? grantedPlan} até ${formatWhen(result.grant.expiresAt)}.`,
+      );
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível conceder o plano');
@@ -163,14 +171,15 @@ export const AdminGrantsTab: React.FC = () => {
         Cortesia, teste de 14 dias, cupom e promoção saem daqui. Vencido o prazo, a conta volta ao
         plano pago ou ao Free. A lista mostra o nome só com a inicial.
       </p>
-      {error && <p className="text-sm font-semibold text-red-600">{error}</p>}
+      {error && <p role="alert" className="fp-admin-error">{error}</p>}
+      {confirmation && <p role="status" className="fp-admin-confirmation">{confirmation}</p>}
 
       <form className="fp-card p-5 space-y-4" onSubmit={(event) => void grant(event)}>
-        <h3 className="text-lg font-black text-slate-900">Conceder plano</h3>
+        <h3 className="text-lg font-semibold text-slate-900">Conceder plano</h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1 sm:col-span-2">
             <label
-              className="text-[10px] font-black text-slate-400 uppercase tracking-widest"
+              className="fp-admin-label"
               htmlFor="grant-user"
             >
               Identificador da conta
@@ -186,7 +195,7 @@ export const AdminGrantsTab: React.FC = () => {
           </div>
           <div className="space-y-1">
             <label
-              className="text-[10px] font-black text-slate-400 uppercase tracking-widest"
+              className="fp-admin-label"
               htmlFor="grant-kind"
             >
               Tipo
@@ -204,7 +213,7 @@ export const AdminGrantsTab: React.FC = () => {
           </div>
           <div className="space-y-1">
             <label
-              className="text-[10px] font-black text-slate-400 uppercase tracking-widest"
+              className="fp-admin-label"
               htmlFor="grant-plan"
             >
               Plano
@@ -222,7 +231,7 @@ export const AdminGrantsTab: React.FC = () => {
           </div>
           <div className="space-y-1 sm:col-span-2">
             <label
-              className="text-[10px] font-black text-slate-400 uppercase tracking-widest"
+              className="fp-admin-label"
               htmlFor="grant-until"
             >
               Prazo
@@ -246,7 +255,7 @@ export const AdminGrantsTab: React.FC = () => {
           </div>
           <div className="space-y-1 sm:col-span-2">
             <label
-              className="text-[10px] font-black text-slate-400 uppercase tracking-widest"
+              className="fp-admin-label"
               htmlFor="grant-note"
             >
               Observação
@@ -275,11 +284,11 @@ export const AdminGrantsTab: React.FC = () => {
       </form>
 
       <form className="fp-card p-5 space-y-4" onSubmit={(event) => void promote(event)}>
-        <h3 className="text-lg font-black text-slate-900">Promoção</h3>
+        <h3 className="text-lg font-semibold text-slate-900">Promoção</h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1">
             <label
-              className="text-[10px] font-black text-slate-400 uppercase tracking-widest"
+              className="fp-admin-label"
               htmlFor="promo-plan"
             >
               Plano
@@ -296,7 +305,7 @@ export const AdminGrantsTab: React.FC = () => {
           </div>
           <div className="space-y-1">
             <label
-              className="text-[10px] font-black text-slate-400 uppercase tracking-widest"
+              className="fp-admin-label"
               htmlFor="promo-audience"
             >
               Audiência
@@ -314,7 +323,7 @@ export const AdminGrantsTab: React.FC = () => {
           {audience === 'selected' && (
             <div className="space-y-1 sm:col-span-2">
               <label
-                className="text-[10px] font-black text-slate-400 uppercase tracking-widest"
+                className="fp-admin-label"
                 htmlFor="promo-ids"
               >
                 Identificadores
@@ -331,7 +340,7 @@ export const AdminGrantsTab: React.FC = () => {
           )}
           <div className="space-y-1">
             <label
-              className="text-[10px] font-black text-slate-400 uppercase tracking-widest"
+              className="fp-admin-label"
               htmlFor="promo-until"
             >
               Prazo
@@ -347,7 +356,7 @@ export const AdminGrantsTab: React.FC = () => {
           </div>
           <div className="space-y-1">
             <label
-              className="text-[10px] font-black text-slate-400 uppercase tracking-widest"
+              className="fp-admin-label"
               htmlFor="promo-source"
             >
               Origem
@@ -364,7 +373,7 @@ export const AdminGrantsTab: React.FC = () => {
           </div>
           <div className="space-y-1 sm:col-span-2">
             <label
-              className="text-[10px] font-black text-slate-400 uppercase tracking-widest"
+              className="fp-admin-label"
               htmlFor="promo-note"
             >
               Observação
@@ -398,7 +407,7 @@ export const AdminGrantsTab: React.FC = () => {
         ) : (
           <div className="space-y-6">
             <div>
-              <h3 className="px-4 pt-4 text-sm font-black text-slate-900">Concessões vigentes</h3>
+              <h3 className="px-4 pt-4 text-sm font-semibold text-slate-900">Concessões vigentes</h3>
               <table className="fp-table">
                 <thead className="hidden sm:table-header-group">
                   <tr>
@@ -430,7 +439,7 @@ export const AdminGrantsTab: React.FC = () => {
               </table>
             </div>
             <div>
-              <h3 className="px-4 text-sm font-black text-slate-900">Promoções vigentes</h3>
+              <h3 className="px-4 text-sm font-semibold text-slate-900">Promoções vigentes</h3>
               <table className="fp-table">
                 <thead className="hidden sm:table-header-group">
                   <tr>

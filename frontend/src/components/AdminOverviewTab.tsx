@@ -125,8 +125,8 @@ export const AdminOverviewTab: React.FC = () => {
           sub: 'Contas criadas no período',
           accent: 'primary',
           icon: <Users className="w-4 h-4" />,
-          iconBg: '#EEF2FF',
-          iconColor: '#5967D8',
+          iconBg: '#F1F3EF',
+          iconColor: '#52685F',
         },
         {
           label: 'Clientes',
@@ -143,8 +143,8 @@ export const AdminOverviewTab: React.FC = () => {
           sub: 'Movimentos no período',
           accent: 'primary',
           icon: <Receipt className="w-4 h-4" />,
-          iconBg: '#F0F3FD',
-          iconColor: '#4654C4',
+          iconBg: '#F1F3EF',
+          iconColor: '#52685F',
         },
         {
           label: 'Volume confirmado',
@@ -262,7 +262,7 @@ export const AdminOverviewTab: React.FC = () => {
         </button>
       </div>
 
-      {error && <p className="text-red-600 font-semibold text-sm">{error}</p>}
+      {error && <p role="alert" className="fp-admin-error">{error}</p>}
       {loading && <p className="text-slate-400 font-semibold text-sm">Carregando...</p>}
       {report && (
         <p className="text-slate-400 font-semibold text-sm">

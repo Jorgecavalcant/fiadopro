@@ -122,6 +122,7 @@ import { planPricesFromStatus, showsFullscreenAd } from './utils/planPrice';
 import InboxAprovacoes from './components/InboxAprovacoes';
 import MinhasDividas from './components/MinhasDividas';
 import AccountClosedConfirm from './components/AccountClosedConfirm';
+import { AttachmentViewer, AttachmentFile } from './components/AttachmentViewer';
 import {
   bootstrapSync,
   schedulePush,
@@ -1224,6 +1225,8 @@ const EventDetailView = ({
   onParticipantsLimit,
 }: any) => {
   const [isScanning, setIsScanning] = useState(false);
+  const [invoicePreview, setInvoicePreview] = useState<Array<{ name: string; price: number }>>([]);
+  const [invoiceError, setInvoiceError] = useState<string | null>(null);
   const [participantDropdown, setParticipantDropdown] = useState<string | null>(null);
   const [participantSearch, setParticipantSearch] = useState<Record<string, string>>({});
   const [lastAddedParticipantId, setLastAddedParticipantId] = useState<string | null>(null);
@@ -1295,52 +1298,49 @@ const EventDetailView = ({
   const handleScanInvoice = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    if (file.size > 15 * 1024 * 1024) {
-      alert(t.fileTooLarge);
+    const input = e.target;
+    const acceptedTypes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+    if (!acceptedTypes.includes(file.type)) {
+      setInvoiceError(file.name.toLowerCase().endsWith('.heic') || file.type === 'image/heic' || file.type === 'image/heif'
+        ? 'Formato HEIC não aceito. Converta para JPG ou PNG e tente novamente.'
+        : 'Formato não aceito. Use JPG, PNG, WebP ou PDF.');
+      input.value = '';
       return;
     }
-
+    if (file.size > 15 * 1024 * 1024) {
+      setInvoiceError(t.fileTooLarge);
+      input.value = '';
+      return;
+    }
     setIsScanning(true);
-    const inputRef = e.target;
-    const reader = new FileReader();
-    reader.onload = async (readerEvent) => {
-      try {
-        const base64 = readerEvent.target?.result as string;
-        const items = await extractItemsFromInvoice(base64, file.type);
-        if (items && items.length > 0) {
-          // A extração de nota fiscal não detecta quantidade — assume 1 por item lido,
-          // o usuário ajusta manualmente depois se precisar.
-          updateEventContent((ev) => ({
-            ...ev,
-            items: [
-              ...ev.items,
-              ...items.map((it: any) => ({
-                id: generateId(),
-                name: it.name,
-                quantity: 1,
-                unitPrice: it.price,
-                price: it.price,
-              })),
-            ],
-          }));
-          alert(t.scanSuccess);
-        } else {
-          alert(t.scanError);
-        }
-      } catch {
-        alert(t.scanError);
-      } finally {
-        setIsScanning(false);
-        if (inputRef) inputRef.value = '';
-      }
-    };
-    reader.onerror = () => {
-      alert(t.scanError);
+    setInvoiceError(null);
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Não foi possível ler o arquivo.'));
+        reader.onerror = () => reject(new Error('Não foi possível ler o arquivo.'));
+        reader.readAsDataURL(file);
+      });
+      const items = await extractItemsFromInvoice(base64, file.type);
+      if (!items.length) throw new Error('Nenhum item foi encontrado. Tente uma imagem mais nítida.');
+      setInvoicePreview(items.map((item) => ({ name: item.name, price: item.price })));
+    } catch (error) {
+      setInvoiceError(error instanceof Error ? error.message : t.scanError);
+    } finally {
       setIsScanning(false);
-      if (inputRef) inputRef.value = '';
-    };
-    reader.readAsDataURL(file);
+      input.value = '';
+    }
+  };
+
+  const updateInvoiceItem = (index: number, values: Partial<{ name: string; price: number }>) => {
+    setInvoicePreview((items) => items.map((item, i) => i === index ? { ...item, ...values } : item));
+  };
+
+  const confirmInvoiceItems = () => {
+    const items = invoicePreview.filter((item) => item.name.trim() && Number.isFinite(item.price) && item.price >= 0);
+    if (!items.length) return;
+    updateEventContent((ev) => ({ ...ev, items: [...ev.items, ...items.map((item) => ({ id: generateId(), name: item.name.trim(), quantity: 1, unitPrice: item.price, price: item.price }))] }));
+    setInvoicePreview([]);
   };
 
   const handlePrintEvent = () => {
@@ -1643,12 +1643,23 @@ const EventDetailView = ({
                   {isScanning ? t.thinking : t.scanInvoice}
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp,application/pdf,.heic,.heif"
                     className="hidden"
                     onChange={handleScanInvoice}
                     disabled={isScanning}
                   />
                 </label>
+                {invoiceError && <p role="alert" className="w-full text-sm text-red-700 bg-red-50 rounded-xl p-3">{invoiceError}</p>}
+                {invoicePreview.length > 0 && <div role="dialog" aria-modal="true" aria-label="Revisar itens da nota fiscal" className="fixed inset-0 z-[100] bg-black/50 p-4 flex items-center justify-center" onClick={() => setInvoicePreview([])}>
+                  <div className="bg-white rounded-2xl p-5 w-full max-w-xl max-h-[85vh] overflow-auto" onClick={(event) => event.stopPropagation()}>
+                    <h3 className="text-lg font-bold mb-1">Revise os itens da nota</h3><p className="text-sm text-slate-600 mb-4">Edite nome e valor antes de adicionar ao evento.</p>
+                    <div className="space-y-3">{invoicePreview.map((item, index) => <div key={index} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <input aria-label={`Nome do item ${index + 1}`} value={item.name} onChange={(event) => updateInvoiceItem(index, { name: event.target.value })} className="border rounded-lg px-3 py-2 min-w-0" />
+                      <input aria-label={`Valor do item ${index + 1}`} inputMode="decimal" value={item.price.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} onChange={(event) => { const digits = event.target.value.replace(/\D/g, ''); updateInvoiceItem(index, { price: Number(digits) / 100 }); }} className="border rounded-lg px-3 py-2 min-w-0" />
+                    </div>)}</div>
+                    <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 mt-5"><button type="button" className="fp-btn fp-btn-secondary" onClick={() => setInvoicePreview([])}>Descartar</button><button type="button" className="fp-btn fp-btn-primary" onClick={confirmInvoiceItems}>Confirmar e adicionar</button></div>
+                  </div>
+                </div>}
                 <button
                   onClick={() => {
                     const newItemId = generateId();
@@ -2343,6 +2354,7 @@ const CustomerDetailView = ({
   formatCurrency,
   t,
   setEditTransactionData,
+  setAttachmentToView,
   setIsNotesModalOpen,
   handleUpdateNote,
   editingNoteId,
@@ -2729,17 +2741,15 @@ const CustomerDetailView = ({
                           /^data:(image\/(jpeg|png|gif|webp)|application\/pdf);base64,/.test(
                             tx.attachment.data,
                           ) && (
-                            <a
-                              href={tx.attachment.data}
-                              target="_blank"
-                              rel="noreferrer noopener"
-                              download={tx.attachment.name}
-                              onClick={(e) => e.stopPropagation()}
-                              className="p-1.5 text-indigo-400 hover:text-indigo-600 transition-colors"
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); setAttachmentToView(tx.attachment || null); }}
+                              className="min-w-11 min-h-11 inline-flex items-center justify-center text-indigo-600 hover:text-indigo-800 transition-colors"
                               title={`Ver comprovante: ${tx.attachment.name}`}
+                              aria-label={`Ver comprovante: ${tx.attachment.name}`}
                             >
-                              <Receipt className="w-4 h-4" />
-                            </a>
+                              <Receipt className="w-6 h-6" />
+                            </button>
                           )}
                         <p
                           className="text-lg whitespace-nowrap"
@@ -3559,6 +3569,7 @@ const App: React.FC = () => {
   const [noteFilterDate, setNoteFilterDate] = useState('');
   const [transactionType, setTransactionType] = useState<TransactionType>('DEBT');
   const [isAILoading, setIsAILoading] = useState(false);
+  const [attachmentToView, setAttachmentToView] = useState<AttachmentFile | null>(null);
   const [aiAdvice, setAIAdvice] = useState<string | null>(null);
   const [editTransactionData, setEditTransactionData] = useState<Transaction | null>(null);
   const [installmentPreFill, setInstallmentPreFill] = useState<{
@@ -4078,8 +4089,8 @@ const App: React.FC = () => {
     try {
       const advice = await getFinancialAdvice(selected, transactions, language);
       setAIAdvice(advice || null);
-    } catch {
-      alert('AI Error');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Não foi possível consultar a IA. Tente novamente.');
     } finally {
       setIsAILoading(false);
     }
@@ -4277,6 +4288,15 @@ const App: React.FC = () => {
 
       let attachment: { data: string; mimeType: string; name: string } | undefined = undefined;
       if (finalAttachmentFile && finalAttachmentFile.size > 0) {
+        const allowedAttachmentTypes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+        if (!allowedAttachmentTypes.includes(finalAttachmentFile.type)) {
+          showToast(finalAttachmentFile.name.toLowerCase().endsWith('.heic') || ['image/heic', 'image/heif'].includes(finalAttachmentFile.type)
+            ? 'Formato HEIC não aceito. Converta para JPG ou PNG.'
+            : 'Formato não aceito. Use JPG, PNG, WebP ou PDF.');
+          setSavingTransaction(false);
+          savingTransactionRef.current = false;
+          return;
+        }
         const readFile = (file: File): Promise<string> =>
           new Promise((resolve, reject) => {
             const reader = new FileReader();
@@ -4292,7 +4312,10 @@ const App: React.FC = () => {
             name: finalAttachmentFile.name,
           };
         } catch {
-          /* ignore attachment errors */
+          showToast('Não foi possível ler o anexo. Tente escolher o arquivo novamente.');
+          setSavingTransaction(false);
+          savingTransactionRef.current = false;
+          return;
         }
       }
 
@@ -5061,6 +5084,7 @@ const App: React.FC = () => {
               handleGetAdvice={handleGetAdvice}
               isAILoading={isAILoading}
               aiAdvice={aiAdvice}
+              setAttachmentToView={setAttachmentToView}
               isPro={isPro}
               setIsUpgradeModalOpen={() => {
                 if (canShowCheckout()) {
@@ -5242,13 +5266,19 @@ const App: React.FC = () => {
                 <button
                   onClick={async () => {
                     setIsAILoading(true);
-                    const adv = await getGeneralBusinessAdvice(
-                      stats.totalReceivable,
-                      stats.activeDebtors,
-                      language,
-                    );
-                    setAIAdvice(adv);
-                    setIsAILoading(false);
+                    setAIAdvice(null);
+                    try {
+                      const adv = await getGeneralBusinessAdvice(
+                        stats.totalReceivable,
+                        stats.activeDebtors,
+                        language,
+                      );
+                      setAIAdvice(adv);
+                    } catch (error) {
+                      showToast(error instanceof Error ? error.message : 'Não foi possível consultar a IA. Tente novamente.');
+                    } finally {
+                      setIsAILoading(false);
+                    }
                   }}
                   disabled={isAILoading}
                   className="bg-indigo-600 hover:bg-white text-white hover:text-indigo-900 px-8 py-4 rounded-2xl font-black transition-all flex items-center gap-3"
@@ -6420,7 +6450,7 @@ const App: React.FC = () => {
                           <span>Tirar foto</span>
                           <input
                             type="file"
-                            accept="image/*"
+                            accept="image/jpeg,image/png,image/webp,application/pdf,.heic,.heif"
                             capture="environment"
                             name="attachment"
                             className="hidden"
@@ -6431,7 +6461,7 @@ const App: React.FC = () => {
                           <span>Escolher arquivo</span>
                           <input
                             type="file"
-                            accept="image/*,application/pdf"
+                            accept="image/jpeg,image/png,image/webp,application/pdf,.heic,.heif"
                             name="attachment_file"
                             className="hidden"
                           />
@@ -6814,6 +6844,7 @@ const App: React.FC = () => {
           </FullScreenModal>
         )}
       </div>
+      <AttachmentViewer attachment={attachmentToView} onClose={() => setAttachmentToView(null)} />
     </div>
   );
 };

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Users,
+  Bot,
   BarChart3,
   ClipboardList,
   Archive,
@@ -25,11 +26,12 @@ import { AdminTransactionsTab } from './AdminTransactionsTab';
 import { MarketingTab } from './marketing/MarketingTab';
 import './marketing/marketing.css';
 import { BLOCK_REASON_LABEL } from './adminLabels';
+import AdminAIConfig from './AdminAIConfig';
 
 /* ============================================================
  * Tipos (espelham o envelope { success, ... } do backend /api/admin/*)
  * ============================================================ */
-type AdminTab = 'users' | 'overview' | 'grants' | 'marketing' | 'transactions' | 'audit' | 'closed';
+type AdminTab = 'users' | 'overview' | 'grants' | 'marketing' | 'transactions' | 'audit' | 'closed' | 'ai';
 
 interface AdminUser {
   id: string;
@@ -72,6 +74,7 @@ const AdminPanel: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => 
     { id: 'transactions', label: 'Lançamentos', icon: ListOrdered },
     { id: 'audit', label: 'Registro', icon: ClipboardList },
     { id: 'closed', label: 'Contas encerradas', icon: Archive },
+    { id: 'ai', label: 'IA', icon: Bot },
   ];
 
   return (
@@ -83,11 +86,15 @@ const AdminPanel: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => 
         </p>
       </div>
 
-      <div className="fp-admin-tabs" role="tablist">
+      <div className="fp-admin-tabs" role="tablist" aria-label="Seções administrativas">
         {tabs.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             type="button"
+            role="tab"
+            aria-selected={tab === id}
+            id={`admin-tab-${id}`}
+            aria-controls={`admin-tabpanel-${id}`}
             onClick={() => setTab(id)}
             className={`fp-admin-tab${tab === id ? ' on' : ''}`}
           >
@@ -97,13 +104,16 @@ const AdminPanel: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => 
         ))}
       </div>
 
-      {tab === 'users' && <UsersTab currentUserId={currentUserId} />}
-      {tab === 'overview' && <AdminOverviewTab />}
-      {tab === 'grants' && <AdminGrantsTab />}
-      {tab === 'marketing' && <MarketingTab />}
-      {tab === 'transactions' && <AdminTransactionsTab />}
-      {tab === 'audit' && <AdminAuditTab />}
-      {tab === 'closed' && <AdminClosedTab />}
+      <div id={`admin-tabpanel-${tab}`} role="tabpanel" aria-labelledby={`admin-tab-${tab}`}>
+        {tab === 'users' && <UsersTab currentUserId={currentUserId} />}
+        {tab === 'overview' && <AdminOverviewTab />}
+        {tab === 'grants' && <AdminGrantsTab />}
+        {tab === 'marketing' && <MarketingTab />}
+        {tab === 'transactions' && <AdminTransactionsTab />}
+        {tab === 'audit' && <AdminAuditTab />}
+        {tab === 'closed' && <AdminClosedTab />}
+        {tab === 'ai' && <AdminAIConfig />}
+      </div>
     </div>
   );
 };
@@ -118,7 +128,7 @@ const LoadingBlock: React.FC = () => (
 );
 
 const ErrorBanner: React.FC<{ message: string }> = ({ message }) => (
-  <div className="flex items-center gap-2 bg-red-50 text-red-600 font-semibold text-sm rounded-2xl px-4 py-3">
+  <div role="alert" className="flex items-center gap-2 bg-red-50 text-red-700 font-semibold text-sm rounded-2xl px-4 py-3">
     <AlertCircle className="w-4 h-4 shrink-0" /> {message}
   </div>
 );
@@ -303,7 +313,7 @@ const UsersTab: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => {
                         title="Editar"
                         onClick={() => openEdit(u)}
                         disabled={savingId === u.id}
-                        className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 disabled:opacity-50"
+                        className="fp-admin-action p-2 rounded-xl text-slate-500 hover:bg-slate-100 disabled:opacity-50"
                       >
                         <Pencil className="w-4 h-4" />
                       </button>
@@ -324,7 +334,7 @@ const UsersTab: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => {
                           title={u.is_active ? 'Desativar' : 'Ativar'}
                           onClick={() => setAccessUser(u)}
                           disabled={savingId === u.id}
-                          className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 disabled:opacity-50"
+                          className={`fp-admin-action p-2 rounded-xl disabled:opacity-50${u.is_active ? ' fp-admin-action-danger' : ''}`}
                         >
                           {u.is_active ? (
                             <ShieldOff className="w-4 h-4" />
@@ -337,7 +347,7 @@ const UsersTab: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => {
                         title="Redefinir senha"
                         onClick={() => resetPassword(u)}
                         disabled={savingId === u.id}
-                        className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 disabled:opacity-50"
+                        className="fp-admin-action p-2 rounded-xl text-slate-500 hover:bg-slate-100 disabled:opacity-50"
                       >
                         <KeyRound className="w-4 h-4" />
                       </button>
@@ -397,10 +407,10 @@ const UsersTab: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => {
           onClick={() => setEditingUser(null)}
         >
           <div className="fp-modal w-full max-w-md p-8" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-lg font-black text-slate-900 mb-6">Editar usuário</h3>
+            <h3 className="text-lg font-semibold text-slate-900 mb-6">Editar usuário</h3>
             <form onSubmit={saveEdit} className="space-y-4">
               <div className="space-y-1">
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                <label className="fp-admin-label">
                   Nome completo
                 </label>
                 <input
@@ -413,7 +423,7 @@ const UsersTab: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                <label className="fp-admin-label">
                   Telefone
                 </label>
                 <input

@@ -12,12 +12,20 @@
   color: var(--fp-muted);
   font-size: 14px;
   font-weight: 500;
+  min-height: 44px;
   white-space: nowrap;
   flex: 0 0 auto;
   cursor: pointer;
 }
 .fp-admin-tab svg { width: 16px; height: 16px; }
 .fp-admin-tab.on { color: var(--fp-navy); border-bottom-color: var(--fp-navy); font-weight: 600; }
+.fp-admin-tab:focus-visible, .fp-admin-action:focus-visible { outline: 3px solid #52685f; outline-offset: 2px; }
+.fp-admin-label { display: block; color: #454b47; font-size: 13px; font-weight: 600; letter-spacing: 0.02em; }
+.fp-admin-confirmation { margin: 0; border-radius: 12px; background: #edf5ef; color: #315a43; padding: 10px 12px; font-size: 14px; font-weight: 600; }
+.fp-admin-error { margin: 0; border-radius: 12px; background: #fff0ed; color: #a33425; padding: 10px 12px; font-size: 14px; font-weight: 600; }
+.fp-admin-action { display: inline-grid; min-width: 44px; min-height: 44px; place-items: center; border: 0; background: transparent; cursor: pointer; }
+.fp-admin-action-danger { margin-left: 4px; border-radius: 12px; color: #b33427; background: #fff0ed; }
+.fp-admin-action-danger:hover { background: #ffe5df; color: #8f2119; }
 
 .fp-mkt { display: flex; flex-direction: column; gap: 16px; }
 .fp-mkt .fp-badge { text-transform: none; font-weight: 600; letter-spacing: 0; font-size: 12px; }
@@ -27,12 +35,13 @@
   background: var(--fp-tile);
   color: var(--fp-text);
   border-radius: 999px;
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 14px;
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
 }
+.fp-mkt-sub button:focus-visible { outline: 3px solid #52685f; outline-offset: 2px; }
 .fp-mkt-sub button.on { background: var(--fp-navy); color: #fff; }
 .fp-mkt-cards, .fp-mkt-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .fp-mkt-card, .fp-mkt-panel {

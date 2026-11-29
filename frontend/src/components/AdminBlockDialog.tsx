@@ -23,7 +23,7 @@ export const AdminBlockDialog: React.FC<{
         aria-labelledby="block-dialog-title"
         onClick={(event) => event.stopPropagation()}
       >
-        <h3 id="block-dialog-title" className="text-lg font-black text-slate-900 mb-2">
+        <h3 id="block-dialog-title" className="text-lg font-semibold text-slate-900 mb-2">
           {blocking ? 'Bloquear acesso' : 'Desbloquear acesso'}
         </h3>
         <p className="text-sm text-slate-500 mb-5">{userName}</p>
@@ -37,7 +37,7 @@ export const AdminBlockDialog: React.FC<{
         >
           {blocking && (
             <div className="space-y-1">
-              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest" htmlFor="block-reason">
+              <label className="fp-admin-label" htmlFor="block-reason">
                 Motivo
               </label>
               <select
@@ -53,7 +53,7 @@ export const AdminBlockDialog: React.FC<{
             </div>
           )}
           <div className="space-y-1">
-            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest" htmlFor="block-note">
+            <label className="fp-admin-label" htmlFor="block-note">
               Observação{noteRequired ? '' : ' (opcional)'}
             </label>
             <textarea
