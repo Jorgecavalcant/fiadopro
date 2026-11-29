@@ -6,16 +6,19 @@ import App from './App';
 import PrivacyPolicy from './pages/PrivacyPolicy';
 import TermsOfService from './pages/TermsOfService';
 import DeleteAccount from './pages/DeleteAccount';
+import AppErrorBoundary from './components/AppErrorBoundary';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BrowserRouter>
-      <Routes>
-        <Route path="/privacidade" element={<PrivacyPolicy />} />
-        <Route path="/termos" element={<TermsOfService />} />
-        <Route path="/excluir-conta" element={<DeleteAccount />} />
-        <Route path="*" element={<App />} />
-      </Routes>
-    </BrowserRouter>
+    <AppErrorBoundary>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/privacidade" element={<PrivacyPolicy />} />
+          <Route path="/termos" element={<TermsOfService />} />
+          <Route path="/excluir-conta" element={<DeleteAccount />} />
+          <Route path="*" element={<App />} />
+        </Routes>
+      </BrowserRouter>
+    </AppErrorBoundary>
   </StrictMode>,
 );

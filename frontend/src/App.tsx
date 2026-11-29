@@ -91,6 +91,7 @@ import { Switch } from './components/ui/Switch';
 import { esc } from './utils/escapeHtml';
 import { cumulativeThrough, periodRange, periodToReceive, sumConfirmed, sumConfirmedPaymentsByCustomer, type PeriodPreset } from './utils/ledgerPeriod';
 import { showQuickFab } from './utils/quickFab';
+import { persistCache } from './utils/persistCache';
 import { formatPhoneDisplay } from './utils/formatPhoneDisplay';
 import { attentionItems } from './utils/attention';
 import { SearchField } from './components/ui/SearchField';
@@ -3965,9 +3966,7 @@ const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
+    persistCache(STORAGE_KEY, {
         customers,
         transactions,
         events,
@@ -3979,8 +3978,7 @@ const App: React.FC = () => {
         plan,
         ownerExpenses,
         credentials,
-      }),
-    );
+      }, (key, value) => localStorage.setItem(key, value));
   }, [
     customers,
     transactions,
