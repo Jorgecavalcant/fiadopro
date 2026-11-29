@@ -113,6 +113,7 @@ import { PushNotifications } from '@capacitor/push-notifications';
 import { hapticMedium, hapticSuccess } from './utils/haptics';
 import { showToast } from './utils/toast';
 import { mapAuthUser } from './services/sessionUser';
+import { createEvent, updateEvent, deleteEvent, loadUserEvents, migrateUserEvents, readPendingEvents, savePendingEvents } from './services/eventsService';
 import { canShowCheckout } from './utils/androidStore';
 import {
   DuplicateCustomerNotice,
@@ -137,6 +138,7 @@ import {
   STORAGE_KEY,
   clearBusinessLocalCache,
   isStoredUserMismatch,
+  readStoredUserIdentity,
 } from './services/localBusinessCache';
 import {
   calculateScore,
@@ -1142,7 +1144,8 @@ const DebtorsListView: React.FC<{
 
 const SplitBillView = ({
   events,
-  setEvents,
+  removeEvent,
+  eventsLoading,
   setIsEventModalOpen,
   setSelectedEventId,
   setActiveView,
@@ -1164,6 +1167,7 @@ const SplitBillView = ({
       <Plus size={18} strokeWidth={1.5} /> {t.newEvent}
     </button>
 
+    {eventsLoading && <p role="status" style={{ color: 'var(--fp-muted)' }}>Carregando eventos...</p>}
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
       {events.length === 0 ? (
         <EmptyState text="Nenhum evento criado ainda." />
@@ -1207,7 +1211,7 @@ const SplitBillView = ({
     </div>
   </div>
   {eventToDelete && <AppDialog title="Excluir evento?" confirmText={eventToDelete.name} confirmLabel="Excluir" onCancel={() => setEventToDelete(null)} onConfirm={() => {
-    setEvents((prev: BillEvent[]) => prev.filter((ev: BillEvent) => ev.id !== eventToDelete.id));
+    void removeEvent(eventToDelete);
     setTransactions((prev: Transaction[]) => prev.filter((tx: Transaction) => tx.eventId !== eventToDelete.id));
     setDebts((prev: Debt[]) => prev.filter((d: Debt) => d.eventId !== eventToDelete.id));
     setEventToDelete(null);
@@ -1220,6 +1224,7 @@ const EventDetailView = ({
   selectedEventId,
   events,
   setEvents,
+  removeEvent,
   setActiveView,
   customers,
   setCustomers,
@@ -1288,7 +1293,8 @@ const EventDetailView = ({
       prev.map((ev: BillEvent) => {
         if (ev.id !== event.id) return ev;
         const updated = updater(ev);
-        return ev.isCompleted ? { ...updated, splitDirty: true } : updated;
+        const persisted = ev.isCompleted ? { ...updated, splitDirty: true } : updated;
+        return persisted;
       }),
     );
   };
@@ -1561,9 +1567,8 @@ const EventDetailView = ({
       }
     }
 
-    setEvents((prev: BillEvent[]) =>
-      prev.map((e) => (e.id === event.id ? { ...e, isCompleted: true, splitDirty: false } : e)),
-    );
+    const completedEvent = { ...event, isCompleted: true, splitDirty: false };
+    setEvents((prev: BillEvent[]) => prev.map((e) => (e.id === event.id ? completedEvent : e)));
 
     // If owner participating, create (or update, numa reconfirmação) owner expense
     if (event.ownerParticipating) {
@@ -1609,9 +1614,10 @@ const EventDetailView = ({
             type="button"
             className="fp-chip"
             onClick={() =>
-              setEvents((prev: BillEvent[]) =>
-                prev.map((e) => (e.id === event.id ? { ...e, isCompleted: !e.isCompleted } : e)),
-              )
+              {
+                const updated = { ...event, isCompleted: !event.isCompleted };
+                setEvents((prev: BillEvent[]) => prev.map((e) => e.id === event.id ? updated : e));
+              }
             }
           >
             {event.isCompleted ? 'Quitado' : 'Aberto'}
@@ -1635,7 +1641,7 @@ const EventDetailView = ({
       />
       {confirmEventDelete && (
         <AppDialog title="Excluir evento?" confirmText={event.name} onCancel={() => setConfirmEventDelete(false)} onConfirm={() => {
-          setEvents((prev: any) => prev.filter((ev: any) => ev.id !== event.id));
+          void removeEvent(event);
           setActiveView(AppView.SPLIT_BILL);
           setConfirmEventDelete(false);
         }} confirmLabel="Excluir">
@@ -3474,7 +3480,7 @@ const App: React.FC = () => {
   const [activeView, setActiveView] = useState<AppView>(AppView.DASHBOARD);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [events, setEvents] = useState<BillEvent[]>([]);
+  const [events, setEventsState] = useState<BillEvent[]>([]);
   const [debts, setDebts] = useState<Debt[]>([]);
   const [auditLog, setAuditLog] = useState<AuditEntry[]>([]);
   const [isPro, setIsPro] = useState(false);
@@ -3500,6 +3506,35 @@ const App: React.FC = () => {
   const [savingCustomer, setSavingCustomer] = useState(false);
   const [savingTransaction, setSavingTransaction] = useState(false);
   const [savingEvent, setSavingEvent] = useState(false);
+  const [eventsLoading, setEventsLoading] = useState(false);
+  const eventsRef = useRef<BillEvent[]>([]);
+  const eventWritesRef = useRef<Promise<unknown>[]>([]);
+  const eventsWriterRef = useRef<(event: BillEvent, isNew?: boolean) => Promise<void>>();
+  const eventWriteByIdRef = useRef(new Map<string, Promise<unknown>>());
+  const eventsUserRef = useRef<string | null>(null);
+  const suppressEventWritesRef = useRef(false);
+  const setEvents = useCallback<React.Dispatch<React.SetStateAction<BillEvent[]>>>((action) => {
+    setEventsState((current) => {
+      const next = typeof action === 'function' ? action(current) : action;
+      eventsRef.current = next;
+      if (!suppressEventWritesRef.current && user && user.id === eventsUserRef.current) {
+        next.forEach((event) => {
+          const old = current.find((item) => item.id === event.id);
+          if (!old || JSON.stringify(old) !== JSON.stringify(event)) {
+            const previous = eventWriteByIdRef.current.get(event.id) ?? Promise.resolve();
+            const write = previous.then(() => {
+              const writer = eventsWriterRef.current;
+              if (writer) return writer(event, !old);
+              if (user) savePendingEvents(user.id, [...readPendingEvents(user.id).filter((item) => item.id !== event.id), event]);
+            });
+            eventWriteByIdRef.current.set(event.id, write);
+            eventWritesRef.current.push(write);
+          }
+        });
+      }
+      return next;
+    });
+  }, [user]);
   const savingCustomerRef = useRef(false);
   const savingTransactionRef = useRef(false);
   const savingEventRef = useRef(false);
@@ -3577,24 +3612,86 @@ const App: React.FC = () => {
     clearBusinessLocalCache(options);
   }, []);
 
+  useEffect(() => { eventsRef.current = events; }, [events]);
+  useEffect(() => { eventsUserRef.current = user?.id ?? null; }, [user]);
+
   /** Login / sessão: se o cache for de outro usuário, descarta antes do sync. */
   const applySessionUser = useCallback(
     (next: User) => {
       if (isStoredUserMismatch({ id: next.id, email: next.email })) {
+        const previousUserId = readStoredUserIdentity()?.id;
+        if (previousUserId && eventsRef.current.length) {
+          const pending = new Map(readPendingEvents(previousUserId).map((event) => [event.id, event]));
+          eventsRef.current.forEach((event) => pending.set(event.id, event));
+          savePendingEvents(previousUserId, [...pending.values()]);
+        }
+        eventsUserRef.current = next.id;
+        suppressEventWritesRef.current = true;
         clearBusinessState({ clearEpoch: true });
+        suppressEventWritesRef.current = false;
         resetSyncState();
       }
+      eventsUserRef.current = next.id;
       setUser(next);
     },
     [clearBusinessState],
   );
 
-  const handleLogout = useCallback(() => {
+  const handleLogout = useCallback(async () => {
+    const currentUser = user;
+    if (currentUser) {
+      const cachedEvents = eventsRef.current;
+      if (cachedEvents.length) {
+        const pending = new Map(readPendingEvents(currentUser.id).map((event) => [event.id, event]));
+        cachedEvents.forEach((event) => pending.set(event.id, event));
+        savePendingEvents(currentUser.id, [...pending.values()]);
+      }
+      const flushPromise = Promise.allSettled(eventWritesRef.current).then(() =>
+        migrateUserEvents(currentUser.id, eventsRef.current.length ? eventsRef.current : cachedEvents),
+      );
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const completed = await Promise.race([
+        flushPromise,
+        new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), 5000); }),
+      ]);
+      if (timer) clearTimeout(timer);
+      if (!completed && cachedEvents.length) {
+        const pending = new Map(readPendingEvents(currentUser.id).map((event) => [event.id, event]));
+        cachedEvents.forEach((event) => pending.set(event.id, event));
+        savePendingEvents(currentUser.id, [...pending.values()]);
+      }
+    }
     resetSyncState();
+    eventsUserRef.current = null;
     clearBusinessState({ clearEpoch: true });
     setSyncReady(false);
     setUser(null);
-  }, [clearBusinessState]);
+  }, [clearBusinessState, user]);
+
+  const persistEvent = useCallback(async (event: BillEvent, isNew = false) => {
+    if (!user) return;
+    try {
+      const saved = isNew ? await createEvent(event) : await updateEvent(event);
+      setEventsState((current) => current.map((item) => item.id === event.id ? saved.event : item));
+      eventsRef.current = eventsRef.current.map((item) => item.id === event.id ? saved.event : item);
+    } catch {
+      savePendingEvents(user.id, [...readPendingEvents(user.id).filter((item) => item.id !== event.id), event]);
+      showToast('Não foi possível salvar o evento. Tente de novo.');
+    }
+  }, [user]);
+  eventsWriterRef.current = persistEvent;
+  useEffect(() => { eventsWriterRef.current = persistEvent; }, [persistEvent]);
+
+  const removeEvent = useCallback(async (event: BillEvent) => {
+    setEvents((current) => current.filter((item) => item.id !== event.id));
+    if (!user) return;
+    try {
+      await deleteEvent(event.id);
+    } catch {
+      setEvents((current) => current.some((item) => item.id === event.id) ? current : [...current, event]);
+      showToast('Não foi possível salvar o evento. Tente de novo.');
+    }
+  }, [user]);
 
   const refreshInbox = useCallback(async () => {
     const items = await fetchInbox();
@@ -3619,14 +3716,31 @@ const App: React.FC = () => {
     if (syncBootstrapped.current) return;
     syncBootstrapped.current = true;
     setSyncReady(false);
-    void bootstrapSync(customers, transactions).then((result) => {
+    void bootstrapSync(customers, transactions).then(async (result) => {
       if (result.cacheReset) {
         // Epoch novo já está no localStorage — não apagar de novo.
+        suppressEventWritesRef.current = true;
         clearBusinessState({ clearEpoch: false });
+        suppressEventWritesRef.current = false;
       }
       if (result.online) {
         setCustomers(result.customers);
         setTransactions(result.transactions);
+        setEventsLoading(true);
+        try {
+          const loadedEvents = await loadUserEvents(user.id, events);
+          suppressEventWritesRef.current = true;
+          setEvents(loadedEvents);
+          suppressEventWritesRef.current = false;
+        } catch {
+          const pendingEvents = readPendingEvents(user.id);
+          const merged = new Map(events.map((item) => [item.id, item]));
+          pendingEvents.forEach((item) => merged.set(item.id, item));
+          setEvents([...merged.values()]);
+          suppressEventWritesRef.current = false;
+        } finally {
+          setEventsLoading(false);
+        }
       }
       setSyncReady(true);
       void refreshInbox();
@@ -4189,7 +4303,10 @@ const App: React.FC = () => {
           }
         }
 
-        if (data.events && Array.isArray(data.events)) setEvents(data.events);
+        if (data.events && Array.isArray(data.events)) {
+          setEvents(data.events);
+          if (user) void migrateUserEvents(user.id, data.events);
+        }
         if (data.debts && Array.isArray(data.debts)) setDebts(data.debts);
         if (data.auditLog && Array.isArray(data.auditLog)) setAuditLog(data.auditLog);
         showToast(t.importSuccess);
@@ -5101,7 +5218,8 @@ const App: React.FC = () => {
           {activeView === AppView.SPLIT_BILL && (
             <SplitBillView
               events={events}
-              setEvents={setEvents}
+              removeEvent={removeEvent}
+              eventsLoading={eventsLoading}
               setIsEventModalOpen={(open: boolean) => {
                 if (open && Number.isFinite(plan.maxEvents) && events.length >= plan.maxEvents) {
                   showPlanLimit('eventos', plan.maxEvents);
@@ -5123,6 +5241,7 @@ const App: React.FC = () => {
               selectedEventId={selectedEventId}
               events={events}
               setEvents={setEvents}
+              removeEvent={removeEvent}
               setActiveView={setActiveView}
               customers={customers}
               setCustomers={setCustomers}
