@@ -89,6 +89,8 @@ export interface Transaction {
   interestRate?: number;
   /** O lojista confirmou que este pagamento a maior vira crédito. Não vai para o banco. */
   creditConfirmed?: boolean;
+  createdByUserId?: string;
+  ownerUserId?: string;
 }
 
 export interface Customer {
@@ -191,6 +193,7 @@ export enum AppView {
   DASHBOARD = 'DASHBOARD',
   CUSTOMERS = 'CUSTOMERS',
   CUSTOMER_DETAIL = 'CUSTOMER_DETAIL',
+  TRANSACTION_DETAIL = 'TRANSACTION_DETAIL',
   INSIGHTS = 'INSIGHTS',
   SPLIT_BILL = 'SPLIT_BILL',
   EVENT_DETAIL = 'EVENT_DETAIL',

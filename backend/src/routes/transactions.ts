@@ -65,18 +65,11 @@ const TX_COLUMNS = `id, customer_id, owner_user_id, created_by_user_id, type, st
   total_installments, installment_group_id, interest_rate, applies_to_transaction_id,
   event_id, created_at, updated_at`;
 
-async function logEvent(transactionId: string, actorUserId: string, action: string, note?: string) {
-  await query(
-    `INSERT INTO transaction_events (transaction_id, actor_user_id, action, note) VALUES ($1, $2, $3, $4)`,
-    [transactionId, actorUserId, action, note ?? null],
-  );
-}
-
 // GET /api/transactions?customer_id= — lançamentos do dono
 router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const params: unknown[] = [req.user!.sub];
-    let where = 'owner_user_id = $1';
+    let where = 'owner_user_id = $1 AND deleted_at IS NULL';
     if (req.query.customer_id) {
       params.push(String(req.query.customer_id));
       where += ` AND customer_id = $${params.length}`;
@@ -181,14 +174,21 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
     // Sempre PENDING quando há vínculo — a outra parte precisa aprovar.
     const status = c.linked_user_id ? 'PENDING' : 'CONFIRMED';
     const result = await query(
-      `INSERT INTO transactions (id, customer_id, owner_user_id, created_by_user_id, type, status, amount, description,
+      `WITH inserted AS (
+       INSERT INTO transactions (id, customer_id, owner_user_id, created_by_user_id, type, status, amount, description,
                                  occurred_at, due_date, payment_method, attachment,
                                  installment_number, total_installments, installment_group_id, interest_rate,
                                  applies_to_transaction_id, event_id)
        VALUES (COALESCE($1::uuid, uuid_generate_v4()), $2, $3, $4, $5, $6, $7, $8,
                COALESCE($9, NOW()), $10, $11, $12::jsonb, $13, $14, $15, $16, $17, $18)
        ON CONFLICT (id) DO NOTHING
-       RETURNING ${TX_COLUMNS}`,
+       RETURNING ${TX_COLUMNS}
+      ), logged AS (
+        INSERT INTO transaction_events (transaction_id, actor_user_id, action)
+        SELECT id, $19, 'CREATED' FROM inserted
+        RETURNING transaction_id
+      )
+      SELECT inserted.* FROM inserted JOIN logged ON logged.transaction_id = inserted.id`,
       [
         body.id ?? null,
         body.customer_id,
@@ -208,10 +208,10 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
         body.interest_rate ?? null,
         body.applies_to_transaction_id ?? null,
         body.event_id ?? null,
+        req.user!.sub,
       ],
     );
     if (!result.rows[0]) return next(new ApiError(409, 'Lançamento já existe', 'ALREADY_EXISTS'));
-    await logEvent(result.rows[0].id, req.user!.sub, 'CREATED');
     res.status(201).json({ success: true, transaction: result.rows[0] });
   } catch (err) {
     if (err instanceof z.ZodError)
@@ -237,7 +237,7 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
       `SELECT t.id, t.type, t.amount, t.customer_id, t.status, c.linked_user_id
          FROM transactions t
         JOIN customers c ON c.id = t.customer_id
-       WHERE t.id = $1 AND t.owner_user_id = $2`,
+       WHERE t.id = $1 AND t.owner_user_id = $2 AND t.deleted_at IS NULL`,
       [req.params.id, req.user!.sub],
     );
     if (!own.rows[0]) return next(new ApiError(404, 'Lançamento não encontrado', 'NOT_FOUND'));
@@ -275,14 +275,17 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
     // Cliente vinculado: alteração exige nova aprovação
     if (own.rows[0].linked_user_id) setParts.push(`status = 'PENDING'`);
 
-    const result = await query(
-      `UPDATE transactions SET ${setParts.join(', ')}
-        WHERE id = $1 AND owner_user_id = $2
-        RETURNING ${TX_COLUMNS}`,
-      [req.params.id, req.user!.sub, ...values],
-    );
-    if (own.rows[0].linked_user_id)
-      await logEvent(req.params.id, req.user!.sub, 'RESENT', 'Editado pelo dono');
+    const updateSql = `UPDATE transactions SET ${setParts.join(', ')}
+        WHERE id = $1 AND owner_user_id = $2 AND deleted_at IS NULL
+        RETURNING ${TX_COLUMNS}`;
+    const sql = own.rows[0].linked_user_id
+      ? `WITH changed AS (${updateSql}), logged AS (
+           INSERT INTO transaction_events (transaction_id, actor_user_id, action, note)
+           SELECT id, $2, 'RESENT', 'Editado pelo dono' FROM changed
+           RETURNING transaction_id
+         ) SELECT changed.* FROM changed`
+      : updateSql;
+    const result = await query(sql, [req.params.id, req.user!.sub, ...values]);
     res.json({ success: true, transaction: result.rows[0] });
   } catch (err) {
     if (err instanceof z.ZodError)
@@ -305,21 +308,31 @@ function decision(action: 'APPROVED' | 'REJECTED', newStatus: 'CONFIRMED' | 'REJ
   return async (req: AuthRequest, res: Response, next: NextFunction) => {
     try {
       const body = DecisionSchema.parse(req.body ?? {});
+      const note = body.note?.trim();
+      if (action === 'REJECTED' && !note) {
+        return next(new ApiError(400, 'Informe o motivo da recusa', 'REJECTION_NOTE_REQUIRED'));
+      }
       const result = await query(
-        `UPDATE transactions t SET status = $3
+        `WITH changed AS (
+         UPDATE transactions t SET status = $3
            FROM customers c
           WHERE t.id = $1 AND c.id = t.customer_id AND t.status = 'PENDING'
+            AND t.deleted_at IS NULL
             AND (
                   (t.created_by_user_id = t.owner_user_id AND c.linked_user_id = $2)
                OR (t.created_by_user_id = c.linked_user_id AND t.owner_user_id = $2)
             )
-          RETURNING t.id`,
-        [req.params.id, req.user!.sub, newStatus],
+          RETURNING t.id
+        ), logged AS (
+          INSERT INTO transaction_events (transaction_id, actor_user_id, action, note)
+          SELECT id, $2, $4, $5 FROM changed
+          RETURNING transaction_id
+        ) SELECT transaction_id AS id FROM logged`,
+        [req.params.id, req.user!.sub, newStatus, action, note ?? null],
       );
       if (!result.rows[0]) {
         return next(new ApiError(404, 'Lançamento pendente não encontrado para você', 'NOT_FOUND'));
       }
-      await logEvent(req.params.id, req.user!.sub, action, body.note);
       res.json({ success: true, status: newStatus });
     } catch (err) {
       if (err instanceof z.ZodError)
@@ -333,15 +346,20 @@ function decision(action: 'APPROVED' | 'REJECTED', newStatus: 'CONFIRMED' | 'REJ
 router.post('/:id/resend', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const result = await query(
-      `UPDATE transactions SET status = 'PENDING'
-        WHERE id = $1 AND created_by_user_id = $2 AND status = 'REJECTED'
-        RETURNING id`,
+      `WITH changed AS (
+         UPDATE transactions SET status = 'PENDING'
+          WHERE id = $1 AND created_by_user_id = $2 AND status = 'REJECTED' AND deleted_at IS NULL
+          RETURNING id
+       ), logged AS (
+         INSERT INTO transaction_events (transaction_id, actor_user_id, action)
+         SELECT id, $2, 'RESENT' FROM changed
+         RETURNING transaction_id
+       ) SELECT transaction_id AS id FROM logged`,
       [req.params.id, req.user!.sub],
     );
     if (!result.rows[0]) {
       return next(new ApiError(404, 'Lançamento recusado não encontrado', 'NOT_FOUND'));
     }
-    await logEvent(req.params.id, req.user!.sub, 'RESENT');
     res.json({ success: true, status: 'PENDING' });
   } catch (err) {
     next(err);
@@ -370,6 +388,7 @@ router.post('/:id/cancel', async (req: AuthRequest, res: Response, next: NextFun
          END
         WHERE t.id = $1
           AND t.status = 'PENDING'
+          AND t.deleted_at IS NULL
           AND (
                 t.created_by_user_id = $2
              OR t.owner_user_id = $2
@@ -393,26 +412,39 @@ router.post('/:id/cancel', async (req: AuthRequest, res: Response, next: NextFun
       );
     }
     const updated = await query(
-      `UPDATE transactions SET status = 'CANCELLED'
-        WHERE id = $1 AND status = 'PENDING'
-        RETURNING id`,
-      [req.params.id],
+      `WITH changed AS (
+         UPDATE transactions SET status = 'CANCELLED'
+          WHERE id = $1 AND status = 'PENDING' AND deleted_at IS NULL
+          RETURNING id
+       ), logged AS (
+         INSERT INTO transaction_events (transaction_id, actor_user_id, action)
+         SELECT id, $2, 'CANCELLED' FROM changed
+         RETURNING transaction_id
+       ) SELECT transaction_id AS id FROM logged`,
+      [req.params.id, req.user!.sub],
     );
     if (!updated.rows[0]) {
       return next(new ApiError(404, 'Lançamento pendente não encontrado', 'NOT_FOUND'));
     }
-    await logEvent(req.params.id, req.user!.sub, 'CANCELLED');
     res.json({ success: true, status: 'CANCELLED' });
   } catch (err) {
     next(err);
   }
 });
 
-// DELETE /api/transactions/:id — dono remove lançamento (eventos caem em cascata)
+// DELETE /api/transactions/:id — dono oculta lançamento sem apagar a trilha.
 router.delete('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const result = await query(
-      `DELETE FROM transactions WHERE id = $1 AND owner_user_id = $2 RETURNING id`,
+      `WITH changed AS (
+         UPDATE transactions SET status = 'CANCELLED', deleted_at = NOW()
+          WHERE id = $1 AND owner_user_id = $2 AND deleted_at IS NULL
+          RETURNING id
+       ), logged AS (
+         INSERT INTO transaction_events (transaction_id, actor_user_id, action, note)
+         SELECT id, $2, 'CANCELLED', 'Lançamento removido pelo dono' FROM changed
+         RETURNING transaction_id
+       ) SELECT transaction_id AS id FROM logged`,
       [req.params.id, req.user!.sub],
     );
     if (!result.rows[0]) return next(new ApiError(404, 'Lançamento não encontrado', 'NOT_FOUND'));
@@ -425,17 +457,38 @@ router.delete('/:id', async (req: AuthRequest, res: Response, next: NextFunction
 // GET /api/transactions/:id/events — trilha de auditoria (dono ou vinculado)
 router.get('/:id/events', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
+    const visible = await query(
+      `SELECT t.id
+         FROM transactions t
+         JOIN customers c ON c.id = t.customer_id
+        WHERE t.id = $1
+          AND (t.owner_user_id = $2 OR c.linked_user_id = $2)`,
+      [req.params.id, req.user!.sub],
+    );
+    if (!visible.rows[0]) return next(new ApiError(404, 'Lançamento não encontrado', 'NOT_FOUND'));
+
     const result = await query(
-      `SELECT e.id, e.action, e.note, e.created_at, u.full_name AS actor_name
+      `SELECT e.id, e.action, e.actor_user_id, e.note, e.created_at,
+              split_part(trim(u.full_name), ' ', 1) AS actor_name
          FROM transaction_events e
          JOIN transactions t ON t.id = e.transaction_id
          JOIN customers c ON c.id = t.customer_id
          JOIN users u ON u.id = e.actor_user_id
-        WHERE e.transaction_id = $1 AND (t.owner_user_id = $2 OR c.linked_user_id = $2)
-        ORDER BY e.created_at ASC`,
+        WHERE e.transaction_id = $1
+          AND (t.owner_user_id = $2 OR c.linked_user_id = $2)
+        ORDER BY e.created_at ASC, e.id ASC`,
       [req.params.id, req.user!.sub],
     );
-    res.json({ success: true, events: result.rows });
+    res.json({
+      success: true,
+      events: result.rows.map((event) => ({
+        id: event.id,
+        type: event.action,
+        actor: { id: event.actor_user_id, displayName: event.actor_name },
+        occurredAt: event.created_at,
+        note: event.note,
+      })),
+    });
   } catch (err) {
     next(err);
   }

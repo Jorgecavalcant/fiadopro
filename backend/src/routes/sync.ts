@@ -5,7 +5,12 @@ import { requireAuth, AuthRequest } from '../middleware/auth.js';
 import { ApiError } from '../middleware/errorHandler.js';
 import { linkCustomer } from '../services/linking.js';
 import { assertCanAddCustomers } from '../services/planLimits.js';
-import { activeCustomerWithSamePhone, activeCustomerWithSameEmail, duplicatePhoneError, duplicateEmailError } from './customers.js';
+import {
+  activeCustomerWithSamePhone,
+  activeCustomerWithSameEmail,
+  duplicatePhoneError,
+  duplicateEmailError,
+} from './customers.js';
 import { confirmedBalanceExpr, paymentLeavesCredit } from '../domain/balance.js';
 
 const router = Router();
@@ -154,11 +159,18 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
         }
       }
       const r = await query(
-        `INSERT INTO transactions (id, customer_id, owner_user_id, type, status, amount, description,
+        `WITH imported AS (
+         INSERT INTO transactions (id, customer_id, owner_user_id, created_by_user_id, type, status, amount, description,
                                    occurred_at, due_date, payment_method, attachment,
                                    installment_number, total_installments, installment_group_id, interest_rate, event_id)
-         VALUES ($1, $2, $3, $4, 'CONFIRMED', $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15)
-         ON CONFLICT (id) DO NOTHING`,
+         VALUES ($1, $2, $3, $3, $4, 'CONFIRMED', $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15)
+         ON CONFLICT (id) DO NOTHING
+         RETURNING id, created_by_user_id
+       ), logged AS (
+         INSERT INTO transaction_events (transaction_id, actor_user_id, action)
+         SELECT id, created_by_user_id, 'CREATED' FROM imported
+         RETURNING transaction_id
+       ) SELECT transaction_id FROM logged`,
         [
           t.id,
           t.customerId,

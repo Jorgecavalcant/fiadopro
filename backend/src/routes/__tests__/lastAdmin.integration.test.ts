@@ -26,7 +26,11 @@ vi.mock('../../services/email.js', () => ({
   sendPasswordResetEmail: vi.fn().mockResolvedValue(undefined),
 }));
 
-if (process.env.DB_HOST !== '127.0.0.1' || process.env.DB_PORT !== '55432' || process.env.DB_NAME === 'fiado_pro') {
+if (
+  process.env.DB_HOST !== '127.0.0.1' ||
+  process.env.DB_PORT !== '55432' ||
+  process.env.DB_NAME === 'fiado_pro'
+) {
   throw new Error('Teste recusou o banco: só o Postgres local da porta 55432.');
 }
 
@@ -57,7 +61,9 @@ let pgServer: PGLiteSocketServer;
 let db: PGlite;
 let baseUrl: string;
 
-async function json(res: Response): Promise<{ success?: boolean; error?: { code?: string; message?: string } }> {
+async function json(
+  res: Response,
+): Promise<{ success?: boolean; error?: { code?: string; message?: string } }> {
   return (await res.json()) as { success?: boolean; error?: { code?: string; message?: string } };
 }
 
@@ -143,8 +149,12 @@ beforeAll(async () => {
   `);
   await applyMigration('015_email_confirmation.sql');
   await applyMigration('011_admin_block_audit.sql');
-  await query('CREATE TABLE IF NOT EXISTS debts (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), user_id UUID)');
-  await query('CREATE TABLE IF NOT EXISTS payments (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), debt_id UUID)');
+  await query(
+    'CREATE TABLE IF NOT EXISTS debts (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), user_id UUID)',
+  );
+  await query(
+    'CREATE TABLE IF NOT EXISTS payments (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), debt_id UUID)',
+  );
   await query(`CREATE TABLE IF NOT EXISTS transactions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     customer_id UUID,
@@ -154,7 +164,8 @@ beforeAll(async () => {
     status TEXT NOT NULL DEFAULT 'CONFIRMED',
     amount NUMERIC,
     description TEXT,
-    CONSTRAINT transactions_status_check CHECK (status IN ('CONFIRMED','PENDING','REJECTED'))
+    deleted_at TIMESTAMPTZ,
+    CONSTRAINT transactions_status_check CHECK (status IN ('CONFIRMED','PENDING','REJECTED','CANCELLED'))
   )`);
   await query(`CREATE TABLE IF NOT EXISTS transaction_events (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -163,7 +174,7 @@ beforeAll(async () => {
     action TEXT NOT NULL,
     note TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT transaction_events_action_check CHECK (action IN ('CREATED','APPROVED','REJECTED','RESENT'))
+    CONSTRAINT transaction_events_action_check CHECK (action IN ('CREATED','APPROVED','REJECTED','RESENT','CANCELLED'))
   )`);
   await query(`CREATE TABLE IF NOT EXISTS customers (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -174,7 +185,9 @@ beforeAll(async () => {
     email TEXT,
     deleted_at TIMESTAMPTZ
   )`);
-  await query('CREATE TABLE IF NOT EXISTS ai_interactions (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), user_id UUID)');
+  await query(
+    'CREATE TABLE IF NOT EXISTS ai_interactions (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), user_id UUID)',
+  );
   await applyMigration('012_account_reactivation.sql');
   await query(`
     CREATE TABLE IF NOT EXISTS password_reset_tokens (
@@ -217,7 +230,10 @@ describe('trava do último administrador', () => {
 
     const res = await fetch(`${baseUrl}/api/users/me`, {
       method: 'DELETE',
-      headers: { ...cookieFor(SOLE, 'sole-admin@example.test'), 'Content-Type': 'application/json' },
+      headers: {
+        ...cookieFor(SOLE, 'sole-admin@example.test'),
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify({ confirmation: 'CANCELAR' }),
     });
     const body = await json(res);
@@ -226,7 +242,10 @@ describe('trava do último administrador', () => {
     expect(body.error?.code).toBe('LAST_ADMIN');
     expect(body.error?.message).toMatch(/único administrador/i);
 
-    const still = await query('SELECT is_active, deleted_at IS NULL AS aberta FROM users WHERE id = $1', [SOLE]);
+    const still = await query(
+      'SELECT is_active, deleted_at IS NULL AS aberta FROM users WHERE id = $1',
+      [SOLE],
+    );
     expect(still.rows[0]).toEqual({ is_active: true, aberta: true });
   });
 
@@ -235,7 +254,10 @@ describe('trava do último administrador', () => {
 
     const res = await fetch(`${baseUrl}/api/admin/users/${SOLE}`, {
       method: 'PATCH',
-      headers: { ...cookieFor(SOLE, 'sole-admin@example.test'), 'Content-Type': 'application/json' },
+      headers: {
+        ...cookieFor(SOLE, 'sole-admin@example.test'),
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify({ is_active: false }),
     });
     const body = await json(res);
@@ -254,7 +276,10 @@ describe('trava do último administrador', () => {
 
     const res = await fetch(`${baseUrl}/api/users/me`, {
       method: 'DELETE',
-      headers: { ...cookieFor(SOLE, 'sole-admin@example.test'), 'Content-Type': 'application/json' },
+      headers: {
+        ...cookieFor(SOLE, 'sole-admin@example.test'),
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify({ confirmation: 'CANCELAR' }),
     });
     const body = await json(res);
@@ -279,7 +304,10 @@ describe('trava do último administrador', () => {
 
     const res = await fetch(`${baseUrl}/api/users/me`, {
       method: 'DELETE',
-      headers: { ...cookieFor(REGULAR, 'regular-user@example.test'), 'Content-Type': 'application/json' },
+      headers: {
+        ...cookieFor(REGULAR, 'regular-user@example.test'),
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify({ confirmation: 'CANCELAR' }),
     });
     const body = await json(res);
@@ -287,7 +315,10 @@ describe('trava do último administrador', () => {
     expect(res.status).toBe(200);
     expect(body.success).toBe(true);
 
-    const row = await query('SELECT is_active, deleted_at IS NULL AS aberta FROM users WHERE id = $1', [REGULAR]);
+    const row = await query(
+      'SELECT is_active, deleted_at IS NULL AS aberta FROM users WHERE id = $1',
+      [REGULAR],
+    );
     expect(row.rows[0]).toEqual({ is_active: false, aberta: false });
   });
 
@@ -389,17 +420,19 @@ describe('bloqueio com motivo e registro do admin', () => {
 
     const res = await fetch(`${baseUrl}/api/users/me`, {
       method: 'DELETE',
-      headers: { ...cookieFor(REGULAR, 'regular-user@example.test'), 'Content-Type': 'application/json' },
+      headers: {
+        ...cookieFor(REGULAR, 'regular-user@example.test'),
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify({ confirmation: 'CANCELAR' }),
     });
     const body = await json(res);
 
     expect(res.status).toBe(409);
     expect(body.error?.code).toBe('LEGAL_HOLD');
-    const row = await query(
-      'SELECT email, deleted_at IS NULL AS aberta FROM users WHERE id = $1',
-      [REGULAR],
-    );
+    const row = await query('SELECT email, deleted_at IS NULL AS aberta FROM users WHERE id = $1', [
+      REGULAR,
+    ]);
     expect(row.rows[0]).toEqual({ email: 'regular-user@example.test', aberta: true });
   });
 
@@ -499,7 +532,10 @@ describe('conta encerrada pode voltar na mesma conta', () => {
 
     const res = await fetch(`${baseUrl}/api/users/me`, {
       method: 'DELETE',
-      headers: { ...cookieFor(SOLE, 'sole-admin@example.test'), 'Content-Type': 'application/json' },
+      headers: {
+        ...cookieFor(SOLE, 'sole-admin@example.test'),
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify({ confirmation: 'CANCELAR' }),
     });
     const body = await json(res);
@@ -584,7 +620,9 @@ describe('conta encerrada pode voltar na mesma conta', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: 'pessoa@example.test', password: secret, reactivate: true }),
     });
-    const backBody = await back.json() as { user?: { id?: string; email?: string; full_name?: string } };
+    const backBody = (await back.json()) as {
+      user?: { id?: string; email?: string; full_name?: string };
+    };
     expect(back.status).toBe(200);
     expect(hasSession(back)).toBe(true);
     expect(backBody.user?.id).toBe(PERSON);
@@ -721,10 +759,9 @@ describe('conta encerrada pode voltar na mesma conta', () => {
 
     const tx = await query('SELECT status FROM transactions WHERE id = $1', [TX]);
     expect(tx.rows[0].status).toBe('CANCELLED');
-    const events = await query(
-      'SELECT action FROM transaction_events WHERE transaction_id = $1',
-      [TX],
-    );
+    const events = await query('SELECT action FROM transaction_events WHERE transaction_id = $1', [
+      TX,
+    ]);
     expect(events.rows).toEqual([{ action: 'CANCELLED' }]);
   });
 
@@ -767,10 +804,16 @@ describe('conta encerrada pode voltar na mesma conta', () => {
 
     const res = await fetch(`${baseUrl}/api/admin/users/${PERSON}/reactivate`, {
       method: 'POST',
-      headers: { ...cookieFor(SOLE, 'sole-admin@example.test'), 'Content-Type': 'application/json' },
+      headers: {
+        ...cookieFor(SOLE, 'sole-admin@example.test'),
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify({ note: 'Pedido conferido no balcao' }),
     });
-    const body = await res.json() as { success?: boolean; user?: { id?: string; email?: string } };
+    const body = (await res.json()) as {
+      success?: boolean;
+      user?: { id?: string; email?: string };
+    };
     expect(res.status).toBe(200);
     expect(body.success).toBe(true);
     expect(body.user?.id).toBe(PERSON);
