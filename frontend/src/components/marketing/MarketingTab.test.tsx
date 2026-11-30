@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import AdminPanel from '../AdminPanel';
 import { ContractStep } from './ContractStep';
 import { MarketingOverview } from './MarketingOverview';
+import { MarketingTab } from './MarketingTab';
 import { MarketingResults } from './MarketingResults';
 import { SponsorStrip } from './SponsorCreative';
 import { contactProblem, linkProblem } from './sponsorLink';
@@ -98,12 +99,18 @@ describe('marketing no admin', () => {
     document.body.appendChild(host);
     const root = createRoot(host);
     await act(async () => {
-      root.render(<MarketingOverview onOpen={() => undefined} onCreate={() => undefined} />);
+      root.render(
+        <MarketingOverview
+          onOpen={() => undefined}
+          onCreate={() => undefined}
+          onResults={() => undefined}
+        />,
+      );
     });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(document.body.textContent).toContain('Nenhum patrocinador ainda. Cadastre o primeiro.');
+    expect(document.body.textContent).toContain('Nenhuma campanha ainda. Cadastre a primeira.');
     act(() => root.unmount());
 
     vi.stubGlobal(
@@ -117,13 +124,98 @@ describe('marketing no admin', () => {
     document.body.appendChild(host2);
     const root2 = createRoot(host2);
     await act(async () => {
-      root2.render(<MarketingOverview onOpen={() => undefined} onCreate={() => undefined} />);
+      root2.render(
+        <MarketingOverview
+          onOpen={() => undefined}
+          onCreate={() => undefined}
+          onResults={() => undefined}
+        />,
+      );
     });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(document.body.textContent).toContain('Falhou agora.');
     act(() => root2.unmount());
+  });
+
+  it('entra por uma lista sem subabas e apresenta a próxima ação', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (String(url).includes('/summary'))
+          return ok({
+            summary: {
+              patrocinadores_ativos: 1,
+              patrocinadores_total: 1,
+              vencendo_7: 0,
+              mes_nome: 'novembro',
+              exibicoes: 25,
+              cliques: 3,
+              ctr: 0.12,
+              mes_anterior_nome: 'outubro',
+              ctr_anterior: 0.1,
+            },
+          });
+        if (String(url).includes('/board'))
+          return ok({
+            rows: [
+              {
+                sponsor_id: 's1',
+                nome: 'Padaria Central',
+                categoria: 'Padaria',
+                cidade: 'Recife',
+                ativo: true,
+                contract_id: 'c1',
+                inicio: '2026-11-01',
+                fim: '2026-12-31',
+                planos_alvo: ['free'],
+                slots: ['faixa'],
+                status: 'ativo',
+              },
+            ],
+          });
+        return ok({ contract: { creatives: [] } });
+      }),
+    );
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => {
+      root.render(<MarketingTab />);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.querySelector('[role="tablist"]')).toBeNull();
+    expect(document.body.textContent).toContain('Próxima ação');
+    expect(document.body.textContent).toContain('Ver resultados');
+    expect(document.body.textContent).toContain('Padaria Central');
+    act(() => root.unmount());
+  });
+
+  it('cria contrato novo para campanha vencida sem substituir o contrato antigo', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (String(url).includes('/summary'))
+          return ok({ summary: { patrocinadores_ativos: 0, patrocinadores_total: 1, vencendo_7: 0, mes_nome: 'novembro', exibicoes: 0, cliques: 0, ctr: 0, mes_anterior_nome: 'outubro', ctr_anterior: null } });
+        if (String(url).includes('/board'))
+          return ok({ rows: [{ sponsor_id: 's1', nome: 'Patrocinador', categoria: 'Loja', cidade: 'Recife', ativo: false, contract_id: 'old-contract', inicio: '2026-01-01', fim: '2026-02-01', planos_alvo: ['free'], slots: ['faixa'], status: 'vencido' }] });
+        return ok({ sponsors: [] });
+      }),
+    );
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => { root.render(<MarketingTab />); });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    const button = [...document.querySelectorAll('button')].find((item) => item.textContent === 'Criar contrato');
+    await act(async () => { (button as HTMLButtonElement).click(); });
+    expect(document.body.textContent).toContain('Cadastro e contrato');
+    expect(document.body.textContent).toContain('Novo patrocínio');
+    expect(document.body.textContent).not.toContain('old-contract');
+    act(() => root.unmount());
   });
 
   it('valida contato e link, mostra a arte e deixa Enterprise desativado', async () => {

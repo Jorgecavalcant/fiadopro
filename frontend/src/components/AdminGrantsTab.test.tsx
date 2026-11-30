@@ -49,6 +49,20 @@ describe('planos e benefícios', () => {
     });
     expect(document.querySelector('input#grant-user')).toBeNull();
     expect(document.querySelector('textarea#promo-ids')).toBeNull();
+    expect(document.querySelectorAll('.fp-admin-grant-form')).toHaveLength(0);
+    expect(document.querySelectorAll('.fp-admin-action-options button')).toHaveLength(2);
+
+    await act(async () => {
+      [...document.querySelectorAll('.fp-admin-action-options button')][0].dispatchEvent(
+        new MouseEvent('click', { bubbles: true }),
+      );
+    });
+    expect(document.querySelectorAll('.fp-admin-grant-form')).toHaveLength(1);
+    expect(document.getElementById('promo-plan')).toBeNull();
+    expect(
+      (document.querySelector('button[type="submit"].fp-btn-primary') as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
 
     await act(async () => {
       document
@@ -57,25 +71,6 @@ describe('planos e benefícios', () => {
         ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
     expect(document.body.textContent).toContain('Busque e selecione uma conta antes de conceder.');
-    expect(fetchMock.mock.calls.some((call) => call[1]?.method === 'POST')).toBe(false);
-
-    const audience = document.getElementById('promo-audience') as HTMLSelectElement;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(
-        audience,
-        'selected',
-      );
-      audience.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    await act(async () => {
-      document
-        .getElementById('promo-note')
-        ?.closest('form')
-        ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    });
-    expect(document.body.textContent).toContain(
-      'Busque e selecione ao menos uma conta para a promoção.',
-    );
     expect(fetchMock.mock.calls.some((call) => call[1]?.method === 'POST')).toBe(false);
 
     const query = document.getElementById('grant-account-search') as HTMLInputElement;
@@ -98,15 +93,50 @@ describe('planos e benefícios', () => {
       fetchMock.mock.calls.some((call) => String(call[0]).includes('/users?search=Marina')),
     ).toBe(true);
     expect(document.body.textContent).toContain('m***@e***.com');
-    const selectButtons = Array.from(document.querySelectorAll('button')).filter(
-      (button) => button.textContent === 'Adicionar à lista',
-    );
     await act(async () => {
-      selectButtons.forEach((button) => button.click());
+      (
+        Array.from(document.querySelectorAll('button')).find(
+          (button) => button.textContent === 'Selecionar conta',
+        ) as HTMLButtonElement
+      ).click();
     });
-    expect(document.body.textContent).toContain('Conta: Rita B.');
-    expect(document.body.textContent).toContain('Marina A., Rita B.');
+    expect(document.body.textContent).toContain('Conta: Marina A.');
+    expect(
+      (
+        Array.from(document.querySelectorAll('button')).find(
+          (button) => button.textContent === 'Selecionada',
+        ) as HTMLButtonElement
+      ).getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(document.body.textContent).toContain('Validade: Sem prazo');
+    expect(document.body.textContent).toContain('Tipo: Cortesia');
     expect(document.body.textContent).not.toContain('internal-id');
+    expect(fetchMock.mock.calls.some((call) => call[1]?.method === 'POST')).toBe(false);
+
+    await act(async () => {
+      (
+        Array.from(
+          document.querySelectorAll('.fp-admin-action-options button'),
+        )[1] as HTMLButtonElement
+      ).click();
+    });
+    expect(document.querySelectorAll('.fp-admin-grant-form')).toHaveLength(1);
+    expect(document.getElementById('promo-audience')).not.toBeNull();
+    expect(document.getElementById('grant-kind')).toBeNull();
+    const audience = document.getElementById('promo-audience') as HTMLSelectElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(
+        audience,
+        'selected',
+      );
+      audience.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(document.body.textContent).toContain('Uma lista ou toda a base');
+    expect(document.querySelector('[aria-label="Contas selecionadas para a promoção"]')).toBeNull();
+    expect(
+      (document.querySelector('button[type="submit"].fp-btn-primary') as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
     expect(fetchMock.mock.calls.some((call) => call[1]?.method === 'POST')).toBe(false);
     act(() => root.unmount());
   });
