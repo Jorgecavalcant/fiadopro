@@ -56,7 +56,7 @@ export function OverdueCustomersListView({
                     {row.name}
                   </h3>
                   {row.phone ? (
-                    <p className="text-xs text-slate-400 font-bold">{formatPhoneDisplay(row.phone)}</p>
+                    <p className="text-xs text-fp-small font-bold">{formatPhoneDisplay(row.phone)}</p>
                   ) : (
                     <p className="text-xs text-amber-600 font-bold">Telefone pendente</p>
                   )}
@@ -64,7 +64,7 @@ export function OverdueCustomersListView({
               </div>
               <div className="pt-6 border-t border-slate-50 flex justify-between items-center">
                 <div>
-                  <p className="text-xs text-slate-400 font-bold uppercase tracking-[0.2em] mb-1">
+                  <p className="text-xs text-fp-small font-bold uppercase tracking-[0.2em] mb-1">
                     Saldo atual
                   </p>
                   <p className="text-2xl font-bold text-red-700">{formatCurrency(row.balance)}</p>

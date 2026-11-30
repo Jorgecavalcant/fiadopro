@@ -12,6 +12,8 @@ type BillingStatus = {
   canCancel: boolean;
   cancelAtPeriodEnd: boolean;
   prices: { monthly: number; annual: number; annualSavingsPercent: number } | null;
+  activeCustomerCount: number;
+  maxCustomers: number | null;
 };
 const brl = (amount: number) =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(amount);
@@ -164,6 +166,34 @@ const UpgradePlano: React.FC<{ notice?: string | null }> = ({ notice }) => {
           )}
         </section>
       ) : null}
+      {!loading && data && (
+        <section className="fp-subscriptions__usage" aria-label="Uso de clientes">
+          <p className="fp-subscriptions__usage-count">
+            {data.maxCustomers === null
+              ? `${data.activeCustomerCount} clientes ativos`
+              : `${data.activeCustomerCount} de ${data.maxCustomers} clientes`}
+          </p>
+          {data.maxCustomers !== null && (
+            <>
+              <div
+                className="fp-subscriptions__usage-track"
+                role="progressbar"
+                aria-label="Clientes ativos usados"
+                aria-valuemin={0}
+                aria-valuemax={data.maxCustomers}
+                aria-valuenow={Math.min(data.activeCustomerCount, data.maxCustomers)}
+              >
+                <span style={{ width: `${Math.min(100, (data.activeCustomerCount / data.maxCustomers) * 100)}%` }} />
+              </div>
+              {data.activeCustomerCount >= data.maxCustomers ? (
+                <p className="fp-subscriptions__usage-warning" role="status">Você chegou ao limite de clientes do seu plano.</p>
+              ) : data.activeCustomerCount >= Math.max(0, data.maxCustomers - 2) || data.activeCustomerCount / data.maxCustomers >= 0.8 ? (
+                <p className="fp-subscriptions__usage-warning" role="status">Você está perto do limite de clientes do seu plano.</p>
+              ) : null}
+            </>
+          )}
+        </section>
+      )}
       {!loading && canceled ? (
         <section className="fp-subscriptions__state">
           <h2>Seu plano foi cancelado</h2>

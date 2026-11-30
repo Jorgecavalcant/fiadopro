@@ -6,6 +6,7 @@ import { ApiError } from '../middleware/errorHandler.js';
 import { getBillingProvider, type BillingPlan } from '../services/paymentProvider.js';
 import { expireCheckoutSession, verifyStripeEvent } from '../services/stripe.js';
 import { adPolicyFor, getUserPlan, maxReportMonths, publicPlanPrices } from '../services/plans.js';
+import { countActiveCustomers, maxFor } from '../services/planLimits.js';
 
 const router = Router();
 
@@ -17,6 +18,10 @@ export async function getStatusHandler(req: AuthRequest, res: Response, next: Ne
   try {
     const userId = req.user!.sub;
     const plan = await getUserPlan(userId);
+    const [activeCustomerCount, maxCustomers] = await Promise.all([
+      countActiveCustomers(userId),
+      Promise.resolve(maxFor(plan, 'customers')),
+    ]);
     const result = await query(
       'SELECT plan, status, current_period_end, canceled_at, provider, stripe_customer_id, stripe_subscription_id, cancel_at_period_end FROM subscriptions WHERE user_id = $1',
       [userId],
@@ -26,6 +31,8 @@ export async function getStatusHandler(req: AuthRequest, res: Response, next: Ne
     res.json({
       success: true,
       plan,
+      activeCustomerCount,
+      maxCustomers,
       status: sub?.status ?? null,
       currentPeriodEnd: sub?.current_period_end ?? null,
       canceledAt: sub?.canceled_at ?? null,

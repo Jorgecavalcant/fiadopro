@@ -4,6 +4,20 @@ import { PLAN_LIMITS, Plan, getUserPlan, maxReportMonths } from './plans.js';
 
 export type LimitKind = 'customers' | 'events' | 'participants';
 
+/** Contagem canônica compartilhada pela regra de limite e pelo status do plano. */
+export async function countActiveCustomers(
+  userId: string,
+  runQuery: (sql: string, params?: unknown[]) => Promise<{ rows: Array<{ total: number | string }> }> = query,
+): Promise<number> {
+  const result = await runQuery(
+    `SELECT COUNT(*)::int AS total
+       FROM customers
+      WHERE owner_user_id = $1 AND deleted_at IS NULL AND is_active = TRUE`,
+    [userId],
+  );
+  return Number(result.rows[0]?.total ?? 0);
+}
+
 /** Teto do plano. null significa sem teto. */
 export function maxFor(plan: Plan, kind: LimitKind): number | null {
   const limits = PLAN_LIMITS[plan];
@@ -38,13 +52,7 @@ export async function assertCanAddCustomers(
   const max = maxFor(plan, 'customers');
   if (max === null) return;
 
-  const current = await runQuery(
-    `SELECT COUNT(*)::int AS total
-       FROM customers
-      WHERE owner_user_id = $1 AND deleted_at IS NULL AND is_active = TRUE`,
-    [userId],
-  );
-  const total = Number(current.rows[0]?.total ?? 0);
+  const total = await countActiveCustomers(userId, runQuery);
   if (total + adding > max) {
     throw new ApiError(403, `Seu plano permite até ${max} clientes.`, 'PLAN_LIMIT');
   }

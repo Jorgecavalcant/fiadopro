@@ -40,6 +40,8 @@ beforeEach(() => {
       annual: 215.52,
       annualSavingsPercent: Math.round((1 - 21552 / (2796 * 12)) * 100),
     },
+    activeCustomerCount: 14,
+    maxCustomers: 20,
   };
   fetchMock.mockImplementation(async () => new Response(JSON.stringify(status), { status: 200 }));
   vi.stubGlobal('fetch', fetchMock);
@@ -56,6 +58,7 @@ afterEach(async () => {
 describe('área de assinaturas', () => {
   it('destaca o mensal e mostra o anual com economia calculada', async () => {
     await renderPage();
+    expect(host.textContent).toContain('14 de 20 clientes');
     expect(host.textContent).toContain('RECOMENDADO');
     expect(host.textContent).toContain('PRO mensal');
     const visibleText = host.textContent?.replace(/\u00a0/g, ' ');
@@ -66,6 +69,24 @@ describe('área de assinaturas', () => {
     expect(host.textContent).toContain('ECONOMIZE 36%');
     expect(host.textContent).toContain('Começar 10 dias grátis');
     expect(host.textContent).not.toContain('2 meses grátis');
+  });
+
+  it('avisa quando está perto do limite e quando chegou ao limite', async () => {
+    status = { ...status, activeCustomerCount: 18 };
+    await renderPage();
+    expect(host.textContent).toContain('perto do limite');
+    await act(async () => root.unmount());
+    status = { ...status, activeCustomerCount: 20 };
+    await renderPage();
+    expect(host.textContent).toContain('chegou ao limite');
+  });
+
+  it('mostra apenas o total ativo quando o plano não tem teto', async () => {
+    status = { ...status, plan: 'ADMIN', maxCustomers: null, activeCustomerCount: 27 };
+    await renderPage();
+    expect(host.textContent).toContain('27 clientes ativos');
+    expect(host.textContent).not.toContain('de 20 clientes');
+    expect(host.querySelector('[role="progressbar"]')).toBeNull();
   });
 
   it.each([

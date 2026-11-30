@@ -36,6 +36,11 @@ vi.mock('../services/plans.js', () => ({
     annualSavingsPercent: 36,
   }),
 }));
+vi.mock('../services/planLimits.js', () => ({
+  countActiveCustomers: (...args: unknown[]) => countActiveCustomersMock(...args),
+  maxFor: () => 20,
+}));
+const countActiveCustomersMock = vi.fn();
 import {
   checkoutHandler,
   getStatusHandler,
@@ -55,6 +60,7 @@ const user = { sub: '00000000-0000-4000-8000-000000000001', email: 'fake@example
 describe('billing Stripe routes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    countActiveCustomersMock.mockResolvedValue(14);
     process.env.STRIPE_PRO_MONTHLY_PRICE_ID = 'price_test_monthly';
     process.env.STRIPE_PRO_ANNUAL_PRICE_ID = 'price_test_annual';
     getClient.mockResolvedValue({ query: clientQuery, release: clientRelease });
@@ -142,7 +148,9 @@ describe('billing Stripe routes', () => {
   });
 
   it('omits prices and billing URLs from Android plan status', async () => {
-    queryMock.mockResolvedValue({ rows: [] });
+    queryMock.mockImplementation(async (sql: string) => sql.includes('COUNT(*)')
+      ? { rows: [{ total: 14 }] }
+      : { rows: [] });
     const res = response();
     await getStatusHandler(
       { user, headers: { 'x-fiado-platform': 'android' } } as never,
@@ -152,6 +160,8 @@ describe('billing Stripe routes', () => {
     const body = vi.mocked(res.json!).mock.calls[0][0] as Record<string, unknown>;
     expect(body).not.toHaveProperty('prices');
     expect(body).not.toHaveProperty('url');
+    expect(body).toMatchObject({ activeCustomerCount: 14, maxCustomers: 20 });
+    expect(countActiveCustomersMock).toHaveBeenCalledWith(user.sub);
   });
 
   it('rejects invalid Stripe signatures before database work', async () => {

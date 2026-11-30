@@ -172,7 +172,7 @@ export default function InboxAprovacoes({
                         <Paperclip size={12} /> Comprovante anexado — confira antes de aprovar
                       </p>
                     )}
-                    <p className="text-xs text-slate-400 mt-1">
+                    <p className="text-xs text-fp-small mt-1">
                       {formatBrDate(item.occurred_at)}
                       {item.due_date ? ` · vence ${formatBrDate(item.due_date)}` : ''}
                     </p>
