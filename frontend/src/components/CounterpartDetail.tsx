@@ -36,6 +36,14 @@ const TYPE_LABEL: Record<CounterpartTransaction['type'], string> = {
   ABATIMENTO: 'Dinheiro a devolver',
 };
 
+export function counterpartTypeLabel(type: CounterpartTransaction['type'], debtorView: boolean): string {
+  if (!debtorView) return TYPE_LABEL[type];
+  if (type === 'DEBT') return 'Você deve';
+  if (type === 'PAYMENT') return 'Paguei';
+  if (type === 'REFUND') return 'Devolvido para você';
+  return 'Abatimento';
+}
+
 export default function CounterpartDetail({
   counterpart,
   formatCurrency,
@@ -66,6 +74,8 @@ export default function CounterpartDetail({
 
   const openDebts = transactions.filter((t) => t.type === 'DEBT' && t.status !== 'REJECTED');
   const rawBalance = Number(counterpart.balance);
+  // Esta tela só aparece em Minhas dívidas. O histórico mantém a direção da
+  // transação mesmo quando o saldo agregado chega a zero ou muda de sinal.
 
   const handleExport = () => {
     const blob = new Blob([JSON.stringify(transactions, null, 2)], { type: 'application/json' });
@@ -86,7 +96,7 @@ export default function CounterpartDetail({
         <div className="flex-1">
           <h2 className="text-lg font-bold text-slate-800">{counterpart.owner_name}</h2>
           <p className="text-sm text-slate-500">
-            {rawBalance < 0 ? 'Você deve' : rawBalance > 0 ? 'Me devem' : 'Saldo'}: <span className="font-bold">{formatCurrency(Math.abs(rawBalance))}</span>
+            {rawBalance > 0 ? 'Você deve' : rawBalance < 0 ? 'Me devem' : 'Saldo'}: <span className="font-bold">{formatCurrency(Math.abs(rawBalance))}</span>
           </p>
         </div>
         <button
@@ -134,10 +144,10 @@ export default function CounterpartDetail({
               <div className="flex justify-between items-start gap-3">
                 <div>
                   <p className="font-semibold text-slate-800 text-sm">
-                    {t.description || TYPE_LABEL[t.type]}
+                    {counterpartTypeLabel(t.type, true)}{t.description ? ` · ${t.description}` : ''}
                   </p>
-                  <p className="text-xs text-slate-400 mt-1">
-                    {TYPE_LABEL[t.type]} · {formatBrDate(t.occurred_at)}
+                  <p className="text-xs text-slate-600 mt-1">
+                    {counterpartTypeLabel(t.type, true)} · {formatBrDate(t.occurred_at)}
                   </p>
                 </div>
                 <div className="text-right">
@@ -174,6 +184,7 @@ export default function CounterpartDetail({
         <PaymentModal
           openDebts={openDebts}
           onClose={() => setIsPayModalOpen(false)}
+          ownerName={counterpart.owner_name}
           onSubmit={async (payload) => {
             const ok = await createCounterpartPayment(counterpart.customer_id, payload);
             if (ok) {
@@ -191,6 +202,7 @@ export default function CounterpartDetail({
 
 interface PaymentModalProps {
   openDebts: CounterpartTransaction[];
+  ownerName: string;
   onClose: () => void;
   onSubmit: (payload: {
     amount: number;
@@ -201,7 +213,7 @@ interface PaymentModalProps {
   }) => Promise<boolean>;
 }
 
-function PaymentModal({ openDebts, onClose, onSubmit }: PaymentModalProps) {
+function PaymentModal({ openDebts, ownerName, onClose, onSubmit }: PaymentModalProps) {
   const [amount, setAmount] = useState<number | null>(null);
   const [amountError, setAmountError] = useState('');
   const [description, setDescription] = useState('');
@@ -408,7 +420,7 @@ function PaymentModal({ openDebts, onClose, onSubmit }: PaymentModalProps) {
                 }}
               />
               <p className="text-xs text-slate-400 text-center">
-                O comerciante será notificado e precisa aprovar este pagamento.
+                {ownerName} será notificado e precisa aprovar este pagamento.
               </p>
             </form>
           </div>

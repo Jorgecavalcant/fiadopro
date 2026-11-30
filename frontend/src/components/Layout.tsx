@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Home, Menu, ReceiptText, SquareSplitHorizontal, Users, type LucideIcon } from 'lucide-react';
 import { AppView, Language, User } from '../types';
 import { translations } from '../translations';
+import { getViewTitle } from '../utils/viewTitles';
 
 interface LayoutProps {
   children: ReactNode;
@@ -56,7 +57,7 @@ const Layout = ({
   const t = translations[language];
   const current = activeNav(activeView);
   const item = SIDE_NAV.find((entry) => entry.id === current);
-  const title = item ? t[item.labelKey] : t.menu;
+  const title = getViewTitle(activeView, language) ?? (item ? t[item.labelKey] : t.menu);
   const internal =
     activeView === AppView.CUSTOMER_DETAIL || activeView === AppView.EVENT_DETAIL;
 

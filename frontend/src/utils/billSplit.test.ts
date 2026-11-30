@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   computeItemPrice,
+  canSelectSplitParticipant,
+  hasValidSplitParticipants,
   getItemQuantity,
   getItemUnitPrice,
   planEventSplitRecords,
@@ -21,6 +23,17 @@ describe('splitItemsEvenly', () => {
     const shares = splitItemsEvenly(100, 3);
     expect(shares).toEqual([34, 33, 33]);
     expect(shares.reduce((sum, amount) => sum + amount, 0)).toBe(100);
+  });
+});
+
+describe('participantes do rateio', () => {
+  it('só permite selecionar uma pessoa que não esteja duplicada, mesmo com acento ou caixa diferente', () => {
+    expect(canSelectSplitParticipant('José Silva', ['Ana'])).toBe(true);
+    expect(canSelectSplitParticipant('JOSE SILVA', ['José Silva'])).toBe(false);
+    expect(canSelectSplitParticipant('   ', [])).toBe(false);
+    expect(hasValidSplitParticipants([{ name: 'Ana' }], ['Ana'])).toBe(true);
+    expect(hasValidSplitParticipants([{ name: 'Nome livre' }], ['Ana'])).toBe(false);
+    expect(hasValidSplitParticipants([{ name: 'Ana' }, { name: 'ANA' }], ['Ana'])).toBe(false);
   });
 });
 

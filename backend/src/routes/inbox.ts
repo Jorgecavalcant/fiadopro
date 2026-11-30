@@ -82,6 +82,7 @@ router.get('/inbox/sent', async (req: AuthRequest, res: Response, next: NextFunc
   try {
     const result = await query(
       `SELECT t.id, t.type, t.amount, t.description, t.occurred_at, t.due_date, t.status,
+              (SELECT e.note FROM transaction_events e WHERE e.transaction_id = t.id AND e.action = 'REJECTED' ORDER BY e.created_at DESC LIMIT 1) AS rejection_reason,
               t.attachment, t.created_at, c.name AS customer_name,
               (nr.notification_key IS NOT NULL) AS is_read,
               COALESCE(lu.full_name, c.name) AS counterpart_name,

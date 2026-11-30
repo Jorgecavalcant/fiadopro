@@ -7,7 +7,7 @@ import { DATA_EPOCH_KEY, MIGRATED_FLAG } from './localBusinessCache';
  * offline (o App continua persistindo tudo lá). Deslogado: nada muda.
  *
  * Modelo: pull inicial (com migração única do legado) + push por diff
- * (novos/alterados) com debounce. IDs são UUIDs gerados no cliente, e o
+ * imediato e rechecagem com debounce. IDs são UUIDs gerados no cliente, e o
  * backend faz upsert idempotente — reenviar nunca duplica.
  */
 
@@ -72,6 +72,7 @@ export async function markNotificationRead(key: string): Promise<boolean> {
 
 export interface SentPendingItem extends InboxItem {
   linked: boolean;
+  rejection_reason?: string | null;
 }
 
 export async function fetchSentPending(): Promise<SentPendingItem[]> {
@@ -186,6 +187,8 @@ let shadowTransactions = new Map<string, string>();
 let blockedPhone = new Map<string, string>();
 let waitingCredit = new Map<string, string>();
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
+let pushQueue: Promise<void> = Promise.resolve();
+let syncGeneration = 0;
 
 const fingerprintCustomer = (c: Customer): string => JSON.stringify(toServerCustomerBody(c));
 const fingerprintTransaction = (t: Transaction): string =>
@@ -346,7 +349,7 @@ export async function bootstrapSync(
 export type StatusPatch = { id: string; status: Transaction['status'] };
 
 /**
- * Push por diff (debounced). Cria/atualiza no servidor o que mudou
+ * Push por diff imediato, com execuções serializadas. Cria/atualiza no servidor o que mudou
  * localmente; devolve via callback os status decididos pelo servidor
  * (ex.: lançamento contra cliente vinculado volta como PENDING).
  */
@@ -360,15 +363,13 @@ export function schedulePush(
 ): void {
   if (!loggedIn) return;
   if (pushTimer) clearTimeout(pushTimer);
-  pushTimer = setTimeout(() => {
-    void pushLocalChanges(
-      customers,
-      transactions,
-      onStatusFromServer,
-      onCreditNeeded,
-      onDuplicatePhone,
-    );
-  }, PUSH_DEBOUNCE_MS);
+  const generation = syncGeneration;
+  const push = () => {
+    const run = () => pushLocalChanges(customers, transactions, onStatusFromServer, onCreditNeeded, onDuplicatePhone, generation);
+    pushQueue = pushQueue.then(() => generation === syncGeneration ? run() : undefined).catch(() => undefined);
+  };
+  push();
+  pushTimer = setTimeout(() => { pushTimer = null; push(); }, PUSH_DEBOUNCE_MS);
 }
 
 type ApiResult = {
@@ -434,11 +435,13 @@ export async function pushLocalChanges(
   onStatusFromServer: (patches: StatusPatch[]) => void,
   onCreditNeeded?: (transactionId: string) => void,
   onDuplicatePhone?: (notice: { id: string; message: string }) => void,
+  generation = syncGeneration,
 ): Promise<void> {
 
   const patches: StatusPatch[] = [];
 
   for (const c of customers) {
+    if (generation !== syncGeneration) return;
     // Sem telefone, o servidor rejeita (campo obrigatório) — não tenta
     // enviar; o cliente fica só local até o telefone ser preenchido.
     if (!c.phone || !c.phone.trim()) continue;
@@ -452,6 +455,7 @@ export async function pushLocalChanges(
       known === undefined ? '/customers' : `/customers/${c.id}`,
       known === undefined ? body : { ...body, id: undefined },
     );
+    if (generation !== syncGeneration) return;
     if (sent.kind === 'duplicate') {
       blockedPhone.set(c.id, fp);
       if (sent.existingCustomerId) {
@@ -468,6 +472,7 @@ export async function pushLocalChanges(
   // Clientes apagados localmente → soft delete no servidor
   const liveCustomerIds = new Set(customers.map((c) => c.id));
   for (const id of Array.from(shadowCustomers.keys())) {
+    if (generation !== syncGeneration) return;
     if (!liveCustomerIds.has(id)) {
       const result = await jsonFetch(`/customers/${id}`, { method: 'DELETE' });
       if (result) shadowCustomers.delete(id);
@@ -475,6 +480,7 @@ export async function pushLocalChanges(
   }
 
   for (const t of transactions) {
+    if (generation !== syncGeneration) return;
     const fp = fingerprintTransaction(t);
     if (waitingCredit.get(t.id) === fp) continue;
     const known = shadowTransactions.get(t.id);
@@ -485,6 +491,7 @@ export async function pushLocalChanges(
         method: 'POST',
         body: JSON.stringify(payload),
       });
+      if (generation !== syncGeneration) return;
       if (sent.code === 'CREDIT_CONFIRMATION_REQUIRED') {
         waitingCredit.set(t.id, fp);
         onCreditNeeded?.(t.id);
@@ -504,6 +511,7 @@ export async function pushLocalChanges(
       method: 'PATCH',
       body: JSON.stringify({ ...payload, id: undefined, customer_id: undefined }),
     });
+    if (generation !== syncGeneration) return;
     if (result) {
       waitingCredit.delete(t.id);
       shadowTransactions.set(t.id, fp);
@@ -517,13 +525,14 @@ export async function pushLocalChanges(
 
   const liveTransactionIds = new Set(transactions.map((t) => t.id));
   for (const id of Array.from(shadowTransactions.keys())) {
+    if (generation !== syncGeneration) return;
     if (!liveTransactionIds.has(id)) {
       const result = await jsonFetch(`/transactions/${id}`, { method: 'DELETE' });
       if (result) shadowTransactions.delete(id);
     }
   }
 
-  if (patches.length > 0) onStatusFromServer(patches);
+  if (generation === syncGeneration && patches.length > 0) onStatusFromServer(patches);
 }
 
 /** Zera o estado de sync (logout). */
@@ -532,6 +541,7 @@ export function resetSyncState(): void {
   shadowTransactions = new Map();
   blockedPhone = new Map();
   waitingCredit = new Map();
+  syncGeneration += 1;
   if (pushTimer) clearTimeout(pushTimer);
   pushTimer = null;
 }

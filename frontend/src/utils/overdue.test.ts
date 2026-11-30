@@ -48,4 +48,14 @@ describe('summarizeOverdue', () => {
       summarizeOverdue([{ ...debt, dueDate: today }], [{ id: 'c1', rawBalance: 80 }], now).count,
     ).toBe(0);
   });
+
+  it('limita o atraso ao saldo aberto após pagamento parcial', () => {
+    const dueDate = Date.parse('2026-10-28T00:00:00Z');
+    const result = summarizeOverdue(
+      [{ customerId: 'c1', type: 'DEBT', status: 'CONFIRMED', amount: 320, dueDate }],
+      [{ id: 'c1', rawBalance: 220 }],
+      now,
+    );
+    expect(result.amount).toBe(220);
+  });
 });

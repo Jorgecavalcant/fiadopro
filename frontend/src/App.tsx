@@ -107,7 +107,7 @@ import { hapticMedium, hapticSuccess } from './utils/haptics';
 import { showToast } from './utils/toast';
 import { confirmDialog } from './utils/confirmDialog';
 import { filterOwnerExpenses, type ExpensePeriod } from './utils/ownerExpenses';
-import { matchesCustomerSearch } from './utils/customerSearch';
+import { matchesCustomerSearch, normalizeCustomerSearch } from './utils/customerSearch';
 import { customerNameError as validateCustomerName, customerPhoneError } from './utils/customerFormValidation';
 import { initialInvoiceReviewState, invoiceReviewReducer } from './utils/invoiceReview';
 import { mapAuthUser } from './services/sessionUser';
@@ -144,8 +144,11 @@ import {
   buildChargeMessage,
   buildWhatsAppUrl,
 } from './utils/credit';
+import { getScoreCategory } from './utils/scoreCategory';
 import { isOverdueDebt, summarizeOverdue } from './utils/overdue';
 import {
+  canSelectSplitParticipant,
+  hasValidSplitParticipants,
   computeItemPrice,
   getItemQuantity,
   getItemUnitPrice,
@@ -160,6 +163,7 @@ import {
   timestampToIsoDate,
 } from './utils/formatBr';
 import { pastZeroPrompt } from './utils/launchBalance';
+import { captureTransactionFormData } from './utils/transactionForm';
 
 function balanceBeforeEdit(rawBalance: number, edited: Transaction | null): number {
   if (!edited || edited.status !== 'CONFIRMED') return rawBalance;
@@ -204,14 +208,6 @@ const PLANS: Record<PlanType, SubscriptionPlan> = {
     hasAds: false,
     monthlyPrice: null,
   },
-};
-
-// Credit score calculation
-const scoreCategory = (score: number, _t: any) => {
-  if (score >= 701) return { label: 'Excelente', color: 'text-green-700', bg: 'bg-green-100', bar: 'bg-green-600' };
-  if (score >= 501) return { label: 'Bom', color: 'text-green-700', bg: 'bg-green-50', bar: 'bg-green-500' };
-  if (score >= 301) return { label: 'Regular', color: 'text-amber-700', bg: 'bg-amber-100', bar: 'bg-amber-500' };
-  return { label: 'Baixo', color: 'text-red-700', bg: 'bg-red-100', bar: 'bg-red-600' };
 };
 
 // AdBanner component
@@ -467,7 +463,7 @@ const CustomerManagementView = ({
         : 0,
       totalReceivable: customersWithBalance.reduce((s, c) => s + Math.max(0, c.rawBalance), 0),
     }),
-    [customersWithBalance],
+    [customersWithBalance, transactions],
   );
 
   const rankingLists = React.useMemo(
@@ -524,37 +520,37 @@ const CustomerManagementView = ({
 
   const getRankingMetric = (c: any) => {
     if (activeTab === 'maiores_devedores')
-      return { label: 'Deve', value: formatCurrency(c.rawBalance), color: '#DC2626' };
+      return { label: 'Deve', value: formatCurrency(c.rawBalance), color: '#B42318' };
     if (activeTab === 'maiores_pagadores')
       return {
         label: 'Pagou',
         value: formatCurrency(computed.paidTotals[c.id] || 0),
-        color: '#059669',
+        color: '#067647',
       };
     if (activeTab === 'mais_dias_atraso') {
       const days = computed.oldestDueDates[c.id]
         ? Math.floor((Date.now() - computed.oldestDueDates[c.id]) / 86400000)
         : 0;
-      return { label: 'Dias', value: `${days}d`, color: '#D97706' };
+      return { label: 'Dias', value: `${days}d`, color: '#B54708' };
     }
     if (activeTab === 'maior_saldo_atraso')
-      return { label: 'Atraso', value: formatCurrency(c.rawBalance), color: '#DC2626' };
+      return { label: 'Atraso', value: formatCurrency(c.rawBalance), color: '#B42318' };
     const score = c.score ?? 500;
     return {
       label: 'Score',
       value: String(score),
-      color: score >= 800 ? '#059669' : score >= 600 ? '#D97706' : '#DC2626',
+      color: getScoreCategory(score).hex,
     };
   };
 
   const scoreBar = (score: number) => {
     const pct = Math.round(score / 10);
-    const color = score >= 800 ? '#10B981' : score >= 600 ? '#F59E0B' : '#EF4444';
+    const category = getScoreCategory(score);
+    const color = category.hex;
     return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <div
           style={{
-            flex: 1,
             height: 6,
             background: '#F1F5F9',
             borderRadius: 99,
@@ -571,7 +567,10 @@ const CustomerManagementView = ({
             }}
           />
         </div>
-        <span style={{ fontSize: 12, fontWeight: 800, color, minWidth: 32 }}>{score}</span>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12, lineHeight: 1.3 }}>
+          <span style={{ fontWeight: 800, color }}>{score}</span>
+          <span style={{ fontWeight: 700, color }}>{category.label}</span>
+        </div>
       </div>
     );
   };
@@ -581,10 +580,10 @@ const CustomerManagementView = ({
       return (
         <span
           style={{
-            fontSize: 10,
+            fontSize: 12,
             fontWeight: 800,
-            background: '#FEE2E2',
-            color: '#DC2626',
+            background: '#FEE4E2',
+            color: '#B42318',
             padding: '2px 8px',
             borderRadius: 99,
           }}
@@ -596,25 +595,25 @@ const CustomerManagementView = ({
       return (
         <span
           style={{
-            fontSize: 10,
+            fontSize: 12,
             fontWeight: 800,
-            background: '#D1FAE5',
-            color: '#059669',
+            background: '#D1FADF',
+            color: '#067647',
             padding: '2px 8px',
             borderRadius: 99,
           }}
         >
-          A Pagar
+          Você deve
         </span>
       );
     if (c.rawBalance > 0)
       return (
         <span
           style={{
-            fontSize: 10,
+            fontSize: 12,
             fontWeight: 800,
-            background: '#FEF3C7',
-            color: '#D97706',
+            background: '#FEF0C7',
+            color: '#B54708',
             padding: '2px 8px',
             borderRadius: 99,
           }}
@@ -625,7 +624,7 @@ const CustomerManagementView = ({
     return (
       <span
         style={{
-          fontSize: 10,
+          fontSize: 12,
           fontWeight: 800,
           background: '#F1F5F9',
           color: '#64748B',
@@ -663,21 +662,21 @@ const CustomerManagementView = ({
           {
             label: 'A Receber',
             value: formatCurrency(stats.totalReceivable),
-            color: '#DC2626',
+            color: '#B42318',
             bg: '#FEF2F2',
           },
-          { label: 'Em Atraso', value: stats.overdue, color: '#D97706', bg: '#FFFBEB' },
+          { label: 'Em Atraso', value: stats.overdue, color: '#B54708', bg: '#FEF0C7' },
           {
             label: 'Score Médio',
             value: stats.avgScore,
-            color: stats.avgScore >= 700 ? '#059669' : '#D97706',
-            bg: '#F0FDF4',
+            color: stats.avgScore >= 700 ? '#067647' : '#B54708',
+            bg: stats.avgScore >= 700 ? '#D1FADF' : '#FEF0C7',
           },
         ].map((s) => (
           <div key={s.label} style={{ background: s.bg, borderRadius: 20, padding: '16px 20px' }}>
             <p
               style={{
-                fontSize: 10,
+                fontSize: 12,
                 fontWeight: 800,
                 color: s.color,
                 letterSpacing: '0.08em',
@@ -727,7 +726,7 @@ const CustomerManagementView = ({
                   minWidth: 20,
                   height: 20,
                   borderRadius: 99,
-                  fontSize: 10,
+                  fontSize: 12,
                   fontWeight: 900,
                   display: 'flex',
                   alignItems: 'center',
@@ -851,14 +850,14 @@ const CustomerManagementView = ({
                         {statusBadge(c)}
                       </div>
                       <div style={{ display: 'flex', gap: 14, marginTop: 4, flexWrap: 'wrap' }}>
-                        <span style={{ fontSize: 11, color: '#94A3B8', fontWeight: 600 }}>
+                        <span style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>
                           {c.phone ? formatPhoneDisplay(c.phone) : 'Sem telefone'}
                         </span>
-                        <span style={{ fontSize: 11, color: '#94A3B8', fontWeight: 600 }}>
+                        <span style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>
                           {txQty} transaç{txQty === 1 ? 'ão' : 'ões'}
                         </span>
                         {paid > 0 && (
-                          <span style={{ fontSize: 11, color: '#059669', fontWeight: 700 }}>
+                          <span style={{ fontSize: 12, color: '#059669', fontWeight: 700 }}>
                             Pagou {formatCurrency(paid)}
                           </span>
                         )}
@@ -1004,14 +1003,14 @@ const CustomerManagementView = ({
                     >
                       {c.name}
                     </p>
-                    <p style={{ fontSize: 11, color: '#94A3B8', fontWeight: 600 }}>
+                    <p style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>
                       {c.phone ? formatPhoneDisplay(c.phone) : '—'}
                     </p>
                   </div>
                   <div style={{ textAlign: 'right', flexShrink: 0 }}>
                     <p
                       style={{
-                        fontSize: 10,
+                        fontSize: 12,
                         fontWeight: 800,
                         color: '#94A3B8',
                         textTransform: 'uppercase',
@@ -1115,7 +1114,7 @@ const DebtorsListView: React.FC<{
               </div>
               <div className="pt-6 border-t border-slate-50 flex justify-between items-end">
                 <div>
-                  <p className="text-xs text-slate-400 font-bold uppercase tracking-[0.2em] mb-1">
+                  <p className="text-xs text-slate-600 font-bold uppercase tracking-[0.2em] mb-1">
                     {t.amountDue}
                   </p>
                   <p className={`text-2xl font-bold text-rose-500`}>
@@ -1246,6 +1245,7 @@ const EventDetailView = ({
   const [confirmSplit, setConfirmSplit] = useState(false);
   const [participantDropdown, setParticipantDropdown] = useState<string | null>(null);
   const [participantSearch, setParticipantSearch] = useState<Record<string, string>>({});
+  const [addingParticipantSearch, setAddingParticipantSearch] = useState<string | null>(null);
   const [lastAddedParticipantId, setLastAddedParticipantId] = useState<string | null>(null);
   const participantRefs = useRef<Map<string, HTMLTextAreaElement>>(new Map());
   const [lastAddedItemId, setLastAddedItemId] = useState<string | null>(null);
@@ -1408,10 +1408,14 @@ const EventDetailView = ({
   const handleConfirmSplit = () => setConfirmSplit(true);
 
   const confirmSplitNow = () => {
+    if (!hasValidSplitParticipants(event.participants, customers.map((customer: Customer) => customer.name))) {
+      setConfirmSplit(false);
+      showToast('Escolha uma pessoa da lista para cada participante do rateio.');
+      return;
+    }
     setConfirmSplit(false);
     const chosenDue = brDateInputToTimestamp(splitDueDate);
     const wasAlreadyConfirmed = event.isCompleted;
-    const newCustomersList: Customer[] = [];
     // Um item por participante com valor a pagar — usado por planEventSplitRecords para
     // decidir se a transação/dívida deste evento deve ser ATUALIZADA (participante já
     // tinha um registro para este evento) ou CRIADA (participante novo no rateio).
@@ -1428,6 +1432,8 @@ const EventDetailView = ({
 
       const pName = p.name ? p.name.trim() : '';
       if (!pName) return;
+      const otherNames = event.participants.filter((participant) => participant.id !== p.id).map((participant) => participant.name);
+      if (!canSelectSplitParticipant(pName, otherNames)) return;
 
       // Tentar encontrar cliente existente (na lista global ou nos novos desta rodada)
       let targetCustomerId = '';
@@ -1441,28 +1447,11 @@ const EventDetailView = ({
           .replace(/\s+/g, ' ');
       const normalizedPName = normalizeName(pName);
       const existing = customers.find((c: Customer) => normalizeName(c.name) === normalizedPName);
-      const newlyCreated = newCustomersList.find(
-        (c: Customer) => normalizeName(c.name) === normalizedPName,
-      );
-
       if (existing) {
         targetCustomerId = existing.id;
-      } else if (newlyCreated) {
-        targetCustomerId = newlyCreated.id;
       } else {
-        // Criar novo cliente
-        const newId = generateId();
-        const newCust: Customer = {
-          id: newId,
-          name: pName,
-          phone: '',
-          email: '',
-          notes: [],
-          createdAt: Date.now(),
-          overpaymentStrategy: 'PROFIT',
-        };
-        newCustomersList.push(newCust);
-        targetCustomerId = newId;
+        // Não cria clientes a partir de texto digitado no rateio: escolha na lista.
+        return;
       }
 
       // Calcular valor devido por este participante
@@ -1494,10 +1483,6 @@ const EventDetailView = ({
     );
 
     // Atualizar todos os estados
-    if (newCustomersList.length > 0) {
-      setCustomers((prev: Customer[]) => [...prev, ...newCustomersList]);
-    }
-
     setTransactions((prev: Transaction[]) => {
       const updatesById = new Map(txPlan.updates.map((u) => [u.id, u]));
       const mapped = prev.map((tx) => {
@@ -1890,20 +1875,50 @@ const EventDetailView = ({
                       onParticipantsLimit();
                       return;
                     }
-                    const newParticipantId = generateId();
-                    updateEventContent((ev: BillEvent) => ({
-                      ...ev,
-                      participants: [
-                        ...ev.participants,
-                        { id: newParticipantId, name: '', itemIds: [] },
-                      ],
-                    }));
-                    setLastAddedParticipantId(newParticipantId);
+                    setAddingParticipantSearch((current) => current === null ? '' : null);
                   }}
                   className="fp-btn fp-btn-secondary"
                 >
                   {t.addParticipant}
                 </button>
+                {addingParticipantSearch !== null && (
+                  <div className="w-full space-y-2">
+                    <input
+                      autoFocus
+                      aria-label="Buscar cliente para adicionar"
+                      value={addingParticipantSearch}
+                      onChange={(e) => setAddingParticipantSearch(e.target.value)}
+                      placeholder="Buscar cliente"
+                      className="w-full min-h-11 px-3 rounded-xl border border-slate-300"
+                    />
+                    <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+                      {customers
+                        .filter((customer: Customer) =>
+                          normalizeCustomerSearch(customer.name).includes(normalizeCustomerSearch(addingParticipantSearch)) &&
+                          canSelectSplitParticipant(customer.name, event.participants.map((participant: Participant) => participant.name),
+                          ),
+                        )
+                        .map((customer: Customer) => (
+                          <button
+                            key={customer.id}
+                            type="button"
+                            className="block min-h-11 w-full px-4 py-2 text-left hover:bg-slate-50"
+                            onClick={() => {
+                              const newParticipantId = generateId();
+                              updateEventContent((ev: BillEvent) => ({
+                                ...ev,
+                                participants: [...ev.participants, { id: newParticipantId, name: customer.name, itemIds: [] }],
+                              }));
+                              setAddingParticipantSearch(null);
+                              setLastAddedParticipantId(newParticipantId);
+                            }}
+                          >
+                            {customer.name}
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1950,27 +1965,15 @@ const EventDetailView = ({
                         value={
                           p.isOwner
                             ? p.name
-                            : participantSearch[p.id] !== undefined
-                              ? participantSearch[p.id]
-                              : p.name
+                              : participantSearch[p.id] !== undefined
+                                ? participantSearch[p.id]
+                                : p.name
                         }
                         onChange={(e) => {
                           if (p.isOwner) return;
                           const val = e.target.value;
                           setParticipantSearch((prev) => ({ ...prev, [p.id]: val }));
                           setParticipantDropdown(p.id);
-                          setEvents((prev: any) =>
-                            prev.map((ev: any) =>
-                              ev.id === event.id
-                                ? {
-                                    ...ev,
-                                    participants: ev.participants.map((par: any) =>
-                                      par.id === p.id ? { ...par, name: val } : par,
-                                    ),
-                                  }
-                                : ev,
-                            ),
-                          );
                         }}
                         onFocus={() => {
                           if (!p.isOwner) setParticipantDropdown(p.id);
@@ -1983,13 +1986,11 @@ const EventDetailView = ({
                       {participantDropdown === p.id &&
                         !p.isOwner &&
                         (() => {
-                          const query = (participantSearch[p.id] || p.name || '').toLowerCase();
+                          const query = normalizeCustomerSearch(participantSearch[p.id] || '');
                           const filtered = customers.filter(
                             (c: any) =>
-                              c.name.toLowerCase().includes(query) &&
-                              !event.participants.some(
-                                (par: any) => par.name === c.name && par.id !== p.id,
-                              ),
+                              normalizeCustomerSearch(c.name).includes(query) &&
+                              canSelectSplitParticipant(c.name, event.participants.filter((par: any) => par.id !== p.id).map((par: any) => par.name)),
                           );
                           if (filtered.length === 0) return null;
                           return (
@@ -2050,7 +2051,7 @@ const EventDetailView = ({
                                 >
                                   {c.name}
                                   {c.phone && (
-                                    <span style={{ fontSize: 11, color: '#94A3B8', marginLeft: 8 }}>
+                                    <span style={{ fontSize: 12, color: '#94A3B8', marginLeft: 8 }}>
                                       {formatPhoneDisplay(c.phone)}
                                     </span>
                                   )}
@@ -2585,10 +2586,10 @@ const CustomerDetailView = ({
   .customer-name { font-size: 22px; font-weight: 900; }
   .customer-phone { font-size: 13px; color: #64748b; margin-top: 4px; }
   .balance-box { text-align: right; }
-  .balance-label { font-size: 10px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #94a3b8; }
+  .balance-label { font-size: 12px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #94a3b8; }
   .balance-value { font-size: 28px; font-weight: 900; color: ${saldoColor}; }
   table { width: 100%; border-collapse: collapse; }
-  th { padding: 10px 14px; text-align: left; font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #94a3b8; border-bottom: 2px solid #e2e8f0; }
+  th { padding: 10px 14px; text-align: left; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #94a3b8; border-bottom: 2px solid #e2e8f0; }
   th:last-child { text-align: right; }
   @media print { body { padding: 20px; } }
 </style></head>
@@ -2646,7 +2647,7 @@ const CustomerDetailView = ({
         balanceText={balanceDirection(selectedCustomer.rawBalance, formatCurrency).text}
         balanceColor={balanceDirection(selectedCustomer.rawBalance, formatCurrency).color}
         score={calculateScore(selectedCustomer, transactions)}
-        scoreLabel={scoreCategory(calculateScore(selectedCustomer, transactions), t).label}
+        scoreLabel={getScoreCategory(calculateScore(selectedCustomer, transactions)).label}
         trusted={selectedCustomer.trusted}
         onToggleTrusted={() => {
           setCustomers((prev: Customer[]) =>
@@ -3159,7 +3160,7 @@ const ToPayView: React.FC<{
                 <h3 className="text-lg font-bold text-slate-900 group-hover:text-[var(--fp-navy)] transition-colors">
                   {c.name}
                 </h3>
-                <p className="text-xs text-slate-400 font-bold">{c.phone ? formatPhoneDisplay(c.phone) : ''}</p>
+                <p className="text-xs text-slate-600 font-bold">{c.phone ? formatPhoneDisplay(c.phone) : ''}</p>
               </div>
             </div>
             <div className="pt-6 border-t border-slate-50 mb-6">
@@ -3193,13 +3194,13 @@ const ToPayView: React.FC<{
                     ]);
                   }
                 }}
-                className="flex-1 px-3 py-2 bg-green-600 text-white rounded-xl font-bold text-xs hover:bg-green-700 transition-all active:scale-95"
+                className="flex-1 min-h-11 px-3 py-2 bg-green-800 text-white rounded-xl font-bold text-xs hover:bg-green-900 transition-all active:scale-95"
               >
                 Devolver
               </button>
               <button
                 onClick={() => navigateToCustomer(c.id)}
-                className="flex-1 px-3 py-2 bg-slate-700 text-white rounded-xl font-bold text-xs hover:bg-slate-800 transition-all active:scale-95"
+                className="flex-1 min-h-11 px-3 py-2 bg-slate-700 text-white rounded-xl font-bold text-xs hover:bg-slate-800 transition-all active:scale-95"
               >
                 Ver Extrato
               </button>
@@ -3594,7 +3595,7 @@ const App: React.FC = () => {
 
   useEffect(() => {
     if (!user || !syncReady) return;
-    schedulePush(
+    const pushLatest = () => schedulePush(
       true,
       customers,
       transactions,
@@ -3631,6 +3632,9 @@ const App: React.FC = () => {
       },
       (notice) => setDuplicateCustomer(notice),
     );
+    pushLatest();
+    window.addEventListener('online', pushLatest);
+    return () => window.removeEventListener('online', pushLatest);
   }, [user, syncReady, customers, transactions]);
 
   const handleUpdateNote = (noteId: string) => {
@@ -4140,6 +4144,8 @@ const App: React.FC = () => {
   const addTransaction = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (savingTransactionRef.current) return;
+    const form = e.currentTarget;
+    const formData = captureTransactionFormData(form);
     if (!selectedCustomerId) return;
     const amount = currentAmountValue ?? 0;
     const desc = draftDescription.trim();
@@ -4165,7 +4171,6 @@ const App: React.FC = () => {
     savingTransactionRef.current = true;
     setSavingTransaction(true);
     try {
-      const formData = new FormData(e.currentTarget);
       let creditConfirmed = false;
       if (transactionType === 'PAYMENT') {
         const customer = customersWithBalance.find((c) => c.id === selectedCustomerId);
@@ -4329,9 +4334,12 @@ const App: React.FC = () => {
         if (transactionType === 'DEBT') hapticMedium().catch(() => {});
         else if (transactionType === 'PAYMENT') hapticSuccess().catch(() => {});
       }
+      showToast('Lançamento salvo.');
       setIsTransactionModalOpen(false);
       setCurrentAmountValue(null);
       setInstallmentPreFill(null);
+    } catch (error) {
+      showToast(error instanceof Error ? `Não foi possível salvar: ${error.message}` : 'Não foi possível salvar o lançamento. Tente novamente.');
     } finally {
       savingTransactionRef.current = false;
       setSavingTransaction(false);
@@ -5100,12 +5108,14 @@ const App: React.FC = () => {
           {activeView === AppView.NOTIFICATIONS && (
             <InboxAprovacoes
               formatCurrency={formatCurrency}
+              language={language}
               onChanged={() => { void refreshSyncedInbox(); }}
             />
           )}
           {activeView === AppView.INBOX && (
             <InboxAprovacoes
               formatCurrency={formatCurrency}
+              language={language}
               onChanged={() => {
                 void refreshSyncedInbox();
               }}
@@ -5361,7 +5371,7 @@ const App: React.FC = () => {
                           .filter(
                             (c) =>
                               !quickAddSearch.trim() ||
-                              c.name.toLowerCase().includes(quickAddSearch.toLowerCase()),
+                              matchesCustomerSearch(c, quickAddSearch),
                           )
                           .slice(0, 12)
                           .map((c) => (
@@ -5442,7 +5452,7 @@ const App: React.FC = () => {
                           ))}
                         {quickAddSearch.trim() &&
                           customers.filter((c) =>
-                            c.name.toLowerCase().includes(quickAddSearch.toLowerCase()),
+                            matchesCustomerSearch(c, quickAddSearch),
                           ).length === 0 && (
                             <button
                               onClick={() => {
@@ -5607,7 +5617,7 @@ const App: React.FC = () => {
                         onClick={() => setNoteFilterDate('')}
                         style={{
                           padding: '8px 16px',
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: 900,
                           color: 'var(--fp-navy)',
                           background: 'var(--fp-navy-soft)',
@@ -5667,7 +5677,7 @@ const App: React.FC = () => {
                                   onClick={() => setEditingNoteId(null)}
                                   style={{
                                     padding: '8px 16px',
-                                    fontSize: 11,
+                                    fontSize: 12,
                                     fontWeight: 900,
                                     color: '#94A3B8',
                                     background: 'none',
@@ -5682,7 +5692,7 @@ const App: React.FC = () => {
                                   onClick={() => handleUpdateNote(note.id)}
                                   style={{
                                     padding: '8px 16px',
-                                    fontSize: 11,
+                                    fontSize: 12,
                                     fontWeight: 900,
                                     color: 'white',
                                     background: 'var(--fp-navy)',
@@ -5712,7 +5722,7 @@ const App: React.FC = () => {
                               </p>
                               <p
                                 style={{
-                                  fontSize: 10,
+                                  fontSize: 12,
                                   color: '#94A3B8',
                                   marginTop: 10,
                                   fontWeight: 800,
@@ -6444,6 +6454,7 @@ const App: React.FC = () => {
                     <SaveButton
                       saving={savingTransaction}
                       label={editTransactionData ? 'Salvar alterações' : t.confirmTransaction}
+                      aria-label={savingTransaction ? 'Aguarde enquanto o lançamento é enviado' : undefined}
                       style={{
                         width: '100%',
                         padding: '16px',

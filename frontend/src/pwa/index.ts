@@ -7,10 +7,14 @@ type InstallPromptEvent = Event & {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 };
 
-type CapacitorWindow = Window & { Capacitor?: unknown };
+type CapacitorWindow = Window & { Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string } };
 
 function isCapacitor(win: Window): boolean {
-  return Boolean((win as CapacitorWindow).Capacitor) || win.location.protocol === 'capacitor:';
+  const capacitor = (win as CapacitorWindow).Capacitor;
+  const native = capacitor
+    ? (capacitor.isNativePlatform?.() ?? capacitor.getPlatform?.() !== 'web')
+    : false;
+  return Boolean(native) || win.location.protocol === 'capacitor:';
 }
 
 export function canRegisterServiceWorker(

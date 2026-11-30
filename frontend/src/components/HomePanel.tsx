@@ -18,7 +18,7 @@ function Chart({ data }: { data: Point[] }) {
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 8, right: 0, bottom: 0, left: 0 }} barGap={2}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--fp-line)" />
-          <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: 'var(--fp-muted)', fontSize: 10 }} tickFormatter={(value: string) => value.slice(0, 5)} interval={2} />
+          <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: 'var(--fp-muted)', fontSize: 12 }} tickFormatter={(value: string) => value.slice(0, 5)} interval={2} />
           <Tooltip formatter={(value: number) => value} />
           <Bar dataKey="Offered" name="Me devem" fill="#ef4444" radius={[4, 4, 0, 0]} />
           <Bar dataKey="Received" name="Recebi" fill="#0B5C38" radius={[4, 4, 0, 0]} />
@@ -162,8 +162,8 @@ export function HomePanel({
               type="button"
               className="fp-card fp-balance-tile"
               onClick={onReceivable}
-              aria-label="Me devem"
-              title="Me devem"
+              aria-label="Ver valores que me devem"
+              title="Ver valores que me devem"
             >
               <p className="fp-balance-action-label">Me devem</p>
               <strong className="fp-amt-debt">{money(receivable)}</strong>
@@ -173,8 +173,8 @@ export function HomePanel({
               type="button"
               className="fp-card fp-balance-tile"
               onClick={onReceived}
-              aria-label="Recebi"
-              title="Recebi"
+              aria-label="Ver pagamentos recebidos"
+              title="Ver pagamentos recebidos"
             >
               <p className="fp-balance-action-label">Recebi</p>
               <strong className="fp-amt-paid">{money(receivedTotal)}</strong>
@@ -213,7 +213,7 @@ export function HomePanel({
           <article className="fp-card fp-attention">
             <div className="fp-card-head">
               <h2>Precisa da sua atenção</h2>
-              <button type="button" onClick={onSeeAll}>
+              <button type="button" className="min-h-11 px-2" onClick={onSeeAll}>
                 Ver tudo
               </button>
             </div>
@@ -244,7 +244,7 @@ export function HomePanel({
               <span className="fp-only-desk">Resumo de </span>
               {monthLabel}
             </h2>
-            <button type="button" onClick={onStatement}>
+            <button type="button" className="min-h-11 px-2" onClick={onStatement}>
               Ver extrato
             </button>
           </div>

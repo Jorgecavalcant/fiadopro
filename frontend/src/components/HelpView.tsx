@@ -11,19 +11,19 @@ const HelpView = () => {
         'No celular, a barra de baixo mostra Início, Clientes, Extrato e Menu. No computador, a lateral também tem Dividir conta. No Menu, encontre as opções nos grupos Conta, Movimento, Análises e Ajuda. Dinheiro a devolver mostra os saldos que você precisa devolver.',
     },
     {
-      title: 'Nova pessoa',
+      title: 'Cadastrar cliente',
       content:
-        'Abra Clientes e toque em Nova pessoa. Preencha nome e telefone. O cadastro fica salvo neste aparelho.',
+        'Abra Clientes e toque em Novo cliente. Preencha nome e telefone. O cadastro é enviado ao servidor e fica disponível na sua conta.',
     },
     {
-      title: 'Me deve',
+      title: 'Me devem',
       content:
-        'No perfil do cliente, toque em Me deve. Informe o valor e a descrição. A dívida desse cliente aumenta.',
+        'No perfil do cliente, toque em Me devem. Informe o valor e a descrição. A dívida desse cliente aumenta.',
     },
     {
-      title: 'Me pagaram',
+      title: 'Recebi',
       content:
-        'Quando o cliente pagar, abra o perfil e toque em Me pagaram. Informe o valor e a forma: Pix, cartão de crédito, cartão de débito ou compensação.',
+        'Quando o cliente pagar, abra o perfil e toque em Recebi. Informe o valor e a forma: Pix, cartão de crédito, cartão de débito ou compensação.',
     },
     {
       title: 'Abatimento',
@@ -63,7 +63,7 @@ const HelpView = () => {
     {
       title: 'Acesso Rápido',
       content:
-        'O botão com + abre o Acesso Rápido. Lá estão Me deve e Me pagaram, sem abrir o perfil antes.',
+        'O botão com + abre o Acesso Rápido. Lá estão Me devem e Recebi, sem abrir o perfil antes.',
     },
     {
       title: 'Enviar via WhatsApp',

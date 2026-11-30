@@ -14,10 +14,12 @@ import {
 import { formatBrDate } from '../utils/formatBr';
 import { AppDialog } from './ui/AppDialog';
 import { showToast } from '../utils/toast';
+import type { Language } from '../types';
 
 interface InboxAprovacoesProps {
   formatCurrency: (v: number) => string;
   onChanged: () => void;
+  language?: Language;
 }
 
 const typeLabel: Record<string, string> = {
@@ -27,12 +29,22 @@ const typeLabel: Record<string, string> = {
   ABATIMENTO: 'Abatimento',
 };
 
+export function reminderTypeLabel(type: string, language: 'pt-BR' | 'en' = 'pt-BR'): string {
+  const labels: Record<string, { 'pt-BR': string; en: string }> = {
+    DEBT: { 'pt-BR': 'Despesa', en: 'Expense' },
+    PAYMENT: { 'pt-BR': 'Pagamento', en: 'Payment' },
+    REFUND: { 'pt-BR': 'Devolução', en: 'Refund' },
+    ABATIMENTO: { 'pt-BR': 'Abatimento', en: 'Adjustment' },
+  };
+  return labels[type]?.[language] ?? type;
+}
+
 /**
  * Lançamentos PENDING contra MIM (sou o usuário vinculado do cliente).
  * Ex.: Jorge lançou uma despesa para o Dyllan — aparece aqui para o
  * Dyllan aprovar ou recusar.
  */
-export default function InboxAprovacoes({ formatCurrency, onChanged }: InboxAprovacoesProps) {
+export default function InboxAprovacoes({ formatCurrency, onChanged, language = 'pt-BR' }: InboxAprovacoesProps) {
   const [items, setItems] = useState<InboxItem[]>([]);
   const [sent, setSent] = useState<SentPendingItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -199,7 +211,7 @@ export default function InboxAprovacoes({ formatCurrency, onChanged }: InboxApro
                     : item.status === 'REJECTED'
                       ? 'Lançamento recusado'
                     : `Pendente de aprovação de ${item.counterpart_name}`}{' '}
-                  · {item.type === 'DEBT' ? 'Despesa' : item.type}
+                  · {reminderTypeLabel(item.type, language)}
                 </p>
                 {!readIds.has(item.id) ? <button type="button" onClick={() => void markViewed(item.id)} className="mt-2 min-h-11 text-sm text-[color:var(--fp-navy)]">Marcar como vista</button> : null}
                 <p className="mt-1 text-lg font-bold text-slate-900">
@@ -215,22 +227,19 @@ export default function InboxAprovacoes({ formatCurrency, onChanged }: InboxApro
                     só para você.
                   </p>
                 ) : item.status === 'REJECTED' ? (
-                  <button
-                    type="button"
-                    className="fp-btn fp-btn-secondary mt-3 min-h-11"
-                    onClick={async () => {
-                      if (await resendTransaction(item.id)) {
-                        setSent((prev) =>
-                          prev.map((entry) =>
-                            entry.id === item.id ? { ...entry, status: 'PENDING' } : entry,
-                          ),
-                        );
-                        onChanged();
-                      }
-                    }}
-                  >
-                    Reenviar lembrete
-                  </button>
+                  <>
+                    {item.rejection_reason && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-900">Motivo da recusa: {item.rejection_reason}</p>}
+                    <button
+                      type="button"
+                      className="fp-btn fp-btn-secondary mt-3 min-h-11"
+                      onClick={async () => {
+                        if (await resendTransaction(item.id)) {
+                          setSent((prev) => prev.map((entry) => entry.id === item.id ? { ...entry, status: 'PENDING' } : entry));
+                          onChanged();
+                        }
+                      }}
+                    >Reenviar lembrete</button>
+                  </>
                 ) : (
                   <p className="mt-3 text-sm text-slate-600">
                     Aguardando a resposta de {item.counterpart_name}.

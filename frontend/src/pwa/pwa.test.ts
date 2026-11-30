@@ -68,7 +68,21 @@ describe('PWA', () => {
     );
     expect(register).toHaveBeenCalledWith('/sw.js', { scope: '/' });
 
-    Object.defineProperty(browserWindow, 'Capacitor', { configurable: true, value: {} });
+    Object.defineProperty(browserWindow, 'Capacitor', {
+      configurable: true,
+      value: { getPlatform: () => 'web', isNativePlatform: () => false },
+    });
+    register.mockClear();
+    registerServiceWorkerFor(
+      browserWindow as unknown as Window,
+      browserWindow.navigator as unknown as Navigator,
+      true,
+    );
+    expect(register).toHaveBeenCalledWith('/sw.js', { scope: '/' });
+    Object.defineProperty(browserWindow, 'Capacitor', {
+      configurable: true,
+      value: { getPlatform: () => 'ios', isNativePlatform: () => true },
+    });
     register.mockClear();
     registerServiceWorkerFor(
       browserWindow as unknown as Window,
