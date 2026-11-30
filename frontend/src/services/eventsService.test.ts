@@ -115,4 +115,24 @@ describe('fila de eventos', () => {
 
     await expect(loadUserEvents('u1', [cachedOnly])).resolves.toEqual([]);
   });
+
+  it('divide importação inicial em lotes dentro do limite da API', async () => {
+    const events = Array.from({ length: 201 }, (_, index) => ({
+      ...event(`Evento ${index + 1}`),
+      id: `11111111-1111-4111-8111-${String(index + 1).padStart(12, '0')}`,
+    }));
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response(200, { success: true, events: [] }))
+      .mockResolvedValueOnce(response(200, { success: true, imported: 200 }))
+      .mockResolvedValueOnce(response(200, { success: true, imported: 1 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(migrateUserEvents('u1', events)).resolves.toBe(true);
+
+    const imports = fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/events/import'));
+    expect(imports).toHaveLength(2);
+    expect(JSON.parse(String(imports[0][1]?.body)).events).toHaveLength(200);
+    expect(JSON.parse(String(imports[1][1]?.body)).events).toHaveLength(1);
+    expect(storage.get(migratedEventsKey('u1'))).toBe('1');
+  });
 });

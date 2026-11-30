@@ -133,9 +133,10 @@ export async function migrateUserEvents(userId: string, localEvents: BillEvent[]
   }
 
   const newEvents = initialImport.filter((event) => !serverIds.has(event.id));
-  if (newEvents.length > 0) {
-    try { await importEvents(newEvents); }
-    catch (error) { if (!isDefinitiveEventError(error)) retry.push(...newEvents); }
+  for (let offset = 0; offset < newEvents.length; offset += 200) {
+    const batch = newEvents.slice(offset, offset + 200);
+    try { await importEvents(batch); }
+    catch (error) { if (!isDefinitiveEventError(error)) retry.push(...batch); }
   }
 
   localStorage.setItem(flag, '1');
