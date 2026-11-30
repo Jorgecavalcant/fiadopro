@@ -44,7 +44,11 @@ export function reminderTypeLabel(type: string, language: 'pt-BR' | 'en' = 'pt-B
  * Ex.: Jorge lançou uma despesa para o Dyllan — aparece aqui para o
  * Dyllan aprovar ou recusar.
  */
-export default function InboxAprovacoes({ formatCurrency, onChanged, language = 'pt-BR' }: InboxAprovacoesProps) {
+export default function InboxAprovacoes({
+  formatCurrency,
+  onChanged,
+  language = 'pt-BR',
+}: InboxAprovacoesProps) {
   const [items, setItems] = useState<InboxItem[]>([]);
   const [sent, setSent] = useState<SentPendingItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -55,9 +59,19 @@ export default function InboxAprovacoes({ formatCurrency, onChanged, language = 
 
   const reload = useCallback(async () => {
     setLoading(true);
-    const [incoming, outgoing, savedReads] = await Promise.all([fetchInbox(), fetchSentPending(), fetchNotificationReads()]);
+    const [incoming, outgoing, savedReads] = await Promise.all([
+      fetchInbox(),
+      fetchSentPending(),
+      fetchNotificationReads(),
+    ]);
     setItems(incoming);
-    setReadIds(new Set([...savedReads, ...incoming.filter((item) => item.is_read).map((item) => item.id), ...outgoing.filter((item) => item.is_read).map((item) => item.id)]));
+    setReadIds(
+      new Set([
+        ...savedReads,
+        ...incoming.filter((item) => item.is_read).map((item) => item.id),
+        ...outgoing.filter((item) => item.is_read).map((item) => item.id),
+      ]),
+    );
     setSent(outgoing);
     setLoading(false);
   }, []);
@@ -90,10 +104,13 @@ export default function InboxAprovacoes({ formatCurrency, onChanged, language = 
 
   const markAllViewed = async () => {
     const unread = items.filter((item) => !readIds.has(item.id));
-    const results = await Promise.all(unread.map(async (item) => [item.id, await markNotificationRead(item.id)] as const));
+    const results = await Promise.all(
+      unread.map(async (item) => [item.id, await markNotificationRead(item.id)] as const),
+    );
     const succeeded = results.filter(([, ok]) => ok).map(([id]) => id);
     setReadIds((current) => new Set([...current, ...succeeded]));
-    if (succeeded.length !== unread.length) showToast('Alguns lembretes não puderam ser marcados como vistos. Tente novamente.');
+    if (succeeded.length !== unread.length)
+      showToast('Alguns lembretes não puderam ser marcados como vistos. Tente novamente.');
     if (succeeded.length) onChanged();
   };
 
@@ -102,8 +119,20 @@ export default function InboxAprovacoes({ formatCurrency, onChanged, language = 
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-xl font-bold text-slate-800">Lembretes</h2>
         <div className="flex gap-2">
-          <button type="button" onClick={() => void markAllViewed()} className="min-h-11 rounded-lg px-3 text-sm text-[color:var(--fp-navy)]">Marcar todas como vistas</button>
-          <button type="button" onClick={() => void reload()} className="min-h-11 min-w-11 rounded-lg p-2 hover:bg-slate-100 text-slate-500" title="Atualizar" aria-label="Atualizar">
+          <button
+            type="button"
+            onClick={() => void markAllViewed()}
+            className="min-h-11 rounded-lg px-3 text-sm text-[color:var(--fp-navy)]"
+          >
+            Marcar todas como vistas
+          </button>
+          <button
+            type="button"
+            onClick={() => void reload()}
+            className="min-h-11 min-w-11 rounded-lg p-2 hover:bg-slate-100 text-slate-500"
+            title="Atualizar"
+            aria-label="Atualizar"
+          >
             <RefreshCw size={18} />
           </button>
         </div>
@@ -149,25 +178,40 @@ export default function InboxAprovacoes({ formatCurrency, onChanged, language = 
                     </p>
                   </div>
                 </div>
-                {!readIds.has(item.id) ? <button type="button" onClick={() => void markViewed(item.id)} className="mt-2 min-h-11 text-sm text-[color:var(--fp-navy)]">Marcar como vista</button> : null}
+                {!readIds.has(item.id) ? (
+                  <button
+                    type="button"
+                    onClick={() => void markViewed(item.id)}
+                    className="mt-2 min-h-11 text-sm text-[color:var(--fp-navy)]"
+                  >
+                    Marcar como vista
+                  </button>
+                ) : null}
 
                 {rejectingId === item.id ? (
                   <AppDialog
                     title="Recusar lançamento?"
                     confirmLabel={busyId === item.id ? 'Salvando…' : 'Recusar'}
-                    onConfirm={() => void decide(item.id, false, rejectNote || undefined)}
+                    onConfirm={() => {
+                      if (!rejectNote.trim()) {
+                        showToast('Informe o motivo da recusa.');
+                        return;
+                      }
+                      void decide(item.id, false, rejectNote);
+                    }}
                     onCancel={() => {
                       setRejectingId(null);
                       setRejectNote('');
                     }}
                   >
                     <label className="block">
-                      <span>Motivo da recusa (opcional)</span>
+                      <span>Motivo da recusa</span>
                       <textarea
                         autoFocus
                         value={rejectNote}
                         onChange={(event) => setRejectNote(event.target.value)}
                         maxLength={500}
+                        aria-required="true"
                         rows={3}
                         className="fp-input mt-2 w-full"
                       />
@@ -210,10 +254,18 @@ export default function InboxAprovacoes({ formatCurrency, onChanged, language = 
                     ? 'Lançamento registrado só para você'
                     : item.status === 'REJECTED'
                       ? 'Lançamento recusado'
-                    : `Pendente de aprovação de ${item.counterpart_name}`}{' '}
+                      : `Pendente de aprovação de ${item.counterpart_name}`}{' '}
                   · {reminderTypeLabel(item.type, language)}
                 </p>
-                {!readIds.has(item.id) ? <button type="button" onClick={() => void markViewed(item.id)} className="mt-2 min-h-11 text-sm text-[color:var(--fp-navy)]">Marcar como vista</button> : null}
+                {!readIds.has(item.id) ? (
+                  <button
+                    type="button"
+                    onClick={() => void markViewed(item.id)}
+                    className="mt-2 min-h-11 text-sm text-[color:var(--fp-navy)]"
+                  >
+                    Marcar como vista
+                  </button>
+                ) : null}
                 <p className="mt-1 text-lg font-bold text-slate-900">
                   {formatCurrency(Number(item.amount))}
                 </p>
@@ -228,17 +280,27 @@ export default function InboxAprovacoes({ formatCurrency, onChanged, language = 
                   </p>
                 ) : item.status === 'REJECTED' ? (
                   <>
-                    {item.rejection_reason && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-900">Motivo da recusa: {item.rejection_reason}</p>}
+                    {item.rejection_reason && (
+                      <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-900">
+                        Motivo da recusa: {item.rejection_reason}
+                      </p>
+                    )}
                     <button
                       type="button"
                       className="fp-btn fp-btn-secondary mt-3 min-h-11"
                       onClick={async () => {
                         if (await resendTransaction(item.id)) {
-                          setSent((prev) => prev.map((entry) => entry.id === item.id ? { ...entry, status: 'PENDING' } : entry));
+                          setSent((prev) =>
+                            prev.map((entry) =>
+                              entry.id === item.id ? { ...entry, status: 'PENDING' } : entry,
+                            ),
+                          );
                           onChanged();
                         }
                       }}
-                    >Reenviar lembrete</button>
+                    >
+                      Reenviar lembrete
+                    </button>
                   </>
                 ) : (
                   <p className="mt-3 text-sm text-slate-600">

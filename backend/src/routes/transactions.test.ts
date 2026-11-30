@@ -44,8 +44,7 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
       })
       .mockResolvedValueOnce({
         rows: [{ id: 'tx-1', status: 'PENDING', created_by_user_id: OWNER_ID }],
-      })
-      .mockResolvedValueOnce({ rows: [] }); // logEvent
+      });
 
     const req: any = {
       user: { sub: OWNER_ID },
@@ -62,6 +61,9 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
       expect.arrayContaining([CUSTOMER_ID, OWNER_ID, OWNER_ID, 'DEBT', 'PENDING']),
     );
     expect(res.status).toHaveBeenCalledWith(201);
+    expect(queryMock.mock.calls[1][0]).toContain('INSERT INTO transaction_events');
+    expect(queryMock.mock.calls[1][0]).toContain("SELECT id, $19, 'CREATED' FROM inserted");
+    expect(queryMock.mock.calls[1][1][18]).toBe(OWNER_ID);
   });
 
   it('contraparte vinculada cria PAYMENT contra si mesma → owner_user_id fica com o DONO, created_by = contraparte', async () => {
@@ -266,8 +268,10 @@ describe('transactions — approve/reject (bidirecional)', () => {
     expect(next).not.toHaveBeenCalled();
     const [sql, params] = queryMock.mock.calls[0];
     expect(sql).toContain('created_by_user_id = t.owner_user_id AND c.linked_user_id = $2');
+    expect(sql).toContain('INSERT INTO transaction_events');
     expect(params[1]).toBe(LINKED_ID);
     expect(params[2]).toBe('CONFIRMED');
+    expect(params[3]).toBe('APPROVED');
   });
 
   it('dono aprova PAGAMENTO criado pela contraparte (fluxo reverso)', async () => {
@@ -287,13 +291,137 @@ describe('transactions — approve/reject (bidirecional)', () => {
   it('rejeitar: nenhum PENDING encontrado para o usuario → 404', async () => {
     queryMock.mockResolvedValueOnce({ rows: [] });
     const rejectHandler = getRouteHandler('post', '/:id/reject');
-    const req: any = { params: { id: 'tx-3' }, user: { sub: STRANGER_ID }, body: {} };
+    const req: any = {
+      params: { id: 'tx-3' },
+      user: { sub: STRANGER_ID },
+      body: { note: 'Motivo válido' },
+    };
     const res = fakeRes();
     const next = vi.fn();
 
     await rejectHandler(req, res, next);
 
     expect(next.mock.calls[0][0].code).toBe('NOT_FOUND');
+  });
+
+  it('recusa sem motivo ou só com espaços é rejeitada antes de alterar o lançamento', async () => {
+    const rejectHandler = getRouteHandler('post', '/:id/reject');
+    for (const body of [{}, { note: '   ' }]) {
+      queryMock.mockReset();
+      const next = vi.fn();
+      await rejectHandler(
+        { params: { id: 'tx-5' }, user: { sub: LINKED_ID }, body } as any,
+        fakeRes(),
+        next,
+      );
+      expect(next.mock.calls[0][0].code).toBe('REJECTION_NOTE_REQUIRED');
+      expect(queryMock).not.toHaveBeenCalled();
+    }
+  });
+
+  it('recusa com motivo registra REJECTED com nota limpa e limite de 500 caracteres', async () => {
+    queryMock.mockResolvedValueOnce({ rows: [{ id: 'tx-6' }] });
+    const rejectHandler = getRouteHandler('post', '/:id/reject');
+    const res = fakeRes();
+    const next = vi.fn();
+    await rejectHandler(
+      {
+        params: { id: 'tx-6' },
+        user: { sub: LINKED_ID },
+        body: { note: ' Motivo de teste ' },
+      } as any,
+      res,
+      next,
+    );
+    expect(next).not.toHaveBeenCalled();
+    expect(queryMock.mock.calls[0][0]).toContain('INSERT INTO transaction_events');
+    expect(queryMock.mock.calls[0][1]).toEqual([
+      'tx-6',
+      LINKED_ID,
+      'REJECTED',
+      'REJECTED',
+      'Motivo de teste',
+    ]);
+  });
+});
+
+describe('transactions — GET /:id/events', () => {
+  beforeEach(() => queryMock.mockReset());
+
+  it('retorna eventos autorizados em ordem cronológica com só dados necessários', async () => {
+    queryMock.mockResolvedValueOnce({ rows: [{ id: 'tx-history' }] }).mockResolvedValueOnce({
+      rows: [
+        {
+          id: 'event-1',
+          action: 'CREATED',
+          actor_user_id: OWNER_ID,
+          actor_name: 'Marina',
+          created_at: '2026-11-30T12:14:00Z',
+          note: null,
+        },
+        {
+          id: 'event-2',
+          action: 'REJECTED',
+          actor_user_id: LINKED_ID,
+          actor_name: 'Bia',
+          created_at: '2026-11-30T13:02:00Z',
+          note: 'Motivo fictício',
+        },
+      ],
+    });
+    const handler = getRouteHandler('get', '/:id/events');
+    const res = fakeRes();
+    await handler({ params: { id: 'tx-history' }, user: { sub: OWNER_ID } } as any, res, vi.fn());
+    const payload = (res.json as any).mock.calls[0][0];
+    expect(payload.events[0]).toEqual({
+      id: 'event-1',
+      type: 'CREATED',
+      actor: { id: OWNER_ID, displayName: 'Marina' },
+      occurredAt: '2026-11-30T12:14:00Z',
+      note: null,
+    });
+    expect(payload.events.map((event: { type: string }) => event.type)).toEqual([
+      'CREATED',
+      'REJECTED',
+    ]);
+    expect(JSON.stringify(payload)).not.toMatch(/cpf|phone|pix|email|telefone/i);
+    expect(String(queryMock.mock.calls[1][0])).toContain('ORDER BY e.created_at ASC, e.id ASC');
+  });
+
+  it('usuário estranho recebe 404 sem consultar eventos', async () => {
+    queryMock.mockResolvedValueOnce({ rows: [] });
+    const handler = getRouteHandler('get', '/:id/events');
+    const next = vi.fn();
+    await handler(
+      { params: { id: 'tx-secret' }, user: { sub: STRANGER_ID } } as any,
+      fakeRes(),
+      next,
+    );
+    expect(next.mock.calls[0][0].statusCode).toBe(404);
+    expect(queryMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('transactions — DELETE preserves the approval trail', () => {
+  beforeEach(() => queryMock.mockReset());
+
+  it('archives the transaction and appends CANCELLED without deleting event rows', async () => {
+    queryMock.mockResolvedValueOnce({ rows: [{ id: 'tx-archive' }] });
+    const handler = getRouteHandler('delete', '/:id');
+    const next = vi.fn();
+    await handler(
+      { params: { id: 'tx-archive' }, user: { sub: OWNER_ID } } as any,
+      fakeRes(),
+      next,
+    );
+    expect(next).not.toHaveBeenCalled();
+    const sql = String(queryMock.mock.calls[0][0]);
+    expect(sql).toContain("UPDATE transactions SET status = 'CANCELLED', deleted_at = NOW()");
+    expect(sql).toContain(
+      'INSERT INTO transaction_events (transaction_id, actor_user_id, action, note)',
+    );
+    expect(sql).not.toContain('DELETE FROM transaction_events');
+    expect(sql).not.toMatch(/DELETE\s+FROM\s+transactions/i);
   });
 });
 

@@ -46,6 +46,24 @@ interface ServerTransaction {
   installment_group_id: string | null;
   interest_rate: number | null;
   event_id: string | null;
+  created_by_user_id?: string | null;
+  owner_user_id?: string | null;
+}
+
+export interface TransactionHistoryEvent {
+  id: string;
+  type: 'CREATED' | 'APPROVED' | 'REJECTED' | 'RESENT' | 'CANCELLED';
+  actor: { id: string; displayName: string };
+  occurredAt: string;
+  note: string | null;
+}
+
+export async function fetchTransactionHistory(
+  id: string,
+): Promise<TransactionHistoryEvent[] | null> {
+  const data = await jsonFetch(`/transactions/${encodeURIComponent(id)}/events`);
+  if (!data || !Array.isArray(data.events)) return null;
+  return data.events as TransactionHistoryEvent[];
 }
 
 export interface InboxItem {
@@ -67,7 +85,9 @@ export interface InboxItem {
 }
 
 export async function markNotificationRead(key: string): Promise<boolean> {
-  return Boolean(await jsonFetch('/notifications/reads', { method: 'POST', body: JSON.stringify({ key }) }));
+  return Boolean(
+    await jsonFetch('/notifications/reads', { method: 'POST', body: JSON.stringify({ key }) }),
+  );
 }
 
 export interface SentPendingItem extends InboxItem {
@@ -82,7 +102,11 @@ export async function fetchSentPending(): Promise<SentPendingItem[]> {
 
 export async function fetchNotificationReads(): Promise<string[]> {
   const data = await jsonFetch('/notifications/reads');
-  return data ? ((data.reads as Array<{ notification_key: string }> | undefined) ?? []).map((read) => read.notification_key) : [];
+  return data
+    ? ((data.reads as Array<{ notification_key: string }> | undefined) ?? []).map(
+        (read) => read.notification_key,
+      )
+    : [];
 }
 
 export interface Counterpart {
@@ -134,6 +158,8 @@ const toClientCustomer = (s: ServerCustomer, local?: Customer): Customer => ({
 const toClientTransaction = (s: ServerTransaction, local?: Transaction): Transaction => ({
   ...(local ?? {}),
   id: s.id,
+  createdByUserId: s.created_by_user_id ?? local?.createdByUserId,
+  ownerUserId: s.owner_user_id ?? local?.ownerUserId,
   customerId: s.customer_id,
   type: s.type,
   status: s.status,
@@ -335,9 +361,7 @@ export async function bootstrapSync(
   // fica de fora, para o próximo envio pedir o aceite na tela.
   // Após cacheReset, shadow = só servidor → push não reenvia o descartado.
   shadowCustomers = new Map(customers.map((c) => [c.id, fingerprintCustomer(c)]));
-  shadowTransactions = new Map(
-    serverTransactions.map((t) => [t.id, fingerprintTransaction(t)]),
-  );
+  shadowTransactions = new Map(serverTransactions.map((t) => [t.id, fingerprintTransaction(t)]));
 
   if (serverEpoch && !localStorage.getItem(DATA_EPOCH_KEY)) {
     localStorage.setItem(DATA_EPOCH_KEY, serverEpoch);
@@ -365,11 +389,24 @@ export function schedulePush(
   if (pushTimer) clearTimeout(pushTimer);
   const generation = syncGeneration;
   const push = () => {
-    const run = () => pushLocalChanges(customers, transactions, onStatusFromServer, onCreditNeeded, onDuplicatePhone, generation);
-    pushQueue = pushQueue.then(() => generation === syncGeneration ? run() : undefined).catch(() => undefined);
+    const run = () =>
+      pushLocalChanges(
+        customers,
+        transactions,
+        onStatusFromServer,
+        onCreditNeeded,
+        onDuplicatePhone,
+        generation,
+      );
+    pushQueue = pushQueue
+      .then(() => (generation === syncGeneration ? run() : undefined))
+      .catch(() => undefined);
   };
   push();
-  pushTimer = setTimeout(() => { pushTimer = null; push(); }, PUSH_DEBOUNCE_MS);
+  pushTimer = setTimeout(() => {
+    pushTimer = null;
+    push();
+  }, PUSH_DEBOUNCE_MS);
 }
 
 type ApiResult = {
@@ -437,7 +474,6 @@ export async function pushLocalChanges(
   onDuplicatePhone?: (notice: { id: string; message: string }) => void,
   generation = syncGeneration,
 ): Promise<void> {
-
   const patches: StatusPatch[] = [];
 
   for (const c of customers) {
@@ -674,7 +710,10 @@ export async function saveCustomerToServer(
     return { res, data };
   };
   try {
-    let { res, data } = await send(editing ? 'PATCH' : 'POST', editing ? `/customers/${customer.id}` : '/customers');
+    let { res, data } = await send(
+      editing ? 'PATCH' : 'POST',
+      editing ? `/customers/${customer.id}` : '/customers',
+    );
     if (editing && res.status === 404) {
       ({ res, data } = await send('POST', '/customers'));
     }

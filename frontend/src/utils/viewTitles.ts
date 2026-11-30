@@ -12,6 +12,7 @@ const VIEW_TITLES: Partial<Record<AppView, string>> = {
   [AppView.ADMIN]: 'Admin',
   [AppView.RECEIVABLES_LIST]: 'Me devem',
   [AppView.RECEIVED_LIST]: 'Recebi',
+  [AppView.TRANSACTION_DETAIL]: 'Detalhe do lançamento',
   [AppView.OVERDUE_LIST]: 'Em atraso',
   [AppView.DEBTORS_LIST]: 'Clientes devedores',
 };
@@ -27,6 +28,7 @@ const VIEW_TITLES_EN: Partial<Record<AppView, string>> = {
   [AppView.ADMIN]: 'Admin',
   [AppView.RECEIVABLES_LIST]: 'They owe me',
   [AppView.RECEIVED_LIST]: 'Received',
+  [AppView.TRANSACTION_DETAIL]: 'Transaction details',
   [AppView.OVERDUE_LIST]: 'Overdue',
   [AppView.DEBTORS_LIST]: 'Customers who owe me',
 };

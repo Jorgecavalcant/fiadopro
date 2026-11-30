@@ -1,5 +1,12 @@
 import type { ReactNode } from 'react';
-import { Home, Menu, ReceiptText, SquareSplitHorizontal, Users, type LucideIcon } from 'lucide-react';
+import {
+  Home,
+  Menu,
+  ReceiptText,
+  SquareSplitHorizontal,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
 import { AppView, Language, User } from '../types';
 import { translations } from '../translations';
 import { getViewTitle } from '../utils/viewTitles';
@@ -19,7 +26,11 @@ interface LayoutProps {
   isAdmin?: boolean;
 }
 
-type NavItem = { id: AppView; labelKey: 'dashboard' | 'customers' | 'splitBill' | 'statement' | 'menu'; icon: LucideIcon };
+type NavItem = {
+  id: AppView;
+  labelKey: 'dashboard' | 'customers' | 'splitBill' | 'statement' | 'menu';
+  icon: LucideIcon;
+};
 
 export const SIDE_NAV: NavItem[] = [
   { id: AppView.DASHBOARD, labelKey: 'dashboard', icon: Home },
@@ -30,15 +41,15 @@ export const SIDE_NAV: NavItem[] = [
 ];
 
 export const TAB_NAV: NavItem[] = SIDE_NAV.filter((item) => item.id !== AppView.SPLIT_BILL);
-export const MOBILE_NAV: NavItem[] = [
-  SIDE_NAV[0],
-  SIDE_NAV[1],
-  SIDE_NAV[3],
-  SIDE_NAV[4],
-];
+export const MOBILE_NAV: NavItem[] = [SIDE_NAV[0], SIDE_NAV[1], SIDE_NAV[3], SIDE_NAV[4]];
 
 function activeNav(view: AppView): AppView {
-  if (view === AppView.CUSTOMERS || view === AppView.CUSTOMER_DETAIL) return AppView.CUSTOMERS;
+  if (
+    view === AppView.CUSTOMERS ||
+    view === AppView.CUSTOMER_DETAIL ||
+    view === AppView.TRANSACTION_DETAIL
+  )
+    return AppView.CUSTOMERS;
   if (view === AppView.STATEMENT) return AppView.STATEMENT;
   if (view === AppView.SPLIT_BILL) return AppView.SPLIT_BILL;
   if (view === AppView.DASHBOARD) return AppView.DASHBOARD;
@@ -59,7 +70,9 @@ const Layout = ({
   const item = SIDE_NAV.find((entry) => entry.id === current);
   const title = getViewTitle(activeView, language) ?? (item ? t[item.labelKey] : t.menu);
   const internal =
-    activeView === AppView.CUSTOMER_DETAIL || activeView === AppView.EVENT_DETAIL;
+    activeView === AppView.CUSTOMER_DETAIL ||
+    activeView === AppView.TRANSACTION_DETAIL ||
+    activeView === AppView.EVENT_DETAIL;
 
   return (
     <div className="fp-shell">
@@ -69,7 +82,12 @@ const Layout = ({
           const Icon = entry.icon;
           const on = entry.id === current;
           return (
-            <button key={entry.id} type="button" className={on ? 'on' : ''} onClick={() => setActiveView(entry.id)}>
+            <button
+              key={entry.id}
+              type="button"
+              className={on ? 'on' : ''}
+              onClick={() => setActiveView(entry.id)}
+            >
               <Icon size={20} strokeWidth={1.5} />
               {t[entry.labelKey]}
             </button>
@@ -80,7 +98,9 @@ const Layout = ({
         <header className="fp-top" hidden={activeView === AppView.DASHBOARD || internal}>
           <h1>{title}</h1>
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-            {isPro ? <span style={{ color: 'var(--fp-navy)', fontWeight: 600, fontSize: 13 }}>Pro</span> : null}
+            {isPro ? (
+              <span style={{ color: 'var(--fp-navy)', fontWeight: 600, fontSize: 13 }}>Pro</span>
+            ) : null}
             <button
               type="button"
               className="fp-lang"
@@ -88,7 +108,12 @@ const Layout = ({
             >
               {language === 'pt-BR' ? 'PT' : 'EN'}
             </button>
-            <button type="button" className="fp-avatar" onClick={() => setActiveView(AppView.PROFILE)} aria-label="Minha conta">
+            <button
+              type="button"
+              className="fp-avatar"
+              onClick={() => setActiveView(AppView.PROFILE)}
+              aria-label="Minha conta"
+            >
               {user?.name?.charAt(0)?.toUpperCase() ?? 'T'}
             </button>
           </div>
@@ -102,7 +127,12 @@ const Layout = ({
           const Icon = entry.icon;
           const on = entry.id === current;
           return (
-            <button key={entry.id} type="button" className={on ? 'on' : ''} onClick={() => setActiveView(entry.id)}>
+            <button
+              key={entry.id}
+              type="button"
+              className={on ? 'on' : ''}
+              onClick={() => setActiveView(entry.id)}
+            >
               <Icon size={22} strokeWidth={1.5} />
               {t[entry.labelKey]}
             </button>
