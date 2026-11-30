@@ -53,7 +53,9 @@ function values(event: z.infer<typeof Event>, ownerId: string) {
 async function assertParticipantLimit(userId: string, events: z.infer<typeof Event>[]) {
   const plan = await getUserPlan(userId);
   const max = maxFor(plan, 'participants');
-  if (max !== null && events.some((event) => event.participants.filter((participant) => !participant.isOwner).length > max)) {
+  const participantCount = (event: z.infer<typeof Event>) =>
+    event.participants.length - (event.ownerParticipating && event.participants.some((participant) => participant.isOwner) ? 1 : 0);
+  if (max !== null && events.some((event) => participantCount(event) > max)) {
     throw new ApiError(403, `Seu plano permite até ${max} participantes por evento.`, 'PLAN_LIMIT');
   }
 }
