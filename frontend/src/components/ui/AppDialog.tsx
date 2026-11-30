@@ -8,6 +8,7 @@ export function AppDialog({
   onConfirm,
   onCancel,
   confirmText,
+  confirmDisabled = false,
 }: {
   title: string;
   children: ReactNode;
@@ -16,6 +17,7 @@ export function AppDialog({
   onConfirm: () => void;
   onCancel: () => void;
   confirmText?: string;
+  confirmDisabled?: boolean;
 }) {
   const [typedText, setTypedText] = useState('');
   return (
@@ -28,7 +30,7 @@ export function AppDialog({
         </label>}
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className="fp-btn fp-btn-secondary" onClick={onCancel}>{cancelLabel}</button>
-          <button type="button" className="fp-btn fp-btn-primary" disabled={Boolean(confirmText && typedText !== confirmText)} onClick={onConfirm}>{confirmLabel}</button>
+          <button type="button" className="fp-btn fp-btn-primary" disabled={confirmDisabled || Boolean(confirmText && typedText !== confirmText)} onClick={onConfirm}>{confirmLabel}</button>
         </div>
       </section>
     </div>

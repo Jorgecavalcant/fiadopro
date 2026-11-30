@@ -1248,6 +1248,8 @@ const EventDetailView = ({
   const [invoiceError, setInvoiceError] = useState<string | null>(null);
   const [confirmEventDelete, setConfirmEventDelete] = useState(false);
   const [confirmSplit, setConfirmSplit] = useState(false);
+  const [confirmSplitBusy, setConfirmSplitBusy] = useState(false);
+  const confirmSplitInFlight = useRef(false);
   const [participantDropdown, setParticipantDropdown] = useState<string | null>(null);
   const [participantSearch, setParticipantSearch] = useState<Record<string, string>>({});
   const [addingParticipantSearch, setAddingParticipantSearch] = useState<string | null>(null);
@@ -1413,6 +1415,9 @@ const EventDetailView = ({
   const handleConfirmSplit = () => setConfirmSplit(true);
 
   const confirmSplitNow = async () => {
+    if (confirmSplitInFlight.current) return;
+    confirmSplitInFlight.current = true;
+    setConfirmSplitBusy(true);
     const finalParticipants = event.participants.map((participant: Participant) => ({
       ...participant,
       name: participant.isOwner
@@ -1421,19 +1426,26 @@ const EventDetailView = ({
     }));
     if (!hasValidSplitParticipants(finalParticipants)) {
       setConfirmSplit(false);
+      confirmSplitInFlight.current = false;
+      setConfirmSplitBusy(false);
       showToast('Informe um nome diferente para cada participante.');
       return;
     }
     const participantCeiling = Number(maxParticipantsPerEvent);
     if (Number.isFinite(participantCeiling) && finalParticipants.filter((participant: Participant) => !participant.isOwner).length > participantCeiling) {
       setConfirmSplit(false);
+      confirmSplitInFlight.current = false;
+      setConfirmSplitBusy(false);
       onParticipantsLimit?.();
       return;
     }
     const namesToResolve: string[] = [...new Set<string>(finalParticipants.filter((participant: Participant) => !participant.isOwner).map((participant: Participant) => participant.name.trim().replace(/\s+/g, ' ')))];
-    const result = await resolveSplitParticipants(namesToResolve, event.id);
+    const namesToCreate = namesToResolve.filter((name) => !findSplitCustomerId(name, customers));
+    const result = namesToCreate.length > 0 ? await resolveSplitParticipants(namesToCreate, event.id) : { customers: [] };
     if (!result.customers) {
       setConfirmSplit(false);
+      confirmSplitInFlight.current = false;
+      setConfirmSplitBusy(false);
       showToast(result.error || 'Não foi possível salvar os participantes.');
       return;
     }
@@ -1605,6 +1617,8 @@ const EventDetailView = ({
 
     showToast(t.splitConfirmedSuccess || 'Divisão confirmada! Devedores atualizados.');
     setActiveView(AppView.CUSTOMERS);
+    confirmSplitInFlight.current = false;
+    setConfirmSplitBusy(false);
   };
 
   return (
@@ -1651,7 +1665,7 @@ const EventDetailView = ({
         </AppDialog>
       )}
       {confirmSplit && (
-        <AppDialog title="Confirmar divisão?" onCancel={() => setConfirmSplit(false)} onConfirm={confirmSplitNow}>
+        <AppDialog title="Confirmar divisão?" confirmDisabled={confirmSplitBusy} onCancel={() => setConfirmSplit(false)} onConfirm={confirmSplitNow}>
           {t.confirmSplitQuestion || `${t.confirmSplit}?`}
         </AppDialog>
       )}
