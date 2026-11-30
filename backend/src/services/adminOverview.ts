@@ -288,6 +288,10 @@ export function overviewLines(report: OverviewReport): string[] {
     `clientes: ${report.clientes}`,
     `lancamentos: ${report.lancamentos}`,
     `volumeConfirmado: ${report.volumeConfirmado}`,
+    `mrr: ${report.mrr}`,
+    `assinantesAtivos: ${report.assinantesAtivos}`,
+    `cancelamentosPeriodo: ${report.cancelamentosPeriodo}`,
+    `falhasPagamentoPeriodo: ${report.falhasPagamentoPeriodo}`,
     `contasBloqueadas: ${report.contasBloqueadas}`,
     `contasEncerradas: ${report.contasEncerradas}`,
   ];

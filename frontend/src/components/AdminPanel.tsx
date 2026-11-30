@@ -17,6 +17,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { adminFetch } from './adminApi';
+import { formatBrDate } from '../utils/formatBr';
 import { confirmDialog } from '../utils/confirmDialog';
 import { showToast } from '../utils/toast';
 import { AdminAuditTab } from './AdminAuditTab';
@@ -283,8 +284,11 @@ const AdminSubscriptionsTab: React.FC = () => {
       cancelled = true;
     };
   }, []);
-  const date = (value: string | null) =>
-    value ? new Date(value).toLocaleDateString('pt-BR') : '—';
+  const date = (value: string | null) => {
+    if (!value) return '—';
+    const calendarDate = /^(\d{4}-\d{2}-\d{2})(?:$|T)/.exec(value)?.[1] ?? value;
+    return formatBrDate(calendarDate);
+  };
   return (
     <section className="fp-card">
       <div className="fp-card-header">

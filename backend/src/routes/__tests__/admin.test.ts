@@ -634,6 +634,10 @@ describe('GET /api/admin/overview/export', () => {
     expect(text).toContain('clientes: 23');
     expect(text).toContain('lancamentos: 41');
     expect(text).toContain('volumeConfirmado: 88.5');
+    expect(text).toContain('mrr: 45');
+    expect(text).toContain('assinantesAtivos: 2');
+    expect(text).toContain('cancelamentosPeriodo: 1');
+    expect(text).toContain('falhasPagamentoPeriodo: 3');
     expect(text).toContain('contasBloqueadas: 3');
     expect(text).toContain('contasEncerradas: 5');
     expect(text).toContain('Periodo: 2026-04-01 a 2026-04-07');
@@ -661,6 +665,10 @@ describe('GET /api/admin/overview/export', () => {
     expect(text).toContain('clientes: 23');
     expect(text).toContain('lancamentos: 41');
     expect(text).toContain('volumeConfirmado: 88.5');
+    expect(text).toContain('mrr: 45');
+    expect(text).toContain('assinantesAtivos: 2');
+    expect(text).toContain('cancelamentosPeriodo: 1');
+    expect(text).toContain('falhasPagamentoPeriodo: 3');
     expect(text).toContain('contasBloqueadas: 3');
     expect(text).toContain('contasEncerradas: 5');
   });
