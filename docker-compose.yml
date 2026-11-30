@@ -37,6 +37,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 4000
+      TRUST_PROXY_HOPS: 2
       DB_HOST: fiado-pro-db
       DB_PORT: 5432
       DB_NAME: fiado_pro
@@ -60,7 +61,7 @@ services:
       ASAAS_BASE_URL: ${ASAAS_BASE_URL:-https://api.asaas.com/v3}
       ASAAS_PRO_PRICE: ${ASAAS_PRO_PRICE:-19.90}
     ports:
-      - "10004:4000"
+      - "127.0.0.1:10004:4000"
     depends_on:
       db:
         condition: service_healthy

@@ -71,6 +71,7 @@ import { HomePanel } from './components/HomePanel';
 import { CompleteSignupGate, needsPhoneCompletion } from './components/CompleteSignupGate';
 import { skipFullscreenThisSession } from './components/HomeAds';
 import { CustomerIdentity } from './components/CustomerIdentity';
+import CustomerInvitePanel from './components/CustomerInvitePanel';
 import { EmptyState } from './components/ui/EmptyState';
 import { PageHeader } from './components/ui/PageHeader';
 import { IconCircle } from './components/ui/IconCircle';
@@ -2462,6 +2463,7 @@ const CustomerDetailView = ({
   const [endDate, setEndDate] = useState('');
   const [ledgerPreset, setLedgerPreset] = useState<'all' | PeriodPreset>('all');
   const [noteText, setNoteText] = useState('');
+  const [inviteOpen, setInviteOpen] = useState(false);
 
   // Hooks precisam rodar sempre, na mesma ordem — o early return fica
   // depois deles (react-hooks/rules-of-hooks); por isso o acesso a
@@ -2626,6 +2628,15 @@ const CustomerDetailView = ({
         onBack={() => setActiveView(AppView.CUSTOMERS)}
         actions={
           <>
+            <button
+              className="fp-invite-trigger"
+              type="button"
+              aria-label="Convidar para acessar esta relação"
+              title="Convidar para acessar esta relação"
+              onClick={() => setInviteOpen(true)}
+            >
+              <Share2 size={18} strokeWidth={1.5} />
+            </button>
             <button type="button" aria-label="Editar" onClick={() => setIsEditCustomerModalOpen()}>
               <Edit3 size={18} strokeWidth={1.5} />
             </button>
@@ -2655,6 +2666,9 @@ const CustomerDetailView = ({
           );
         }}
       />
+      {inviteOpen && (
+        <CustomerInvitePanel customer={selectedCustomer} onClose={() => setInviteOpen(false)} />
+      )}
       {selectedCustomer.counterpartClosed ? (
         <p style={{ margin: 0, fontSize: 13, color: 'var(--fp-warn-text)' }}>conta encerrada</p>
       ) : (

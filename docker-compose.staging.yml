@@ -36,6 +36,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 4000
+      TRUST_PROXY_HOPS: 2
       DB_HOST: fiado-pro-staging-db
       DB_PORT: 5432
       DB_NAME: fiado_pro
