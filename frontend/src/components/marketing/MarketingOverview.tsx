@@ -22,39 +22,57 @@ function slots(value: string[] | null): string {
   return value.map((item) => (item === 'tela_cheia' ? 'Tela cheia' : 'Faixa')).join(' + ');
 }
 
-function aside(row: BoardRow, today: string): string {
-  if (!row.contract_id || !row.status) return 'sem contrato';
-  if (row.status === 'pausado') return 'pausado por você';
-  if (row.status === 'rascunho' && row.inicio && row.inicio > today) return `começa ${brDate(row.inicio).slice(0, 5)}`;
+function nextAction(row: BoardRow, today: string): string {
+  if (!row.contract_id || !row.status) return 'Continuar cadastro';
+  if (row.status === 'rascunho')
+    return row.planos_alvo?.length ? 'Revisar contrato' : 'Completar cadastro';
+  if (row.status === 'pausado') return 'Revisar contrato pausado';
+  if (row.status === 'vencido') return 'Preparar novo contrato';
+  if (row.status === 'cancelado') return 'Preparar novo contrato';
+  if (row.inicio && row.inicio > today) return `Começa ${brDate(row.inicio).slice(0, 5)}`;
   if (row.status === 'ativo' && row.fim) {
     const left = daysUntil(row.fim, today);
-    if (left <= 7) return left <= 0 ? 'vence hoje' : `vence em ${left} dias`;
-    return `em ${left} dias`;
+    if (left <= 7)
+      return left <= 0 ? 'Preparar renovação hoje' : `Planejar renovação em ${left} dias`;
   }
-  return '';
+  return 'Ver resultados';
 }
 
 function badge(row: BoardRow, today: string) {
   if (row.status === 'ativo' && row.inicio && row.inicio > today) {
     return { label: 'Agendado', className: 'fp-badge fp-badge-warning' };
   }
-  return STATUS[row.status || ''] || { label: 'Sem contrato', className: 'fp-badge fp-badge-muted' };
+  return (
+    STATUS[row.status || ''] || { label: 'Sem contrato', className: 'fp-badge fp-badge-muted' }
+  );
 }
 
 function RowBody({ row, today }: { row: BoardRow; today: string }) {
   const status = badge(row, today);
-  const hint = aside(row, today);
+  const hint =
+    row.status === 'pausado'
+      ? 'Pausado por você'
+      : row.status === 'ativo' && row.fim && daysUntil(row.fim, today) <= 7
+        ? `Vence em ${Math.max(0, daysUntil(row.fim, today))} dias`
+        : '';
   return (
     <>
       <div>
         <span className="fp-mkt-name">{row.nome}</span>
-        <span className="fp-mkt-meta">{row.categoria} · {row.cidade}{row.documento_mascarado ? ` · ${row.documento_mascarado}` : ''}</span>
+        <span className="fp-mkt-meta">
+          {row.categoria} · {row.cidade}
+          {row.documento_mascarado ? ` · ${row.documento_mascarado}` : ''}
+        </span>
       </div>
       <span>{row.inicio && row.fim ? `${brDate(row.inicio)} – ${brDate(row.fim)}` : '—'}</span>
       <span>{plans(row.planos_alvo)}</span>
       <span>{slots(row.slots)}</span>
       <span className={status.className}>{status.label}</span>
-      {row.status === 'vencido' ? <span className="fp-mkt-due">Renovar</span> : <span className={hint.startsWith('vence') ? 'fp-mkt-due' : 'fp-mkt-meta'}>{hint}</span>}
+      <span className="fp-mkt-next">
+        <small>Próxima ação</small>
+        <strong>{nextAction(row, today)}</strong>
+        {hint ? <small>{hint}</small> : null}
+      </span>
     </>
   );
 }
@@ -62,9 +80,11 @@ function RowBody({ row, today }: { row: BoardRow; today: string }) {
 export function MarketingOverview({
   onOpen,
   onCreate,
+  onResults,
 }: {
   onOpen: (row: BoardRow) => void;
   onCreate: () => void;
+  onResults: (row: BoardRow) => void;
 }) {
   const [rows, setRows] = useState<BoardRow[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
@@ -72,6 +92,13 @@ export function MarketingOverview({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const today = saoPauloToday();
+  const openRow = (row: BoardRow) => {
+    if (row.status === 'vencido' || row.status === 'cancelado') {
+      onOpen({ ...row, contract_id: null });
+      return;
+    }
+    onOpen(row);
+  };
 
   useEffect(() => {
     let live = true;
@@ -87,7 +114,8 @@ export function MarketingOverview({
         setSummary(card.summary);
       })
       .catch((err: unknown) => {
-        if (live) setError(err instanceof Error ? err.message : 'Não consegui carregar o marketing.');
+        if (live)
+          setError(err instanceof Error ? err.message : 'Não consegui carregar o marketing.');
       })
       .finally(() => {
         if (live) setLoading(false);
@@ -136,19 +164,29 @@ export function MarketingOverview({
       ) : null}
       <div className="fp-mkt-toolbar">
         <div>
-          <h3>Patrocinadores e contratos</h3>
-          <p className="fp-mkt-note">Contrato vence sozinho na data final. Renovar cria um contrato novo.</p>
+          <h3>Campanhas e contratos</h3>
+          <p className="fp-mkt-note">
+            Contrato vence sozinho na data final. Renovar cria um contrato novo.
+          </p>
         </div>
         <div className="fp-mkt-tools">
           <label className="fp-mkt-tools">
             <Search size={16} aria-hidden="true" />
-            <input className="fp-mkt-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar patrocinador" aria-label="Buscar patrocinador" />
+            <input
+              className="fp-mkt-search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Buscar patrocinador"
+              aria-label="Buscar patrocinador"
+            />
           </label>
-          <Button onClick={onCreate}><Plus size={16} /> Novo patrocinador</Button>
+          <Button onClick={onCreate}>
+            <Plus size={16} /> Novo patrocinador
+          </Button>
         </div>
       </div>
       {!loading && !error && visible.length === 0 ? (
-        <p className="fp-mkt-empty">Nenhum patrocinador ainda. Cadastre o primeiro.</p>
+        <p className="fp-mkt-empty">Nenhuma campanha ainda. Cadastre a primeira.</p>
       ) : null}
       {visible.length > 0 ? (
         <>
@@ -161,18 +199,49 @@ export function MarketingOverview({
                   <th>Planos</th>
                   <th>Espaços</th>
                   <th>Status</th>
-                  <th></th>
+                  <th>Próxima ação</th>
                 </tr>
               </thead>
               <tbody>
                 {visible.map((row) => (
-                  <tr key={`${row.sponsor_id}-${row.contract_id || 'novo'}`} onClick={() => onOpen(row)}>
-                    <td><span className="fp-mkt-name">{row.nome}</span><span className="fp-mkt-meta">{row.categoria} · {row.cidade}</span></td>
-                    <td>{row.inicio && row.fim ? `${brDate(row.inicio)} – ${brDate(row.fim)}` : '—'}</td>
+                  <tr key={`${row.sponsor_id}-${row.contract_id || 'novo'}`}>
+                    <td>
+                      <button type="button" className="fp-mkt-row-link" onClick={() => openRow(row)}>
+                        <span className="fp-mkt-name">{row.nome}</span>
+                        <span className="fp-mkt-meta">
+                          {row.categoria} · {row.cidade}
+                        </span>
+                      </button>
+                    </td>
+                    <td>
+                      {row.inicio && row.fim ? `${brDate(row.inicio)} – ${brDate(row.fim)}` : '—'}
+                    </td>
                     <td>{plans(row.planos_alvo)}</td>
                     <td>{slots(row.slots)}</td>
-                    <td><span className={(STATUS[row.status || ''] || STATUS.cancelado).className}>{(STATUS[row.status || ''] || { label: 'Sem contrato' }).label}</span></td>
-                    <td>{row.status === 'vencido' ? <span className="fp-mkt-due">Renovar</span> : <span className={aside(row, today).startsWith('vence') ? 'fp-mkt-due' : ''}>{aside(row, today)}</span>}</td>
+                    <td>
+                      <span className={(STATUS[row.status || ''] || STATUS.cancelado).className}>
+                        {(STATUS[row.status || ''] || { label: 'Sem contrato' }).label}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="fp-mkt-next">
+                        <strong>{nextAction(row, today)}</strong>
+                        <div className="fp-mkt-row-actions">
+                          <button type="button" onClick={() => openRow(row)}>
+                            {row.status === 'vencido' || row.status === 'cancelado'
+                              ? 'Criar contrato'
+                              : row.status === 'pausado'
+                                ? 'Abrir contrato'
+                                : 'Abrir campanha'}
+                          </button>
+                          {row.contract_id ? (
+                            <button type="button" onClick={() => onResults(row)}>
+                              Resultados
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -180,9 +249,26 @@ export function MarketingOverview({
           </div>
           <div className="fp-mkt-cards-list">
             {visible.map((row) => (
-              <button type="button" className="fp-mkt-mini" key={`card-${row.sponsor_id}-${row.contract_id || 'novo'}`} onClick={() => onOpen(row)}>
+              <article
+                className="fp-mkt-mini"
+                key={`card-${row.sponsor_id}-${row.contract_id || 'novo'}`}
+              >
                 <RowBody row={row} today={today} />
-              </button>
+                <div className="fp-mkt-row-actions">
+                  <button type="button" onClick={() => openRow(row)}>
+                    {row.status === 'vencido' || row.status === 'cancelado'
+                      ? 'Criar contrato'
+                      : row.status === 'pausado'
+                        ? 'Abrir contrato'
+                        : 'Abrir campanha'}
+                  </button>
+                  {row.contract_id ? (
+                    <button type="button" onClick={() => onResults(row)}>
+                      Ver resultados
+                    </button>
+                  ) : null}
+                </div>
+              </article>
             ))}
           </div>
         </>

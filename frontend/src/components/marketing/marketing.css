@@ -43,6 +43,16 @@
 }
 .fp-mkt-sub button:focus-visible { outline: 3px solid #52685f; outline-offset: 2px; }
 .fp-mkt-sub button.on { background: var(--fp-navy); color: #fff; }
+.fp-mkt-detail-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.fp-mkt-detail-head h3 { margin: 0; color: var(--fp-text); font-size: 18px; }
+.fp-admin-action-chooser { display: grid; gap: 14px; padding: 16px; }
+.fp-admin-action-chooser h3 { margin: 0 0 4px; font-size: 18px; color: var(--fp-text); }
+.fp-admin-action-chooser p { margin: 0; color: var(--fp-muted); font-size: 14px; }
+.fp-admin-action-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.fp-admin-action-options button { display: grid; gap: 4px; min-height: 64px; padding: 12px; text-align: left; border: 1px solid #d4d8e1; border-radius: 12px; background: #fff; color: var(--fp-text); font-size: 16px; font-weight: 600; cursor: pointer; }
+.fp-admin-action-options button span { color: var(--fp-muted); font-size: 13px; font-weight: 400; }
+.fp-admin-action-options button.on { border-color: var(--fp-navy); box-shadow: inset 0 0 0 1px var(--fp-navy); }
+.fp-admin-action-options button:focus-visible, .fp-mkt button:focus-visible { outline: 3px solid #52685f; outline-offset: 2px; }
 .fp-mkt-cards, .fp-mkt-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .fp-mkt-card, .fp-mkt-panel {
   background: #fff;
@@ -67,7 +77,12 @@
 .fp-mkt table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 16px; overflow: hidden; }
 .fp-mkt th { text-align: left; font-size: 12px; font-weight: 500; color: var(--fp-muted); padding: 10px 12px; }
 .fp-mkt td { padding: 12px; border-top: 1px solid var(--fp-line); font-size: 14px; vertical-align: middle; }
-.fp-mkt tr { cursor: pointer; }
+.fp-mkt tr { cursor: default; }
+.fp-mkt-row-link { display: grid; gap: 3px; min-height: 44px; border: 0; padding: 0; text-align: left; background: transparent; color: inherit; cursor: pointer; }
+.fp-mkt-next { display: grid; gap: 3px; color: var(--fp-navy); font-size: 14px; }
+.fp-mkt-next small { color: var(--fp-muted); font-size: 12px; }
+.fp-mkt-row-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.fp-mkt-row-actions button { min-height: 44px; border: 1px solid #d4d8e1; border-radius: 9px; padding: 7px 10px; background: #fff; color: var(--fp-navy); font-size: 13px; font-weight: 600; cursor: pointer; }
 .fp-mkt-name { font-weight: 600; }
 .fp-mkt-meta { display: block; color: var(--fp-muted); font-size: 13px; font-weight: 400; }
 .fp-mkt-due { color: var(--fp-warn-text); font-size: 13px; }
@@ -85,6 +100,7 @@
   padding: 12px;
   cursor: pointer;
 }
+.fp-mkt-mini { cursor: default; }
 .fp-mkt-form { display: flex; flex-direction: column; gap: 10px; }
 .fp-mkt label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--fp-muted); }
 .fp-mkt input, .fp-mkt select {
@@ -353,5 +369,15 @@
   .fp-admin-tab { padding: 8px 10px; font-size: 13px; }
   .fp-mkt-table { display: none; }
   .fp-mkt-cards-list { display: flex; flex-direction: column; gap: 8px; }
-  .fp-mkt-cards, .fp-mkt-stats { grid-template-columns: 1fr; }
+  .fp-mkt-cards, .fp-mkt-stats { grid-template-columns: 1fr 1fr; }
+  .fp-mkt-toolbar { align-items: stretch; }
+  .fp-mkt-tools, .fp-mkt-tools > label { width: 100%; }
+  .fp-mkt-tools > .fp-btn { width: 100%; justify-content: center; }
+  .fp-mkt-search { width: 100%; }
+  .fp-admin-action-options { grid-template-columns: minmax(0, 1fr); }
+  .fp-mkt-mini { width: 100%; box-sizing: border-box; }
+}
+@media (max-width: 420px) {
+  .fp-mkt-cards, .fp-mkt-stats { grid-template-columns: minmax(0, 1fr); }
+  .fp-mkt-card strong { font-size: 24px; }
 }
