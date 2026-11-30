@@ -535,6 +535,11 @@ describe('GET /api/admin/overview', () => {
     expect(body.to).toBe('2026-04-07');
     expect(body.type).toBe('DEBT');
     expect(body.preset).toBeNull();
+    const billingSql = mockedQuery.mock.calls
+      .map(([sql]) => String(sql))
+      .find((sql) => sql.includes('FROM subscriptions s'));
+    expect(billingSql).toContain("s.status = 'canceled' AND s.canceled_at >=");
+    expect(billingSql).not.toContain("s.status = 'canceled' AND s.updated_at");
   });
 
   it('preset 7 cobre sete dias corridos', async () => {
