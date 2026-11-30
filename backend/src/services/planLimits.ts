@@ -27,16 +27,21 @@ export function reportMonthsAllowed(plan: Plan, months: number): boolean {
  * Recusa criar clientes acima do teto. Não consulta o provedor de pagamento.
  * adding é quantos clientes novos entram agora.
  */
-export async function assertCanAddCustomers(userId: string, adding: number): Promise<void> {
+export async function assertCanAddCustomers(
+  userId: string,
+  adding: number,
+  planOverride?: Plan,
+  runQuery: (sql: string, params?: unknown[]) => Promise<{ rows: Array<{ total: number | string }> }> = query,
+): Promise<void> {
   if (adding <= 0) return;
-  const plan = await getUserPlan(userId);
+  const plan = planOverride ?? await getUserPlan(userId);
   const max = maxFor(plan, 'customers');
   if (max === null) return;
 
-  const current = await query(
+  const current = await runQuery(
     `SELECT COUNT(*)::int AS total
        FROM customers
-      WHERE owner_user_id = $1 AND deleted_at IS NULL`,
+      WHERE owner_user_id = $1 AND deleted_at IS NULL AND is_active = TRUE`,
     [userId],
   );
   const total = Number(current.rows[0]?.total ?? 0);

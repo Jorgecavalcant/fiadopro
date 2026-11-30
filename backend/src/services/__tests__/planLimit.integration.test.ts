@@ -16,6 +16,7 @@ import { signToken } from '../../utils/jwt.js';
 import customersRouter from '../../routes/customers.js';
 import eventsRouter from '../../routes/events.js';
 import transactionsRouter from '../../routes/transactions.js';
+import syncRouter from '../../routes/sync.js';
 
 if (process.env.DB_PORT !== '55434' || process.env.DB_NAME === 'fiado_pro') {
   throw new Error('Teste recusou o banco: só a porta 55434, nunca produção.');
@@ -76,7 +77,8 @@ async function createCustomersSchema() {
       phone_verified_at TIMESTAMPTZ,
       is_active BOOLEAN DEFAULT TRUE,
       role TEXT NOT NULL DEFAULT 'user',
-      deleted_at TIMESTAMPTZ
+      deleted_at TIMESTAMPTZ,
+      purge_completed_at TIMESTAMPTZ
     )
   `);
   await query(`
@@ -93,6 +95,7 @@ async function createCustomersSchema() {
       notes JSONB NOT NULL DEFAULT '[]',
       score INTEGER,
       deleted_at TIMESTAMPTZ,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
@@ -152,7 +155,9 @@ beforeAll(async () => {
   await createCustomersSchema();
   await createTransactionsTable();
   await applyBilling();
-  await query(`CREATE TABLE bill_events (id UUID PRIMARY KEY, owner_user_id UUID NOT NULL REFERENCES users(id), name TEXT, event_date TIMESTAMPTZ, items JSONB, participants JSONB, is_completed BOOLEAN, owner_participating BOOLEAN, deleted_at TIMESTAMPTZ, updated_at TIMESTAMPTZ DEFAULT NOW())`);
+  await query(`CREATE TABLE bill_events (id UUID PRIMARY KEY, owner_user_id UUID NOT NULL REFERENCES users(id), name TEXT, event_date TIMESTAMPTZ, items JSONB, participants JSONB, is_completed BOOLEAN, owner_participating BOOLEAN, split_dirty BOOLEAN DEFAULT FALSE, deleted_at TIMESTAMPTZ, updated_at TIMESTAMPTZ DEFAULT NOW())`);
+  await query(`CREATE TABLE transaction_events (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), transaction_id UUID NOT NULL, actor_user_id UUID NOT NULL, action TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT NOW())`);
+  await query(`CREATE TABLE customer_invites (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), customer_id UUID NOT NULL, status TEXT NOT NULL DEFAULT 'pending')`);
 
   const app = express();
   app.use(express.json());
@@ -160,6 +165,7 @@ beforeAll(async () => {
   app.use('/api/customers', customersRouter);
   app.use('/api/events', eventsRouter);
   app.use('/api/transactions', transactionsRouter);
+  app.use('/api/sync', syncRouter);
   app.use(errorHandler);
   httpServer = createServer(app);
   await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', () => resolve()));
@@ -239,9 +245,9 @@ describe('limite de plano no servidor', () => {
     expect(res.status).toBe(201);
   });
 
-  it('participantes livres viram clientes em lote sem consumir limite de clientes Free', async () => {
+  it('confirma dentro do limite, criando clientes novos e mantendo o evento e lançamentos juntos', async () => {
     const userId = await userOf();
-    for (let n = 0; n < 20; n += 1) {
+    for (let n = 0; n < 18; n += 1) {
       await query(
         `INSERT INTO customers (id, owner_user_id, name, phone) VALUES ($1, $2, $3, '')`,
         [randomUUID(), userId, `Cliente ${n}`],
@@ -253,18 +259,22 @@ describe('limite de plano no servidor', () => {
        VALUES ($1,$2,'Jantar',NOW(),'[]'::jsonb,'[]'::jsonb,FALSE,FALSE)`,
       [eventId, userId],
     );
-    const res = await fetch(`${baseUrl}/api/customers/split-participants`, {
+    const firstCustomer = randomUUID();
+    const secondCustomer = randomUUID();
+    const firstTx = randomUUID();
+    const secondTx = randomUUID();
+    const res = await fetch(`${baseUrl}/api/customers/confirm-split`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...cookie(userId) },
-      body: JSON.stringify({ names: ['Pessoa sem cadastro', 'Outra pessoa'], eventId }),
+      body: JSON.stringify({ eventId, event: { id: eventId, name: 'Jantar', date: Date.now(), items: [], participants: [{ id: 'p1', name: 'Pessoa sem cadastro', itemIds: [] }, { id: 'p2', name: 'Outra pessoa', itemIds: [] }], isCompleted: true, ownerParticipating: false }, customers: [{ id: firstCustomer, name: 'Pessoa sem cadastro' }, { id: secondCustomer, name: 'Outra pessoa' }], creates: [{ id: firstTx, customerName: 'Pessoa sem cadastro', amount: 22, description: 'Jantar', dueDate: null }, { id: secondTx, customerName: 'Outra pessoa', amount: 18, description: 'Jantar', dueDate: null }], updates: [] }),
     });
-    const body = (await res.json()) as { customers?: Array<{ name: string; customer: { id: string } }> };
     expect(res.status).toBe(200);
-    expect(body.customers).toHaveLength(2);
     const saved = await query(`SELECT name FROM customers WHERE owner_user_id=$1 AND name IN ('Pessoa sem cadastro','Outra pessoa')`, [userId]);
     expect(saved.rows).toHaveLength(2);
     const event = await query(`SELECT participants FROM bill_events WHERE id=$1`, [eventId]);
     expect(event.rows[0].participants).toHaveLength(2);
+    const txs = await query(`SELECT COUNT(*)::int AS total FROM transactions WHERE event_id=$1`, [eventId]);
+    expect(txs.rows[0].total).toBe(2);
   });
 
   it('reutiliza cliente existente por nome normalizado na divisão', async () => {
@@ -285,7 +295,141 @@ describe('limite de plano no servidor', () => {
     const body = (await res.json()) as { customers?: Array<{ customer: { id: string } }> };
     expect(res.status).toBe(200);
     expect(body.customers?.[0].customer.id).toBe(customerId);
+    const confirmed = await fetch(`${baseUrl}/api/customers/confirm-split`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...cookie(userId) },
+      body: JSON.stringify({ eventId, event: { id: eventId, name: 'Jantar', date: Date.now(), items: [], participants: [{ id: 'p1', name: 'José Silva', itemIds: [] }], isCompleted: true, ownerParticipating: false }, customers: [], creates: [{ id: randomUUID(), customerName: 'JOSE SILVA', amount: 15, description: 'Jantar', dueDate: null }], updates: [] }),
+    });
+    expect(confirmed.status).toBe(200);
     const saved = await query(`SELECT COUNT(*)::int AS total FROM customers WHERE owner_user_id=$1 AND name='José Silva'`, [userId]);
     expect(saved.rows[0].total).toBe(1);
+    expect((await query(`SELECT COUNT(*)::int AS total FROM transactions WHERE event_id=$1`, [eventId])).rows[0].total).toBe(1);
+    expect((await query(`SELECT status FROM transactions WHERE event_id=$1`, [eventId])).rows[0].status).toBe('CONFIRMED');
+  });
+
+  it('grava lançamento pendente quando o cliente já está vinculado', async () => {
+    const userId = await userOf();
+    const linkedUserId = await userOf();
+    const customerId = randomUUID();
+    const eventId = randomUUID();
+    await query(`INSERT INTO customers (id,owner_user_id,linked_user_id,name,phone) VALUES ($1,$2,$3,'Conta vinculada','')`, [customerId, userId, linkedUserId]);
+    await query(`INSERT INTO bill_events (id,owner_user_id,name,event_date,items,participants,is_completed,owner_participating) VALUES ($1,$2,'Jantar',NOW(),'[]','[]',FALSE,FALSE)`, [eventId, userId]);
+    const res = await fetch(`${baseUrl}/api/customers/confirm-split`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...cookie(userId) }, body: JSON.stringify({ eventId, event: { id: eventId, name: 'Jantar', date: Date.now(), items: [], participants: [{ id: 'p1', name: 'Conta vinculada', itemIds: [] }], isCompleted: true, ownerParticipating: false }, customers: [], creates: [{ id: randomUUID(), customerName: 'Conta vinculada', amount: 10, description: 'Jantar', dueDate: null }], updates: [] }) });
+    expect(res.status).toBe(200);
+    expect((await query(`SELECT status FROM transactions WHERE event_id=$1`, [eventId])).rows[0].status).toBe('PENDING');
+  });
+
+  it('reverte cliente inserido se uma gravação posterior do rateio falhar', async () => {
+    const userId = await userOf();
+    const eventId = randomUUID();
+    const customerId = randomUUID();
+    await query(`INSERT INTO bill_events (id,owner_user_id,name,event_date,items,participants,is_completed,owner_participating) VALUES ($1,$2,'Jantar',NOW(),'[]','[]',FALSE,FALSE)`, [eventId, userId]);
+    const res = await fetch(`${baseUrl}/api/customers/confirm-split`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...cookie(userId) }, body: JSON.stringify({ eventId, event: { id: eventId, name: 'Jantar', date: Date.now(), items: [], participants: [{ id: 'p1', name: 'Cliente rollback', itemIds: [] }], isCompleted: true, ownerParticipating: false }, customers: [{ id: customerId, name: 'Cliente rollback' }], creates: [{ id: randomUUID(), customerName: 'Nome sem cliente resolvido', amount: 10, description: 'Jantar', dueDate: null }], updates: [] }) });
+    expect(res.status).toBe(400);
+    expect((await query(`SELECT COUNT(*)::int AS total FROM customers WHERE id=$1`, [customerId])).rows[0].total).toBe(0);
+    expect((await query(`SELECT is_completed FROM bill_events WHERE id=$1`, [eventId])).rows[0].is_completed).toBe(false);
+    expect((await query(`SELECT COUNT(*)::int AS total FROM transactions WHERE event_id=$1`, [eventId])).rows[0].total).toBe(0);
+  });
+
+  it('conta apenas clientes ativos e não apagados no cadastro manual', async () => {
+    const userId = await userOf();
+    for (let n = 0; n < 21; n += 1) await query(`INSERT INTO customers (id,owner_user_id,name,phone,is_active,deleted_at) VALUES ($1,$2,$3,'', $4, $5)`, [randomUUID(), userId, `C${n}`, n < 19, n === 20 ? new Date() : null]);
+    const res = await fetch(`${baseUrl}/api/customers`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...cookie(userId) }, body: JSON.stringify({ name: 'Nova pessoa', phone: '11988887777' }) });
+    expect(res.status).toBe(201);
+  });
+
+  it('bloqueia novos lançamentos para cliente inativo, também pela contraparte vinculada', async () => {
+    const ownerId = await userOf();
+    const linkedId = await userOf();
+    const customerId = randomUUID();
+    await query(`INSERT INTO customers (id,owner_user_id,linked_user_id,name,phone,is_active) VALUES ($1,$2,$3,'Inativo','',FALSE)`, [customerId, ownerId, linkedId]);
+    for (const actorId of [ownerId, linkedId]) {
+      const res = await fetch(`${baseUrl}/api/transactions`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...cookie(actorId) }, body: JSON.stringify({ customer_id: customerId, type: actorId === ownerId ? 'DEBT' : 'PAYMENT', amount: 10, description: 'Teste inativo' }) });
+      expect(res.status).toBe(409);
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe('INACTIVE_CUSTOMER');
+    }
+    expect((await query(`SELECT COUNT(*)::int AS total FROM transactions WHERE customer_id=$1`, [customerId])).rows[0].total).toBe(0);
+  });
+
+  it('importação aplica o teto aos clientes ativos não apagados', async () => {
+    const userId = await userOf();
+    for (let n = 0; n < 21; n += 1) await query(`INSERT INTO customers (id,owner_user_id,name,phone,is_active) VALUES ($1,$2,$3,'',$4)`, [randomUUID(), userId, `C${n}`, n < 20]);
+    const newId = randomUUID();
+    const res = await fetch(`${baseUrl}/api/sync/import`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...cookie(userId) }, body: JSON.stringify({ customers: [{ id: newId, name: 'Importado', phone: '' }], transactions: [] }) });
+    expect(res.status).toBe(403);
+    expect((await query(`SELECT COUNT(*)::int AS total FROM customers WHERE id=$1`, [newId])).rows[0].total).toBe(0);
+  });
+
+  it('inativar libera uma vaga e reativar sem vaga é recusado', async () => {
+    const userId = await userOf();
+    const linkedUser = await userOf();
+    const ids: string[] = [];
+    for (let n = 0; n < 20; n += 1) {
+      const id = randomUUID(); ids.push(id);
+      await query(`INSERT INTO customers (id,owner_user_id,linked_user_id,name,phone) VALUES ($1,$2,$3,$4,'')`, [id, userId, n === 0 ? linkedUser : null, `C${n}`]);
+    }
+    const historicalTx = randomUUID();
+    await query(`INSERT INTO transactions (id,customer_id,owner_user_id,type,status,amount) VALUES ($1,$2,$3,'DEBT','CONFIRMED',25)`, [historicalTx, ids[0], userId]);
+    const inactivate = await fetch(`${baseUrl}/api/customers/${ids[0]}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...cookie(userId) }, body: JSON.stringify({ isActive: false }) });
+    expect(inactivate.status).toBe(200);
+    expect((await query(`SELECT COUNT(*)::int AS total FROM transactions WHERE id=$1 AND customer_id=$2`, [historicalTx, ids[0]])).rows[0].total).toBe(1);
+    const newCustomer = await fetch(`${baseUrl}/api/customers`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...cookie(userId) }, body: JSON.stringify({ name: 'Nova vaga', phone: '11777776666' }) });
+    expect(newCustomer.status).toBe(201);
+    const activate = await fetch(`${baseUrl}/api/customers/${ids[0]}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...cookie(userId) }, body: JSON.stringify({ isActive: true }) });
+    expect(activate.status).toBe(403);
+  });
+
+  it('bloqueia exclusão de cliente vinculado e mantém exclusão lógica de cliente sem conta', async () => {
+    const userId = await userOf();
+    const linkedUser = await userOf();
+    const linkedId = randomUUID();
+    const acceptedInviteId = randomUUID();
+    const plainId = randomUUID();
+    await query(`INSERT INTO customers (id,owner_user_id,linked_user_id,name,phone) VALUES ($1,$2,$3,'Vinculado','')`, [linkedId, userId, linkedUser]);
+    await query(`INSERT INTO customers (id,owner_user_id,name,phone) VALUES ($1,$2,'Convite aceito','')`, [acceptedInviteId, userId]);
+    await query(`INSERT INTO customer_invites (customer_id,status) VALUES ($1,'used')`, [acceptedInviteId]);
+    await query(`INSERT INTO customers (id,owner_user_id,name,phone) VALUES ($1,$2,'Local','')`, [plainId, userId]);
+    const blocked = await fetch(`${baseUrl}/api/customers/${linkedId}`, { method: 'DELETE', headers: cookie(userId) });
+    expect(blocked.status).toBe(409);
+    const acceptedInviteBlocked = await fetch(`${baseUrl}/api/customers/${acceptedInviteId}`, { method: 'DELETE', headers: cookie(userId) });
+    expect(acceptedInviteBlocked.status).toBe(409);
+    expect((await query(`SELECT deleted_at FROM customers WHERE id=$1`, [linkedId])).rows[0].deleted_at).toBeNull();
+    const allowed = await fetch(`${baseUrl}/api/customers/${plainId}`, { method: 'DELETE', headers: cookie(userId) });
+    expect(allowed.status).toBe(200);
+    expect((await query(`SELECT deleted_at IS NOT NULL AS deleted FROM customers WHERE id=$1`, [plainId])).rows[0].deleted).toBe(true);
+  });
+
+  it('confirma rateio acima do limite sem gravar clientes, evento ou lançamentos', async () => {
+    const userId = await userOf();
+    for (let n = 0; n < 20; n += 1) await query(`INSERT INTO customers (id,owner_user_id,name,phone) VALUES ($1,$2,$3,'')`, [randomUUID(), userId, `C${n}`]);
+    const eventId = randomUUID();
+    await query(`INSERT INTO bill_events (id,owner_user_id,name,event_date,items,participants,is_completed,owner_participating) VALUES ($1,$2,'Jantar',NOW(),'[]','[]',FALSE,FALSE)`, [eventId, userId]);
+    const customerId = randomUUID();
+    const res = await fetch(`${baseUrl}/api/customers/confirm-split`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...cookie(userId) }, body: JSON.stringify({ eventId, event: { id: eventId, name: 'Jantar', date: Date.now(), items: [], participants: [{ id: 'p1', name: 'Cliente novo', itemIds: [] }], isCompleted: true, ownerParticipating: false }, customers: [{ id: customerId, name: 'Cliente novo' }], creates: [{ id: randomUUID(), customerName: 'Cliente novo', amount: 10, description: 'Jantar', dueDate: null }], updates: [] }) });
+    expect(res.status).toBe(403);
+    expect((await query(`SELECT COUNT(*)::int AS total FROM customers WHERE id=$1`, [customerId])).rows[0].total).toBe(0);
+    expect((await query(`SELECT is_completed FROM bill_events WHERE id=$1`, [eventId])).rows[0].is_completed).toBe(false);
+    expect((await query(`SELECT COUNT(*)::int AS total FROM transactions WHERE event_id=$1`, [eventId])).rows[0].total).toBe(0);
+  });
+
+  it('aplica a exceção do dono do evento somente quando ele participa', async () => {
+    const userId = await userOf();
+    const ownerIncludedId = randomUUID();
+    const ownerExcludedId = randomUUID();
+    const people = Array.from({ length: 21 }, (_, index) => ({ id: `p${index}`, name: `Pessoa ${index}`, itemIds: [], ...(index === 0 ? { isOwner: true } : {}) }));
+    await query(`INSERT INTO bill_events (id,owner_user_id,name,event_date,items,participants,is_completed,owner_participating) VALUES ($1,$2,'Inclui dono',NOW(),'[]',$3::jsonb,FALSE,TRUE),($4,$2,'Sem dono',NOW(),'[]',$3::jsonb,FALSE,FALSE)`, [ownerIncludedId, userId, JSON.stringify(people), ownerExcludedId]);
+    const headers = { 'Content-Type': 'application/json', ...cookie(userId) };
+    const accepted = await fetch(`${baseUrl}/api/customers/split-participants`, { method: 'POST', headers, body: JSON.stringify({ eventId: ownerIncludedId, names: [] }) });
+    const rejected = await fetch(`${baseUrl}/api/customers/split-participants`, { method: 'POST', headers, body: JSON.stringify({ eventId: ownerExcludedId, names: [] }) });
+    expect(accepted.status).toBe(200);
+    expect(rejected.status).toBe(403);
+    const confirmId = randomUUID();
+    await query(`INSERT INTO bill_events (id,owner_user_id,name,event_date,items,participants,is_completed,owner_participating) VALUES ($1,$2,'Confirma com anfitrião',NOW(),'[]','[]',FALSE,TRUE)`, [confirmId, userId]);
+    const confirmBody = (id: string, ownerParticipating: boolean) => ({ eventId: id, event: { id, name: 'Confirmação', date: Date.now(), items: [], participants: people, isCompleted: true, ownerParticipating }, customers: [], creates: [], updates: [] });
+    const confirmAccepted = await fetch(`${baseUrl}/api/customers/confirm-split`, { method: 'POST', headers, body: JSON.stringify(confirmBody(confirmId, true)) });
+    expect(confirmAccepted.status).toBe(200);
+    const rejectId = randomUUID();
+    await query(`INSERT INTO bill_events (id,owner_user_id,name,event_date,items,participants,is_completed,owner_participating) VALUES ($1,$2,'Confirma sem anfitrião',NOW(),'[]','[]',FALSE,FALSE)`, [rejectId, userId]);
+    const confirmRejected = await fetch(`${baseUrl}/api/customers/confirm-split`, { method: 'POST', headers, body: JSON.stringify(confirmBody(rejectId, false)) });
+    expect(confirmRejected.status).toBe(403);
   });
 });

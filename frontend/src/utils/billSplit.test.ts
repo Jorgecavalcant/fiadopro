@@ -43,6 +43,7 @@ describe('participantes do rateio', () => {
     expect(hasValidSplitParticipants(participants)).toBe(true);
     expect(getNewSplitCustomerNames(participants, ['Ana', 'José Silva'])).toEqual(['Pessoa Nova']);
     expect(findSplitCustomerId('ana', [{ id: 'ana-id', name: 'Ana' }])).toBe('ana-id');
+    expect(findSplitCustomerId('ana', [{ id: 'ana-id', name: 'Ana', isActive: false }])).toBeUndefined();
   });
 });
 

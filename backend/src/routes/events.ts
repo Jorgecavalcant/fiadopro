@@ -23,7 +23,7 @@ const Participant = z.object({
   itemIds: z.array(z.string().max(100)).max(500),
   isOwner: z.boolean().optional(),
 }).strict();
-const Event = z.object({
+export const EventSchema = z.object({
   id: z.string().uuid(),
   name: z.string().min(1).max(255),
   date: z.number().finite(),
@@ -33,7 +33,7 @@ const Event = z.object({
   ownerParticipating: z.boolean(),
   splitDirty: z.boolean().optional(),
 }).strict();
-const ImportSchema = z.object({ events: z.array(Event).max(200) }).strict();
+const ImportSchema = z.object({ events: z.array(EventSchema).max(200) }).strict();
 
 function toClient(row: Record<string, unknown>) {
   return {
@@ -47,19 +47,19 @@ function toClient(row: Record<string, unknown>) {
     splitDirty: row.split_dirty,
   };
 }
-function values(event: z.infer<typeof Event>, ownerId: string) {
+function values(event: z.infer<typeof EventSchema>, ownerId: string) {
   return [event.id, ownerId, event.name, new Date(event.date), JSON.stringify(event.items), JSON.stringify(event.participants), event.isCompleted, event.ownerParticipating, event.splitDirty ?? false];
 }
-async function assertParticipantLimit(userId: string, events: z.infer<typeof Event>[]) {
+async function assertParticipantLimit(userId: string, events: z.infer<typeof EventSchema>[]) {
   const plan = await getUserPlan(userId);
   const max = maxFor(plan, 'participants');
-  const participantCount = (event: z.infer<typeof Event>) =>
+  const participantCount = (event: z.infer<typeof EventSchema>) =>
     event.participants.length - (event.ownerParticipating && event.participants.some((participant) => participant.isOwner) ? 1 : 0);
   if (max !== null && events.some((event) => participantCount(event) > max)) {
     throw new ApiError(403, `Seu plano permite até ${max} participantes por evento.`, 'PLAN_LIMIT');
   }
 }
-async function save(event: z.infer<typeof Event>, ownerId: string) {
+async function save(event: z.infer<typeof EventSchema>, ownerId: string) {
   return query(
     `INSERT INTO bill_events (id, owner_user_id, name, event_date, items, participants, is_completed, owner_participating, split_dirty)
      VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8,$9)
@@ -78,7 +78,7 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
 });
 router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const event = Event.parse(req.body);
+    const event = EventSchema.parse(req.body);
     await assertParticipantLimit(req.user!.sub, [event]);
     const existing = await query('SELECT id FROM bill_events WHERE id=$1 AND owner_user_id=$2 AND deleted_at IS NULL', [event.id, req.user!.sub]);
     if (existing.rows[0]) return next(new ApiError(409, 'Evento já existe', 'EVENT_EXISTS'));
@@ -101,7 +101,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
 });
 router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const event = Event.parse({ ...req.body, id: req.params.id });
+    const event = EventSchema.parse({ ...req.body, id: req.params.id });
     await assertParticipantLimit(req.user!.sub, [event]);
     const result = await save(event, req.user!.sub);
     if (!result.rows[0]) return next(new ApiError(404, 'Evento não encontrado', 'NOT_FOUND'));

@@ -1,10 +1,11 @@
 import { Router, Response, NextFunction, json } from 'express';
 import { z } from 'zod';
-import { query } from '../config/database.js';
+import { getClient } from '../config/database.js';
 import { requireAuth, AuthRequest } from '../middleware/auth.js';
 import { ApiError } from '../middleware/errorHandler.js';
 import { linkCustomer } from '../services/linking.js';
 import { assertCanAddCustomers } from '../services/planLimits.js';
+import { getUserPlan } from '../services/plans.js';
 import {
   activeCustomerWithSamePhone,
   activeCustomerWithSameEmail,
@@ -71,13 +72,19 @@ const ImportSchema = z.object({
  * Histórico local importa como CONFIRMED (pré-datava o fluxo de aprovação).
  */
 router.post('/import', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  const plan = await getUserPlan(req.user!.sub);
+  const client = await getClient();
+  let transactionOpen = false;
   try {
     const body = ImportSchema.parse(req.body);
     const userId = req.user!.sub;
-    const incomingIds = body.customers.map((c) => c.id);
+    await client.query('BEGIN');
+    transactionOpen = true;
+    await client.query('SELECT id FROM users WHERE id=$1 FOR UPDATE', [userId]);
+    const incomingIds = [...new Set(body.customers.map((c) => c.id))];
     let already = 0;
     if (incomingIds.length > 0) {
-      const found = await query(
+      const found = await client.query(
         `SELECT COUNT(*)::int AS total
            FROM customers
           WHERE owner_user_id = $1 AND id = ANY($2::uuid[])`,
@@ -85,7 +92,7 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
       );
       already = Number(found.rows[0]?.total ?? 0);
     }
-    await assertCanAddCustomers(userId, incomingIds.length - already);
+    await assertCanAddCustomers(userId, incomingIds.length - already, plan, (sql, params) => client.query(sql, params));
     let customersImported = 0;
     let transactionsImported = 0;
     const rejected: { id: string; code: string; message: string; existingCustomerId: string }[] =
@@ -93,7 +100,8 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
     const creditConfirmationRequired: string[] = [];
 
     for (const c of body.customers) {
-      const duplicateEmail = await activeCustomerWithSameEmail(userId, c.email, c.id);
+      const sameQuery = (sql: string, params?: unknown[]) => client.query(sql, params);
+      const duplicateEmail = await activeCustomerWithSameEmail(userId, c.email, c.id, sameQuery);
       if (duplicateEmail) {
         rejected.push({
           id: c.id,
@@ -104,7 +112,7 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
         continue;
       }
 
-      const duplicate = await activeCustomerWithSamePhone(userId, c.phone, c.id);
+      const duplicate = await activeCustomerWithSamePhone(userId, c.phone, c.id, sameQuery);
       if (duplicate) {
         const error = duplicatePhoneError(duplicate);
         rejected.push({
@@ -115,7 +123,7 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
         });
         continue;
       }
-      const r = await query(
+      const r = await client.query(
         `INSERT INTO customers (id, owner_user_id, name, phone, email, pix_key, trusted, overpayment_strategy, notes, score, created_at)
          VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, FALSE), COALESCE($8, 'RETURN'), COALESCE($9::jsonb, '[]'::jsonb), $10, COALESCE($11, NOW()))
          ON CONFLICT (id) DO NOTHING`,
@@ -137,7 +145,7 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
     }
 
     const ownedIds = new Set<string>(
-      (await query(`SELECT id FROM customers WHERE owner_user_id = $1`, [userId])).rows.map(
+      (await client.query(`SELECT id FROM customers WHERE owner_user_id = $1 AND deleted_at IS NULL`, [userId])).rows.map(
         (r: { id: string }) => r.id,
       ),
     );
@@ -145,7 +153,7 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
     for (const t of body.transactions) {
       if (!ownedIds.has(t.customerId)) continue; // nunca importar contra cliente de outro dono
       if (t.type === 'PAYMENT') {
-        const bal = await query(
+        const bal = await client.query(
           `SELECT ${confirmedBalanceExpr()} AS balance
              FROM transactions
             WHERE customer_id = $1`,
@@ -158,7 +166,7 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
           continue;
         }
       }
-      const r = await query(
+      const r = await client.query(
         `WITH imported AS (
          INSERT INTO transactions (id, customer_id, owner_user_id, created_by_user_id, type, status, amount, description,
                                    occurred_at, due_date, payment_method, attachment,
@@ -192,6 +200,9 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
       transactionsImported += r.rowCount ?? 0;
     }
 
+    await client.query('COMMIT');
+    transactionOpen = false;
+
     // Vínculo dos clientes recém-importados (best-effort, não bloqueia a resposta)
     for (const c of body.customers) {
       try {
@@ -209,10 +220,11 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
       creditConfirmationRequired,
     });
   } catch (err) {
+    if (transactionOpen) await client.query('ROLLBACK').catch(() => undefined);
     if (err instanceof z.ZodError)
       return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
     next(err);
-  }
+  } finally { client.release(); }
 });
 
 export default router;

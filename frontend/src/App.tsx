@@ -134,6 +134,8 @@ import {
   cancelTransaction,
   saveCustomerToServer,
   resolveSplitParticipants,
+  updateCustomerActiveStatus,
+  confirmSplitAtomically,
 } from './services/syncService';
 import {
   STORAGE_KEY,
@@ -1455,10 +1457,6 @@ const EventDetailView = ({
     }
     const newCustomers = resolvedCustomers.filter((customer) => !customers.some((current: Customer) => current.id === customer.id));
     const resolvedEvent = { ...event, participants: finalParticipants };
-    setParticipantSearch({});
-    setCustomers((previous: Customer[]) => [...previous, ...newCustomers.filter((customer) => !previous.some((current) => findSplitCustomerId(customer.name, [current])))]);
-    setEvents((previous: BillEvent[]) => previous.map((current) => current.id === event.id ? resolvedEvent : current));
-    setConfirmSplit(false);
     const chosenDue = brDateInputToTimestamp(splitDueDate);
     const wasAlreadyConfirmed = event.isCompleted;
     // Um item por participante com valor a pagar — usado por planEventSplitRecords para
@@ -1512,6 +1510,48 @@ const EventDetailView = ({
         .filter((id): id is string => Boolean(id)),
     );
 
+    const createdTransactions: Transaction[] = txPlan.creates.map((c) => ({
+      id: generateId(), customerId: c.customerId, amount: c.amount, type: 'DEBT',
+      description: c.description, timestamp: Date.now(), eventId: event.id,
+      status: resolvedCustomers.find((customer: Customer) => customer.id === c.customerId)?.linkedUserId ? 'PENDING' : 'CONFIRMED',
+      ...(chosenDue ? { dueDate: chosenDue } : {}),
+    }));
+    const transactionUpdates = txPlan.updates.map((update) => ({
+      id: update.id, amount: update.amount, description: update.description,
+      dueDate: chosenDue ?? transactions.find((tx: Transaction) => tx.id === update.id)?.dueDate ?? null,
+    }));
+    const syncError = await confirmSplitAtomically({
+      eventId: event.id,
+      event: { ...resolvedEvent, isCompleted: true, splitDirty: false },
+      customers: newCustomers,
+      creates: createdTransactions.map((transaction) => ({
+        id: transaction.id,
+        customerName: resolvedCustomers.find((customer: Customer) => customer.id === transaction.customerId)?.name ?? '',
+        amount: transaction.amount,
+        description: transaction.description,
+        dueDate: transaction.dueDate ?? null,
+      })),
+      updates: transactionUpdates,
+      syncedTransactions: [
+        ...transactions.map((transaction: Transaction) => {
+          const update = txPlan.updates.find((item) => item.id === transaction.id);
+          return update ? { ...transaction, amount: update.amount, description: update.description, ...(chosenDue ? { dueDate: chosenDue } : {}) } : transaction;
+        }).filter((transaction: Transaction) => txPlan.updates.some((item) => item.id === transaction.id)),
+        ...createdTransactions,
+      ],
+    });
+    if (syncError) {
+      setConfirmSplit(false);
+      confirmSplitInFlight.current = false;
+      setConfirmSplitBusy(false);
+      showToast(syncError);
+      return;
+    }
+    setParticipantSearch({});
+    setCustomers((previous: Customer[]) => [...previous, ...newCustomers.filter((customer) => !previous.some((current) => findSplitCustomerId(customer.name, [current])))]);
+    setEvents((previous: BillEvent[]) => previous.map((current) => current.id === event.id ? { ...resolvedEvent, isCompleted: true, splitDirty: false } : current));
+    setConfirmSplit(false);
+
     // Atualizar todos os estados
     setTransactions((prev: Transaction[]) => {
       const updatesById = new Map(txPlan.updates.map((u) => [u.id, u]));
@@ -1525,18 +1565,7 @@ const EventDetailView = ({
           ...(chosenDue ? { dueDate: chosenDue } : {}),
         };
       });
-      const created: Transaction[] = txPlan.creates.map((c) => ({
-        id: generateId(),
-        customerId: c.customerId,
-        amount: c.amount,
-        type: 'DEBT',
-        description: c.description,
-        timestamp: Date.now(),
-        eventId: event.id,
-        status: 'CONFIRMED',
-        ...(chosenDue ? { dueDate: chosenDue } : {}),
-      }));
-      return created.length > 0 ? [...mapped, ...created] : mapped;
+      return createdTransactions.length > 0 ? [...mapped, ...createdTransactions] : mapped;
     });
 
     setDebts((prev: Debt[]) => {
@@ -2675,7 +2704,7 @@ const CustomerDetailView = ({
             <button type="button" aria-label="Editar" onClick={() => setIsEditCustomerModalOpen()}>
               <Edit3 size={18} strokeWidth={1.5} />
             </button>
-            <button
+            {!selectedCustomer.linkedUserId && <button
               type="button"
               aria-label="Excluir"
               onClick={async () => {
@@ -2683,7 +2712,7 @@ const CustomerDetailView = ({
               }}
             >
               <Trash2 size={18} strokeWidth={1.5} />
-            </button>
+            </button>}
           </>
         ) : undefined}
       />
@@ -2707,7 +2736,9 @@ const CustomerDetailView = ({
       {inviteOpen && !selectedCustomer.isCounterpart && (
         <CustomerInvitePanel customer={selectedCustomer} onClose={() => setInviteOpen(false)} />
       )}
-      {selectedCustomer.counterpartClosed ? (
+      {selectedCustomer.isActive === false ? (
+        <p role="status" className="fp-customer-inactive-notice">Cliente inativo. Reative-o para registrar novos lançamentos.</p>
+      ) : selectedCustomer.counterpartClosed ? (
         <p style={{ margin: 0, fontSize: 13, color: 'var(--fp-warn-text)' }}>conta encerrada</p>
       ) : selectedCustomer.isCounterpart ? (
         <div className="fp-shortcuts fp-detail-actions">
@@ -3953,7 +3984,7 @@ const App: React.FC = () => {
   }, [customers, transactions]);
 
   const merchantCustomersWithBalance = useMemo(
-    () => customersWithBalance.filter((customer) => !customer.isCounterpart),
+    () => customersWithBalance.filter((customer) => !customer.isCounterpart && customer.isActive !== false),
     [customersWithBalance],
   );
   const merchantCustomerIds = useMemo(
@@ -3971,7 +4002,7 @@ const App: React.FC = () => {
     [customersWithBalance],
   );
 
-  const canAddCustomer = () => customers.length < plan.maxCustomers;
+  const canAddCustomer = () => customers.filter((customer) => !customer.isCounterpart && customer.isActive !== false).length < plan.maxCustomers;
 
   const showPlanLimit = (kind: 'clientes' | 'eventos' | 'participantes', max: number) => {
     if (!Number.isFinite(max)) return;
@@ -5062,6 +5093,16 @@ const App: React.FC = () => {
               onNew={() => setIsCustomerModalOpen(true)}
               formatCurrency={formatCurrency}
               planLimit={plan.maxCustomers}
+              onToggleActive={async (customer) => {
+                const isActive = customer.isActive === false;
+                const result = await updateCustomerActiveStatus(customer.id, isActive);
+                if (result.error) {
+                  showToast(result.error);
+                  return;
+                }
+                setCustomers((previous) => previous.map((item) => item.id === customer.id ? { ...item, isActive } : item));
+                showToast(isActive ? 'Cliente reativado.' : 'Cliente inativado. O histórico foi preservado.');
+              }}
             />
           )}
           {(activeView === AppView.CUSTOMER_DETAIL || (isTransactionModalOpen && pendingQuickTransactionOpen.current)) && (
