@@ -7,11 +7,13 @@ export type Plan = SellablePlan | 'ADMIN';
 /** Dias do teste grátis. Só o admin concede, uma vez por pessoa (coluna trial_used_at). */
 export const TRIAL_DAYS = 14;
 
-/**
- * Preço do Pro em reais. Fonte única da cobrança.
- * A variável ASAAS_PRO_PRICE não altera este número.
- */
-export const PRO_MONTHLY_PRICE = 30;
+/** Preços em centavos, fonte de verdade do catálogo do PRO. */
+export const PRO_MONTHLY_PRICE_CENTS = 2796;
+export const PRO_ANNUAL_PRICE_CENTS = 21552;
+export const PRO_MONTHLY_PRICE = PRO_MONTHLY_PRICE_CENTS / 100;
+export const PRO_ANNUAL_SAVINGS_PERCENT = Math.round(
+  (1 - PRO_ANNUAL_PRICE_CENTS / (PRO_MONTHLY_PRICE_CENTS * 12)) * 100,
+);
 
 /** Referência interna do Enterprise. Não vai para a API nem para o checkout. */
 export const ENTERPRISE_REFERENCE_PRICE = 97;
@@ -50,8 +52,20 @@ export interface PlanRow {
 }
 
 /** Preço que o site pode mostrar. Enterprise fica de fora. */
-export function publicPlanPrices(): { free: 0; pro: number } {
-  return { free: 0, pro: PRO_MONTHLY_PRICE };
+export function publicPlanPrices(): {
+  free: 0;
+  pro: number;
+  monthly: number;
+  annual: number;
+  annualSavingsPercent: number;
+} {
+  return {
+    free: 0,
+    pro: PRO_MONTHLY_PRICE,
+    monthly: PRO_MONTHLY_PRICE,
+    annual: PRO_ANNUAL_PRICE_CENTS / 100,
+    annualSavingsPercent: PRO_ANNUAL_SAVINGS_PERCENT,
+  };
 }
 
 /** Regra de anúncio. A peça em si é a fase seguinte. */
@@ -74,7 +88,10 @@ function asSellable(value: string | null | undefined): SellablePlan | null {
 
 function duePlan(row: PlanRow): SellablePlan {
   const plan = asSellable(row.plan);
-  if (!plan || row.status !== 'active') return 'FREE';
+  if (!plan) return 'FREE';
+  const retainedPaidAccess =
+    (row.status === 'past_due' || row.status === 'canceled') && isFuture(row.current_period_end);
+  if (row.status !== 'active' && !retainedPaidAccess) return 'FREE';
   if (row.current_period_end && !isFuture(row.current_period_end)) return 'FREE';
   return plan;
 }

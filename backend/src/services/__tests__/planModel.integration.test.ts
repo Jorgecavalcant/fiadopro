@@ -118,7 +118,7 @@ beforeAll(async () => {
   await applyBillingBase();
   await applySqlFile('008_billing_cancel.sql');
   await applySqlFile('013_plan_model.sql');
-  await applySqlFile('013_plan_model.sql');
+  await applySqlFile('025_stripe_billing.sql');
 
   const app = express();
   app.use(express.json());
@@ -158,7 +158,13 @@ describe('modelo de plano no banco local', () => {
     };
     expect(res.status).toBe(200);
     expect(body.plan).toBe('PRO');
-    expect(body.prices).toEqual({ free: 0, pro: 30 });
+    expect(body.prices).toEqual({
+      free: 0,
+      pro: 27.96,
+      monthly: 27.96,
+      annual: 215.52,
+      annualSavingsPercent: 36,
+    });
     expect(body.adPolicy).toBe('local_sponsor');
     expect(body.maxReportMonths).toBe(12);
     expect(body.prices).not.toHaveProperty('enterprise');

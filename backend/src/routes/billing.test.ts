@@ -1,385 +1,326 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Response } from 'express';
 
 const queryMock = vi.fn();
-
+const clientQuery = vi.fn();
+const clientRelease = vi.fn();
+const getClient = vi.fn();
+const createCheckout = vi.fn();
+const createPortal = vi.fn();
+const verifyStripeEvent = vi.fn();
+const retrieveSubscription = vi.fn();
+const expireCheckoutSession = vi.fn();
 vi.mock('../config/database.js', () => ({
   query: (...args: unknown[]) => queryMock(...args),
-  getClient: async () => ({
-    query: (...args: unknown[]) => queryMock(...args),
-    release() {},
+  getClient: () => getClient(),
+}));
+vi.mock('../services/paymentProvider.js', () => ({
+  getBillingProvider: () => ({ createCheckout, createPortal }),
+}));
+vi.mock('../services/stripe.js', () => ({
+  verifyStripeEvent: (...args: unknown[]) => verifyStripeEvent(...args),
+  expireCheckoutSession: (...args: unknown[]) => expireCheckoutSession(...args),
+  stripeClient: () => ({
+    subscriptions: { retrieve: (...args: unknown[]) => retrieveSubscription(...args) },
   }),
 }));
-
-vi.mock('../services/asaas.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../services/asaas.js')>();
-  return {
-    ...actual,
-    createCustomer: vi.fn(),
-    createSubscription: vi.fn(),
-    getSubscription: vi.fn(),
-    cancelSubscription: vi.fn(),
-  };
-});
-
+vi.mock('../services/plans.js', () => ({
+  adPolicyFor: () => 'fullscreen_and_top',
+  getUserPlan: vi.fn().mockResolvedValue('FREE'),
+  maxReportMonths: () => 6,
+  publicPlanPrices: () => ({
+    free: 0,
+    pro: 27.96,
+    monthly: 27.96,
+    annual: 215.52,
+    annualSavingsPercent: 36,
+  }),
+}));
 import {
-  webhookHandler,
-  subscribeHandler,
-  cancelHandler,
-  classifyBillingEvent,
-  timingSafeEqualString,
-  isValidCpfCnpj,
+  checkoutHandler,
+  getStatusHandler,
+  portalHandler,
+  stripeWebhookHandler,
 } from './billing.js';
-import * as asaasService from '../services/asaas.js';
 
-function fakeRes(): Response {
+function response(): Response {
   const res: Partial<Response> = {};
   res.status = vi.fn().mockReturnValue(res);
   res.json = vi.fn().mockReturnValue(res);
   return res as Response;
 }
 
-describe('billing — helpers puros', () => {
-  it('classifyBillingEvent: eventos de pagamento confirmado ativam PRO', () => {
-    expect(classifyBillingEvent('PAYMENT_CONFIRMED')).toBe('ACTIVATE');
-    expect(classifyBillingEvent('PAYMENT_RECEIVED')).toBe('ACTIVATE');
-  });
+const user = { sub: '00000000-0000-4000-8000-000000000001', email: 'fake@example.test' };
 
-  it('classifyBillingEvent: overdue/refunded/deleted desativam PRO', () => {
-    expect(classifyBillingEvent('PAYMENT_OVERDUE')).toBe('DEACTIVATE');
-    expect(classifyBillingEvent('PAYMENT_REFUNDED')).toBe('DEACTIVATE');
-    expect(classifyBillingEvent('SUBSCRIPTION_DELETED')).toBe('DEACTIVATE');
-  });
-
-  it('classifyBillingEvent: eventos desconhecidos nao alteram plano', () => {
-    expect(classifyBillingEvent('PAYMENT_CREATED')).toBeNull();
-  });
-
-  it('timingSafeEqualString: aceita token correto e recusa incorreto/ausente', () => {
-    expect(timingSafeEqualString('segredo-123', 'segredo-123')).toBe(true);
-    expect(timingSafeEqualString('errado', 'segredo-123')).toBe(false);
-    expect(timingSafeEqualString(undefined, 'segredo-123')).toBe(false);
-    expect(timingSafeEqualString('segredo-123', undefined)).toBe(false);
-    // tamanhos diferentes tambem devem ser recusados (sem lancar excecao)
-    expect(timingSafeEqualString('a', 'muito-mais-longo')).toBe(false);
-  });
-
-  it('isValidCpfCnpj: aceita 11 ou 14 digitos, recusa o resto', () => {
-    expect(isValidCpfCnpj('123.456.789-00')).toBe(true);
-    expect(isValidCpfCnpj('12.345.678/0001-00')).toBe(true);
-    expect(isValidCpfCnpj('123')).toBe(false);
-  });
-});
-
-describe('billing — webhookHandler', () => {
+describe('billing Stripe routes', () => {
   beforeEach(() => {
-    queryMock.mockReset();
-    process.env.ASAAS_WEBHOOK_TOKEN = 'webhook-secret-token';
+    vi.clearAllMocks();
+    process.env.STRIPE_PRO_MONTHLY_PRICE_ID = 'price_test_monthly';
+    process.env.STRIPE_PRO_ANNUAL_PRICE_ID = 'price_test_annual';
+    getClient.mockResolvedValue({ query: clientQuery, release: clientRelease });
+    retrieveSubscription.mockImplementation(async (id: string) => ({
+      id,
+      customer: 'cus_fake_001',
+      status: 'active',
+      current_period_end: 1900864000,
+      items: { data: [{ price: { id: 'price_test_monthly' } }] },
+    }));
   });
 
-  it('recusa quando o token do header esta incorreto', async () => {
-    const req: any = { headers: { 'asaas-access-token': 'token-errado' }, body: {} };
-    const res = fakeRes();
-
-    await webhookHandler(req, res);
-
-    expect(res.status).toHaveBeenCalledWith(401);
-    expect(queryMock).not.toHaveBeenCalled();
-  });
-
-  it('recusa quando o header esta ausente', async () => {
-    const req: any = { headers: {}, body: {} };
-    const res = fakeRes();
-
-    await webhookHandler(req, res);
-
-    expect(res.status).toHaveBeenCalledWith(401);
-  });
-
-  it('responde 503 quando ASAAS_WEBHOOK_TOKEN nao esta configurado no servidor', async () => {
-    delete process.env.ASAAS_WEBHOOK_TOKEN;
-    const req: any = { headers: { 'asaas-access-token': 'qualquer' }, body: {} };
-    const res = fakeRes();
-
-    await webhookHandler(req, res);
-
-    expect(res.status).toHaveBeenCalledWith(503);
-    process.env.ASAAS_WEBHOOK_TOKEN = 'webhook-secret-token';
-  });
-
-  it('PAYMENT_CONFIRMED com token correto ativa PRO com validade de 32 dias', async () => {
-    queryMock
-      .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [{ event_id: 'evt_1' }] })
-      .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [] });
-    const req: any = {
-      headers: { 'asaas-access-token': 'webhook-secret-token' },
-      body: { id: 'evt_1', event: 'PAYMENT_CONFIRMED', payment: { subscription: 'sub_1' } },
-    };
-    const res = fakeRes();
-
-    await webhookHandler(req, res);
-
-    expect(res.status).toHaveBeenCalledWith(200);
-    const update = queryMock.mock.calls.find(([sql]) => String(sql).includes("plan = 'PRO'"));
-    expect(update).toBeTruthy();
-    const params = update![1] as unknown[];
-    expect(params[1]).toBe('sub_1');
-    const periodEnd = params[0] as Date;
-    const diffDays = (periodEnd.getTime() - Date.now()) / (24 * 60 * 60 * 1000);
-    expect(diffDays).toBeGreaterThan(31);
-    expect(diffDays).toBeLessThan(33);
-  });
-
-  it('PAYMENT_OVERDUE só corta quando o período pago já acabou', async () => {
-    queryMock
-      .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [{ event_id: 'evt_2' }] })
-      .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [] });
-    const req: any = {
-      headers: { 'asaas-access-token': 'webhook-secret-token' },
-      body: { id: 'evt_2', event: 'PAYMENT_OVERDUE', payment: { subscription: 'sub_2' } },
-    };
-    const res = fakeRes();
-
-    await webhookHandler(req, res);
-
-    expect(res.status).toHaveBeenCalledWith(200);
-    const update = queryMock.mock.calls.find(([sql]) => String(sql).includes('current_period_end'));
-    expect(String(update?.[0])).toContain('current_period_end <= NOW()');
-    expect(update?.[1]).toEqual(['sub_2']);
-  });
-
-  it('SUBSCRIPTION_DELETED volta o plano pago para FREE com status canceled', async () => {
-    queryMock
-      .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [{ event_id: 'evt_3' }] })
-      .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [] });
-    const req: any = {
-      headers: { 'asaas-access-token': 'webhook-secret-token' },
-      body: { id: 'evt_3', event: 'SUBSCRIPTION_DELETED', payment: { subscription: 'sub_3' } },
-    };
-    const res = fakeRes();
-
-    await webhookHandler(req, res);
-
-    const update = queryMock.mock.calls.find(([sql]) => String(sql).includes("plan = 'FREE'"));
-    expect(update?.[1]).toEqual(['canceled', 'sub_3']);
-  });
-
-  it('o mesmo evento na segunda vez não altera o plano de novo', async () => {
-    queryMock
-      .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [{ event_id: 'evt_4' }] })
-      .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [] });
-    const req: any = {
-      headers: { 'asaas-access-token': 'webhook-secret-token' },
-      body: { id: 'evt_4', event: 'PAYMENT_CONFIRMED', payment: { subscription: 'sub_4' } },
-    };
-
-    await webhookHandler(req, fakeRes());
-    await webhookHandler(req, fakeRes());
-
-    const updates = queryMock.mock.calls.filter(([sql]) => String(sql).includes("plan = 'PRO'"));
-    expect(updates).toHaveLength(1);
-  });
-
-  it('erro ao gravar o evento não responde sucesso', async () => {
-    queryMock.mockResolvedValue({ rows: [] });
-    queryMock
-      .mockResolvedValueOnce({ rows: [] })
-      .mockRejectedValueOnce(new Error('banco indisponivel'));
-    const req: any = {
-      headers: { 'asaas-access-token': 'webhook-secret-token' },
-      body: { id: 'evt_err', event: 'PAYMENT_CONFIRMED', payment: { subscription: 'sub_err' } },
-    };
-    const res = fakeRes();
-
-    await webhookHandler(req, res);
-
-    expect(res.status).toHaveBeenCalledWith(500);
-  });
-
-  it('evento sem assinatura vinculada ou desconhecido responde 200 rapido sem tocar o banco', async () => {
-    const req: any = {
-      headers: { 'asaas-access-token': 'webhook-secret-token' },
-      body: { event: 'PAYMENT_CREATED', payment: { subscription: 'sub_5' } },
-    };
-    const res = fakeRes();
-
-    await webhookHandler(req, res);
-
-    expect(res.status).toHaveBeenCalledWith(200);
-    expect(queryMock).not.toHaveBeenCalled();
-  });
-});
-
-describe('billing — subscribeHandler', () => {
-  beforeEach(() => {
-    queryMock.mockReset();
-    vi.mocked(asaasService.createCustomer).mockReset();
-    vi.mocked(asaasService.createSubscription).mockReset();
-    vi.mocked(asaasService.getSubscription).mockReset();
-  });
-
-  it('retorna 400 quando usuario nao tem CPF cadastrado nem enviado no body', async () => {
-    queryMock.mockResolvedValueOnce({
-      rows: [{ id: 'u1', full_name: 'Fulano', email: 'f@x.com', cpf: null }],
+  it('creates monthly and annual checkouts from the allowlisted plan and returns only the hosted URL', async () => {
+    queryMock.mockResolvedValueOnce({ rows: [{ id: user.sub, email: user.email }] });
+    clientQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes('SELECT stripe_subscription_id')) return { rows: [] };
+      if (sql.includes('SELECT plan, stripe_session_id')) return { rows: [] };
+      return { rows: [] };
     });
-    const req: any = { user: { sub: 'u1', email: 'f@x.com' }, body: {} };
-    const res = fakeRes();
-    const next = vi.fn();
-
-    await subscribeHandler(req, res, next);
-
-    expect(next).toHaveBeenCalledTimes(1);
-    const err = next.mock.calls[0][0];
-    expect(err.statusCode).toBe(400);
-    expect(err.code).toBe('CPF_REQUIRED');
-  });
-
-  it('retorna 503 "Pagamentos nao configurados" quando ASAAS_API_KEY ausente (AsaasNotConfiguredError)', async () => {
-    queryMock.mockResolvedValueOnce({
-      rows: [{ id: 'u2', full_name: 'Fulano', email: 'f@x.com', cpf: '12345678900' }],
+    createCheckout.mockResolvedValue({
+      url: 'https://checkout.stripe.test/session',
+      sessionId: 'cs_test_fake',
     });
-    vi.mocked(asaasService.createCustomer).mockRejectedValueOnce(
-      new asaasService.AsaasNotConfiguredError(),
-    );
-    const req: any = { user: { sub: 'u2', email: 'f@x.com' }, body: {} };
-    const res = fakeRes();
+    for (const plan of ['monthly', 'annual']) {
+      if (plan === 'annual')
+        queryMock.mockResolvedValueOnce({ rows: [{ id: user.sub, email: user.email }] });
+      const res = response();
+      await checkoutHandler(
+        { user, body: { plan }, headers: {} } as never,
+        res,
+        (() => undefined) as never,
+      );
+      expect(createCheckout).toHaveBeenLastCalledWith({
+        userId: user.sub,
+        email: user.email,
+        plan,
+      });
+      expect(res.json).toHaveBeenCalledWith({
+        success: true,
+        url: 'https://checkout.stripe.test/session',
+      });
+    }
+  });
+
+  it('rejects checkout for missing accounts or existing subscriptions', async () => {
     const next = vi.fn();
-
-    await subscribeHandler(req, res, next);
-
-    expect(next).toHaveBeenCalledTimes(1);
-    const err = next.mock.calls[0][0];
-    expect(err.statusCode).toBe(503);
-    expect(err.message).toBe('Pagamentos nao configurados');
-  });
-
-  it('cria assinatura com sucesso e retorna invoiceUrl', async () => {
-    queryMock
-      .mockResolvedValueOnce({
-        rows: [{ id: 'u3', full_name: 'Fulano', email: 'f@x.com', cpf: '12345678900' }],
-      }) // SELECT user
-      .mockResolvedValueOnce({ rows: [] }); // SELECT subscriptions (nao existente -> INSERT)
-    vi.mocked(asaasService.createCustomer).mockResolvedValueOnce({ id: 'cus_1' } as any);
-    vi.mocked(asaasService.createSubscription).mockResolvedValueOnce({
-      id: 'sub_1',
-      status: 'PENDING',
-    } as any);
-    vi.mocked(asaasService.getSubscription).mockResolvedValueOnce({
-      id: 'sub_1',
-      status: 'PENDING',
-      invoiceUrl: 'https://asaas.com/i/xyz',
-    } as any);
-    queryMock.mockResolvedValueOnce({ rows: [] }); // INSERT subscriptions
-
-    const req: any = { user: { sub: 'u3', email: 'f@x.com' }, body: {} };
-    const res = fakeRes();
-    const next = vi.fn();
-
-    const previous = process.env.ASAAS_PRO_PRICE;
-    process.env.ASAAS_PRO_PRICE = '19.90';
-    await subscribeHandler(req, res, next);
-    if (previous === undefined) delete process.env.ASAAS_PRO_PRICE;
-    else process.env.ASAAS_PRO_PRICE = previous;
-
-    expect(next).not.toHaveBeenCalled();
-    expect(asaasService.createSubscription).toHaveBeenCalledWith(
-      expect.objectContaining({ value: 30 }),
-    );
-    expect(res.json).toHaveBeenCalledWith(
-      expect.objectContaining({ success: true, invoiceUrl: 'https://asaas.com/i/xyz' }),
-    );
-  });
-});
-
-describe('billing — cancelHandler', () => {
-  beforeEach(() => {
-    queryMock.mockReset();
-    vi.mocked(asaasService.cancelSubscription).mockReset();
-  });
-
-  it('retorna 404 quando o usuario nao tem assinatura vinculada ao Asaas', async () => {
     queryMock.mockResolvedValueOnce({ rows: [] });
-    const req: any = { user: { sub: 'u1' } };
-    const res = fakeRes();
-    const next = vi.fn();
+    await checkoutHandler(
+      { user, body: { plan: 'monthly' }, headers: {} } as never,
+      response(),
+      next,
+    );
+    expect(createCheckout).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ code: 'USER_NOT_FOUND' }));
 
-    await cancelHandler(req, res, next);
-
-    expect(next).toHaveBeenCalledTimes(1);
-    expect(next.mock.calls[0][0].code).toBe('NO_SUBSCRIPTION');
-    expect(asaasService.cancelSubscription).not.toHaveBeenCalled();
+    next.mockClear();
+    queryMock.mockResolvedValueOnce({ rows: [{ id: user.sub, email: user.email }] });
+    clientQuery.mockImplementation(async (sql: string) =>
+      sql.includes('SELECT stripe_subscription_id')
+        ? { rows: [{ stripe_subscription_id: 'sub_fake_existing' }] }
+        : { rows: [] },
+    );
+    await checkoutHandler(
+      { user, body: { plan: 'monthly' }, headers: {} } as never,
+      response(),
+      next,
+    );
+    expect(createCheckout).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ code: 'SUBSCRIPTION_EXISTS' }));
   });
 
-  it('e idempotente: se ja estava cancelada, nao chama o Asaas de novo', async () => {
-    const periodEnd = new Date('2026-08-01T00:00:00Z');
-    queryMock.mockResolvedValueOnce({
-      rows: [
-        { asaas_subscription_id: 'sub_9', current_period_end: periodEnd, canceled_at: new Date() },
-      ],
+  it('rejects unapproved plan IDs before creating a Checkout Session', async () => {
+    const next = vi.fn();
+    await checkoutHandler({ user, body: { plan: 'price_arbitrary' } } as never, response(), next);
+    expect(createCheckout).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalled();
+  });
+
+  it('does not open another account customer portal', async () => {
+    queryMock.mockResolvedValue({ rows: [] });
+    const next = vi.fn();
+    await portalHandler({ user } as never, response(), next);
+    expect(createPortal).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalled();
+  });
+
+  it('omits prices and billing URLs from Android plan status', async () => {
+    queryMock.mockResolvedValue({ rows: [] });
+    const res = response();
+    await getStatusHandler(
+      { user, headers: { 'x-fiado-platform': 'android' } } as never,
+      res,
+      (() => undefined) as never,
+    );
+    const body = vi.mocked(res.json!).mock.calls[0][0] as Record<string, unknown>;
+    expect(body).not.toHaveProperty('prices');
+    expect(body).not.toHaveProperty('url');
+  });
+
+  it('rejects invalid Stripe signatures before database work', async () => {
+    verifyStripeEvent.mockImplementation(() => {
+      throw new Error('bad signature');
     });
-    const req: any = { user: { sub: 'u2' } };
-    const res = fakeRes();
-    const next = vi.fn();
-
-    await cancelHandler(req, res, next);
-
-    expect(asaasService.cancelSubscription).not.toHaveBeenCalled();
-    expect(res.json).toHaveBeenCalledWith(
-      expect.objectContaining({ success: true, currentPeriodEnd: periodEnd }),
-    );
+    const res = response();
+    await stripeWebhookHandler({ body: Buffer.from('{}'), headers: {} } as never, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(getClient).not.toHaveBeenCalled();
   });
 
-  it('cancela no Asaas e marca canceled_at, mantendo current_period_end (carencia)', async () => {
-    const periodEnd = new Date('2026-08-01T00:00:00Z');
-    queryMock
-      .mockResolvedValueOnce({
-        rows: [
-          { asaas_subscription_id: 'sub_10', current_period_end: periodEnd, canceled_at: null },
-        ],
-      })
-      .mockResolvedValueOnce({ rows: [] }); // UPDATE canceled_at
-    vi.mocked(asaasService.cancelSubscription).mockResolvedValueOnce(undefined);
-    const req: any = { user: { sub: 'u3' } };
-    const res = fakeRes();
-    const next = vi.fn();
-
-    await cancelHandler(req, res, next);
-
-    expect(next).not.toHaveBeenCalled();
-    expect(asaasService.cancelSubscription).toHaveBeenCalledWith('sub_10');
-    const [updateSql] = queryMock.mock.calls[1];
-    expect(updateSql).toContain('canceled_at = NOW()');
-    expect(updateSql).not.toContain('plan ='); // nao mexe no plano — a carencia e natural
-    expect(res.json).toHaveBeenCalledWith(
-      expect.objectContaining({ success: true, currentPeriodEnd: periodEnd }),
-    );
-  });
-
-  it('retorna 503 quando Asaas nao esta configurado', async () => {
-    queryMock.mockResolvedValueOnce({
-      rows: [{ asaas_subscription_id: 'sub_11', current_period_end: null, canceled_at: null }],
+  it('activates a valid subscription event and records its event id in the transaction', async () => {
+    verifyStripeEvent.mockReturnValue({
+      id: 'evt_fake_001',
+      type: 'customer.subscription.created',
+      data: {
+        object: {
+          id: 'sub_fake_001',
+          customer: 'cus_fake_001',
+          status: 'trialing',
+          current_period_start: 1900000000,
+          current_period_end: 1900864000,
+          metadata: { internal_user_id: user.sub },
+          items: { data: [{ price: { id: 'price_test_monthly' } }] },
+        },
+      },
     });
-    vi.mocked(asaasService.cancelSubscription).mockRejectedValueOnce(
-      new asaasService.AsaasNotConfiguredError(),
+    clientQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes('RETURNING event_id')) return { rows: [{ event_id: 'evt_fake_001' }] };
+      if (sql.startsWith('SELECT user_id')) return { rows: [] };
+      if (sql.startsWith('SELECT id FROM users')) return { rows: [{ id: user.sub }] };
+      return { rows: [] };
+    });
+    const res = response();
+    await stripeWebhookHandler(
+      { body: Buffer.from('{}'), headers: { 'stripe-signature': 'sig_fake' } } as never,
+      res,
     );
-    const req: any = { user: { sub: 'u4' } };
-    const res = fakeRes();
-    const next = vi.fn();
+    expect(clientQuery.mock.calls[0][0]).toBe('BEGIN');
+    expect(
+      clientQuery.mock.calls.some(([sql]) => String(sql).includes("VALUES ('stripe', $1, $2)")),
+    ).toBe(true);
+    expect(clientQuery.mock.calls.some(([sql]) => String(sql).includes('SELECT user_id'))).toBe(
+      true,
+    );
+    expect(clientQuery.mock.calls.at(-1)?.[0]).toBe('COMMIT');
+    expect(res.status).toHaveBeenCalledWith(200);
+  });
 
-    await cancelHandler(req, res, next);
+  it('returns success for a duplicate event without applying effects twice', async () => {
+    verifyStripeEvent.mockReturnValue({
+      id: 'evt_fake_duplicate',
+      type: 'customer.subscription.updated',
+      data: { object: { id: 'sub_fake_001' } },
+    });
+    clientQuery.mockImplementation(async (sql: string) =>
+      sql.includes('RETURNING event_id') ? { rows: [] } : { rows: [] },
+    );
+    const res = response();
+    await stripeWebhookHandler(
+      { body: Buffer.from('{}'), headers: { 'stripe-signature': 'sig_fake' } } as never,
+      res,
+    );
+    expect(clientQuery).toHaveBeenCalledTimes(3);
+    expect(clientQuery).toHaveBeenLastCalledWith('COMMIT');
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith({ success: true, duplicate: true });
+  });
 
-    expect(next).toHaveBeenCalledTimes(1);
-    expect(next.mock.calls[0][0].statusCode).toBe(503);
+  it('records payment failure without removing access before the paid period ends', async () => {
+    verifyStripeEvent.mockReturnValue({
+      id: 'evt_fake_failed',
+      created: 1900000000,
+      type: 'invoice.payment_failed',
+      data: { object: { customer: 'cus_fake_001', subscription: 'sub_fake_current' } },
+    });
+    clientQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes('RETURNING event_id')) return { rows: [{ event_id: 'evt_fake_failed' }] };
+      if (sql.startsWith('SELECT stripe_subscription_id'))
+        return {
+          rows: [
+            { stripe_subscription_id: 'sub_fake_current', stripe_sync_at: new Date('2029-12-01') },
+          ],
+        };
+      return { rows: [] };
+    });
+    const res = response();
+    await stripeWebhookHandler(
+      { body: Buffer.from('{}'), headers: { 'stripe-signature': 'sig_fake' } } as never,
+      res,
+    );
+    const failureUpdate = clientQuery.mock.calls.find(([sql]) =>
+      String(sql).includes("status = 'past_due'"),
+    )?.[0] as string;
+    expect(failureUpdate).toContain("current_period_end <= NOW() THEN 'FREE' ELSE plan END");
+    expect(failureUpdate).toContain('stripe_sync_at = $2');
+    expect(res.status).toHaveBeenCalledWith(200);
+  });
+
+  it('handles subscription deletion while retaining an unexpired paid period', async () => {
+    verifyStripeEvent.mockReturnValue({
+      id: 'evt_fake_deleted',
+      created: 1900000000,
+      type: 'customer.subscription.deleted',
+      data: {
+        object: {
+          id: 'sub_fake_deleted',
+          customer: 'cus_fake_001',
+          status: 'canceled',
+          current_period_end: 1900864000,
+          metadata: { internal_user_id: user.sub },
+          items: { data: [{ price: { id: 'price_test_monthly' } }] },
+        },
+      },
+    });
+    clientQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes('RETURNING event_id')) return { rows: [{ event_id: 'evt_fake_deleted' }] };
+      if (sql.startsWith('SELECT status')) return { rows: [{ status: 'active' }] };
+      if (sql.startsWith('SELECT user_id')) return { rows: [] };
+      if (sql.startsWith('SELECT id FROM users')) return { rows: [{ id: user.sub }] };
+      return { rows: [] };
+    });
+    const res = response();
+    await stripeWebhookHandler(
+      { body: Buffer.from('{}'), headers: { 'stripe-signature': 'sig_fake' } } as never,
+      res,
+    );
+    const deletedUpdate = clientQuery.mock.calls.find(([sql]) =>
+      String(sql).includes('INSERT INTO subscriptions'),
+    )?.[0] as string;
+    expect(deletedUpdate).toContain('stripe_sync_at = COALESCE($11, NOW())');
+    expect(clientQuery.mock.calls.some(([sql]) => String(sql).startsWith('SELECT id FROM users'))).toBe(true);
+    expect(res.status).toHaveBeenCalledWith(200);
+  });
+
+  it('uses the current Stripe subscription snapshot, so older event payloads cannot reactivate cancellation', async () => {
+    verifyStripeEvent.mockReturnValue({
+      id: 'evt_fake_old_update',
+      created: 1700000000,
+      type: 'customer.subscription.updated',
+      data: {
+        object: {
+          id: 'sub_fake_deleted',
+          customer: 'cus_fake_001',
+          status: 'active',
+          current_period_end: 1900864000,
+          items: { data: [{ price: { id: 'price_test_monthly' } }] },
+        },
+      },
+    });
+    clientQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes('RETURNING event_id'))
+        return { rows: [{ event_id: 'evt_fake_old_update' }] };
+      if (sql.startsWith('SELECT status'))
+        return { rows: [{ status: 'canceled', stripe_sync_at: new Date('2030-03-01') }] };
+      return { rows: [] };
+    });
+    const res = response();
+    await stripeWebhookHandler(
+      { body: Buffer.from('{}'), headers: { 'stripe-signature': 'sig_fake' } } as never,
+      res,
+    );
+    expect(clientQuery.mock.calls.some(([sql]) => String(sql).startsWith('SELECT status'))).toBe(
+      true,
+    );
+    expect(
+      clientQuery.mock.calls.some(([sql]) => String(sql).includes("status = 'canceled'")),
+    ).toBe(false);
+    expect(res.status).toHaveBeenCalledWith(200);
   });
 });

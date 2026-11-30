@@ -214,4 +214,5 @@ export enum AppView {
   ADMIN = 'ADMIN',
   STATEMENT = 'STATEMENT',
   MENU = 'MENU',
+  SUBSCRIPTIONS = 'SUBSCRIPTIONS',
 }

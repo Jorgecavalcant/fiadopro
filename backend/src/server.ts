@@ -46,6 +46,9 @@ app.use(
   }),
 );
 
+// Stripe exige o corpo bruto para validar Stripe-Signature.
+app.use('/api/billing/webhook/stripe', express.raw({ type: 'application/json', limit: '1mb' }));
+
 // Body parsing
 // Limite maior só para /api/ai/read-document: imagem/documento em base64 (até
 // 15MB de arquivo real, ver MAX_IMAGE_BYTES em routes/ai.ts) infla ~33% + overhead

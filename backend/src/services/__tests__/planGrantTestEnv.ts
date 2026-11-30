@@ -7,7 +7,6 @@ process.env.DB_USER = 'postgres';
 process.env.DB_PASSWORD = randomUUID();
 process.env.JWT_SECRET = randomUUID();
 process.env.NODE_ENV = 'test';
-delete process.env.ASAAS_API_KEY;
 
 const host = process.env.DB_HOST;
 const port = process.env.DB_PORT;
