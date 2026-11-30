@@ -5237,19 +5237,32 @@ const App: React.FC = () => {
           {activeView === AppView.OVERDUE_LIST && (
             <OverdueCustomersListView
               rows={(() => {
-                const overdueIds = new Set(summarizeOverdue(merchantTransactions, merchantCustomersWithBalance).customerIds);
+                const now = Date.now();
+                const summary = summarizeOverdue(merchantTransactions, merchantCustomersWithBalance, now);
                 return merchantCustomersWithBalance
-                  .filter((c) => overdueIds.has(c.id))
-                  .sort((a, b) => b.rawBalance - a.rawBalance)
+                  .filter((c) => summary.customers.some((item) => item.customerId === c.id))
+                  .sort((a, b) => (summary.customers.find((item) => item.customerId === b.id)?.amount ?? 0) - (summary.customers.find((item) => item.customerId === a.id)?.amount ?? 0))
                   .map((c) => ({
                     id: c.id,
                     name: c.name,
-                    phone: c.phone,
-                    balance: c.balance,
+                    balance: summary.customers.find((item) => item.customerId === c.id)?.amount ?? 0,
+                    count: summary.customers.find((item) => item.customerId === c.id)?.count ?? 0,
+                    transactions: (summary.customers.find((item) => item.customerId === c.id)?.transactions ?? [])
+                      .flatMap((overdueTx) => {
+                        const tx = merchantTransactions.find((item) => item.id === overdueTx.id);
+                        if (!tx) return [];
+                        return [{ id: tx.id, description: tx.description, amount: overdueTx.amount, dueDate: tx.dueDate,
+                          daysOverdue: Math.max(1, Math.floor((now - (tx.dueDate ?? now)) / 86400000)) }];
+                      }),
                   }));
               })()}
+              total={stats.totalOverdue}
               formatCurrency={formatCurrency}
               navigateToCustomer={navigateToCustomer}
+              navigateToTransaction={(customerId, transactionId) => {
+                setSelectedCustomerId(customerId);
+                navigateToTransaction(transactionId);
+              }}
             />
           )}
           {activeView === AppView.DEBTORS_LIST && (

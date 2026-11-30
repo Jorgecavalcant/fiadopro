@@ -1,81 +1,58 @@
-import { AlertTriangle, CheckCircle2, ChevronRight } from 'lucide-react';
-import { formatPhoneDisplay } from '../utils/formatPhoneDisplay';
+import { CheckCircle2, ChevronDown, ChevronRight } from 'lucide-react';
+import { useState } from 'react';
+import { formatDueDate } from '../utils/overdue';
 
 export type OverdueCustomerRow = {
   id: string;
   name: string;
   phone?: string;
   balance: number;
+  count: number;
+  transactions: Array<{ id: string; description: string; amount: number; dueDate?: number; daysOverdue: number }>;
 };
 
 export function OverdueCustomersListView({
   rows,
   formatCurrency,
   navigateToCustomer,
+  navigateToTransaction,
+  total,
 }: {
   rows: OverdueCustomerRow[];
   formatCurrency: (value: number) => string;
   navigateToCustomer: (id: string) => void;
+  navigateToTransaction: (customerId: string, transactionId: string) => void;
+  total: number;
 }) {
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   return (
-    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex items-center gap-4 bg-red-50 border border-red-200 p-8 rounded-t42lg">
-        <div className="bg-red-600 p-4 rounded-3xl text-white shadow-lg">
-          <AlertTriangle className="w-10 h-10" />
-        </div>
-        <div>
-          <h2 className="text-2xl font-bold text-red-900">Em atraso</h2>
-          <p className="text-red-700 font-medium leading-relaxed">
-            Clientes com dívida vencida em aberto.
-          </p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+    <section className="fp-overdue-report" aria-labelledby="overdue-title">
+      <header className="fp-overdue-report-head">
+        <div><h2 id="overdue-title">Em atraso</h2><p>Lançamentos vencidos que ainda têm saldo em aberto.</p></div>
+        <div className="fp-overdue-total"><span>Total em atraso</span><strong>{formatCurrency(total)}</strong></div>
+      </header>
+      <div className="fp-overdue-list">
         {rows.length === 0 ? (
-          <div className="col-span-full py-20 text-center bg-white rounded-t42xl border border-slate-200">
-            <div className="bg-slate-50 w-24 h-24 rounded-full flex items-center justify-center mx-auto mb-6">
-              <CheckCircle2 className="w-12 h-12 text-slate-300" />
-            </div>
-            <h3 className="text-xl font-bold text-slate-800">Ninguém em atraso</h3>
-          </div>
-        ) : (
-          rows.map((row) => (
-            <button
-              key={row.id}
-              type="button"
-              onClick={() => navigateToCustomer(row.id)}
-              className="bg-white p-8 rounded-t42xl border border-slate-200 hover:border-red-400 hover:shadow-xl transition-all cursor-pointer group text-left"
-            >
-              <div className="flex items-center gap-5 mb-8">
-                <div className="w-14 h-14 bg-red-50 rounded-2xl flex items-center justify-center text-red-600 font-bold text-2xl group-hover:bg-red-600 group-hover:text-white transition-all">
-                  {row.name.charAt(0)}
-                </div>
-                <div>
-                  <h3 className="font-bold text-slate-900 text-lg group-hover:text-red-600 transition-colors">
-                    {row.name}
-                  </h3>
-                  {row.phone ? (
-                    <p className="text-xs text-fp-small font-bold">{formatPhoneDisplay(row.phone)}</p>
-                  ) : (
-                    <p className="text-xs text-amber-600 font-bold">Telefone pendente</p>
-                  )}
-                </div>
-              </div>
-              <div className="pt-6 border-t border-slate-50 flex justify-between items-center">
-                <div>
-                  <p className="text-xs text-fp-small font-bold uppercase tracking-[0.2em] mb-1">
-                    Saldo atual
-                  </p>
-                  <p className="text-2xl font-bold text-red-700">{formatCurrency(row.balance)}</p>
-                </div>
-                <ChevronRight className="w-6 h-6 text-slate-200 group-hover:text-red-400 group-hover:translate-x-2 transition-all" />
-              </div>
+          <div className="fp-overdue-empty"><CheckCircle2 size={28} /><h3>Ninguém em atraso</h3><p>Quando houver lançamentos vencidos em aberto, eles aparecerão aqui.</p></div>
+        ) : rows.map((row) => {
+          const expanded = expandedId === row.id;
+          return <article className="fp-overdue-customer" key={row.id}>
+            <button type="button" className="fp-overdue-customer-button" aria-expanded={expanded} onClick={() => setExpandedId(expanded ? null : row.id)}>
+              <span className="fp-overdue-customer-main"><strong>{row.name}</strong><span>{row.count} {row.count === 1 ? 'lançamento' : 'lançamentos'}</span></span>
+              <strong className="fp-overdue-customer-amount">{formatCurrency(row.balance)}</strong>
+              {expanded ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
             </button>
-          ))
-        )}
+            {expanded && <div className="fp-overdue-transactions">
+              {row.transactions.map((transaction) => <button type="button" className="fp-overdue-transaction" key={transaction.id} onClick={() => navigateToTransaction(row.id, transaction.id)}>
+                <span className="fp-overdue-transaction-copy"><strong>{transaction.description || 'Lançamento'}</strong><span>Venceu em {formatDueDate(transaction.dueDate)} · {transaction.daysOverdue} {transaction.daysOverdue === 1 ? 'dia' : 'dias'} de atraso</span></span>
+                <strong>{formatCurrency(transaction.amount)}</strong>
+              </button>)}
+              <button type="button" className="fp-overdue-open-customer" onClick={() => navigateToCustomer(row.id)}>Abrir cliente</button>
+            </div>}
+          </article>;
+        })}
       </div>
-    </div>
+    </section>
   );
 }
 

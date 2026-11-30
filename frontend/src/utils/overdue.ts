@@ -1,6 +1,6 @@
 /**
  * Atraso do Fiado Pro.
- * Conta só dívida confirmada, em aberto, com vencimento anterior a hoje
+ * Conta dívida confirmada ou pendente, em aberto, com vencimento anterior a hoje
  * no fuso America/Sao_Paulo. Sem vencimento nunca é atraso.
  * Em aberto = o cliente ainda tem saldo positivo (rawBalance > 0).
  *
@@ -11,6 +11,7 @@
 export const SAO_PAULO_TZ = 'America/Sao_Paulo';
 
 export interface OverdueTx {
+  id?: string;
   customerId: string;
   type: string;
   status: string;
@@ -30,6 +31,12 @@ export interface OverdueResult {
   /** Soma desses lançamentos — não o saldo inteiro do cliente. */
   amount: number;
   customerIds: string[];
+  customers: Array<{
+    customerId: string;
+    amount: number;
+    count: number;
+    transactions: Array<{ id: string; amount: number }>;
+  }>;
 }
 
 /** Dia civil YYYY-MM-DD do vencimento escolhido no calendário. */
@@ -67,7 +74,7 @@ export function formatDueDate(dueDate?: number | null): string {
 
 export function isOverdueDebt(tx: OverdueTx, rawBalance: number, now: number = Date.now()): boolean {
   if (rawBalance <= 0) return false;
-  if (tx.type !== 'DEBT' || tx.status !== 'CONFIRMED' || tx.deletedAt) return false;
+  if (tx.type !== 'DEBT' || !['CONFIRMED', 'PENDING'].includes(tx.status) || tx.deletedAt != null) return false;
   if (tx.dueDate == null || !Number.isFinite(tx.dueDate)) return false;
   return isDueBeforeToday(tx.dueDate, now);
 }
@@ -79,7 +86,7 @@ export function summarizeOverdue(
 ): OverdueResult {
   const openIds = new Set(customers.filter((c) => c.rawBalance > 0).map((c) => c.id));
   const customerIds = new Set<string>();
-  const overdueByCustomer = new Map<string, number>();
+  const overdueEntriesByCustomer = new Map<string, Array<{ id: string; amount: number; dueDate: number }>>();
   let count = 0;
   for (const tx of transactions) {
     if (!openIds.has(tx.customerId)) continue;
@@ -87,11 +94,34 @@ export function summarizeOverdue(
     if (!customer || !isOverdueDebt(tx, customer.rawBalance, now)) continue;
     count += 1;
     customerIds.add(tx.customerId);
-    overdueByCustomer.set(tx.customerId, (overdueByCustomer.get(tx.customerId) || 0) + tx.amount);
+    const entries = overdueEntriesByCustomer.get(tx.customerId) || [];
+    entries.push({ id: tx.id ?? `${tx.customerId}:${count}`, amount: tx.amount, dueDate: tx.dueDate });
+    overdueEntriesByCustomer.set(tx.customerId, entries);
   }
-  const amount = [...overdueByCustomer].reduce((sum, [id, overdueDebt]) => {
+  const customersWithOverdue = [...overdueEntriesByCustomer].map(([id, entries]) => {
     const customer = customers.find((entry) => entry.id === id);
-    return sum + Math.min(overdueDebt, customer?.rawBalance ?? 0);
-  }, 0);
-  return { count, amount, customerIds: [...customerIds] };
+    let remaining = customer?.rawBalance ?? 0;
+    const transactions = [...entries]
+      .sort((a, b) => a.dueDate - b.dueDate)
+      .flatMap(({ id: transactionId, amount: transactionAmount }) => {
+        const allocated = Math.min(transactionAmount, Math.max(0, remaining));
+        remaining -= allocated;
+        return allocated > 0 ? [{ id: transactionId, amount: allocated }] : [];
+      });
+    const amount = transactions.reduce((sum, transaction) => sum + transaction.amount, 0);
+    return {
+      customerId: id,
+      amount,
+      count: transactions.length,
+      transactions,
+    };
+  }).filter((row) => row.count > 0);
+  const amount = customersWithOverdue.reduce((sum, row) => sum + row.amount, 0);
+  const visibleCount = customersWithOverdue.reduce((sum, row) => sum + row.count, 0);
+  return {
+    count: visibleCount,
+    amount,
+    customerIds: customersWithOverdue.map((row) => row.customerId),
+    customers: customersWithOverdue,
+  };
 }
