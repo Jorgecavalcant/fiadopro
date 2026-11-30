@@ -84,7 +84,6 @@ import { showQuickFab } from './utils/quickFab';
 import { persistCache } from './utils/persistCache';
 import { formatPhoneDisplay } from './utils/formatPhoneDisplay';
 import { attentionItems } from './utils/attention';
-import { SearchField } from './components/ui/SearchField';
 import CurrencyInput from './components/CurrencyInput';
 import BrDateField from './components/BrDateField';
 import SaveButton from './components/SaveButton';
@@ -96,6 +95,7 @@ import {
 } from './components/BalancePanels';
 import ReceivablesListView from './components/ReceivablesListView';
 import ReceivedPaymentsListView from './components/ReceivedPaymentsListView';
+import CustomersListView from './components/CustomersListView';
 import OverdueCustomersListView from './components/OverdueCustomersListView';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
@@ -108,6 +108,7 @@ import { showToast } from './utils/toast';
 import { confirmDialog } from './utils/confirmDialog';
 import { filterOwnerExpenses, type ExpensePeriod } from './utils/ownerExpenses';
 import { matchesCustomerSearch } from './utils/customerSearch';
+import { customerNameError as validateCustomerName, customerPhoneError } from './utils/customerFormValidation';
 import { initialInvoiceReviewState, invoiceReviewReducer } from './utils/invoiceReview';
 import { mapAuthUser } from './services/sessionUser';
 import { createEvent, updateEvent, deleteEvent, loadUserEvents, migrateUserEvents, readPendingEvents, savePendingEvents } from './services/eventsService';
@@ -4920,63 +4921,15 @@ const App: React.FC = () => {
             />
           )}
           {activeView === AppView.CUSTOMERS && (
-            <div className="space-y-6">
-              <p style={{ margin: 0, fontSize: 13, color: 'var(--fp-muted)' }}>{customers.length} de {Number.isFinite(plan.maxCustomers) ? plan.maxCustomers : 'ilimitado'} clientes</p>
-              <div className="fp-people-head flex flex-col md:flex-row justify-between items-center gap-4">
-                <SearchField
-                  label={t.searchPlaceholder}
-                  value={searchTerm}
-                  onChange={setSearchTerm}
-                />
-                <button
-                  onClick={() => setIsCustomerModalOpen(true)}
-                  className="fp-btn fp-btn-primary fp-people-add"
-                >
-                  <UserPlus className="w-6 h-6" /> {t.addCustomer}
-                </button>
-              </div>
-              {searchTerm && !customersWithBalance.some((customer) => matchesCustomerSearch(customer, searchTerm)) && (
-                <div role="status"><p>Ninguém encontrado</p><button type="button" onClick={() => setIsCustomerModalOpen(true)} className="text-[var(--fp-navy)] font-bold underline">{t.newPerson}</button></div>
-              )}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {customersWithBalance
-                  .filter((customer) => matchesCustomerSearch(customer, searchTerm))
-                  .map((c) => (
-                    <div
-                      key={c.id}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigateToCustomer(c.id); } }}
-                      onClick={() => navigateToCustomer(c.id)}
-                      className="fp-card fp-person-card"
-                    >
-                      <div className="flex items-center gap-5 mb-8">
-                        <div className="fp-person-avatar">
-                          {c.name.charAt(0)}
-                        </div>
-                        <div>
-                          <h3 className="fp-person-name">
-                            {c.name}
-                          </h3>
-                          <p className="text-sm text-slate-600">{c.phone ? formatPhoneDisplay(c.phone) : ''}</p>
-                          {c.counterpartClosed && (
-                            <p className="text-xs font-bold text-amber-700">conta encerrada</p>
-                          )}
-                        </div>
-                      </div>
-                      <div className="pt-6 border-t border-slate-50 flex justify-between items-end">
-                        <div>
-                          <p className="text-xs text-slate-600 font-semibold mb-1">Saldo atual</p>
-                          <p className={`fp-person-balance ${c.rawBalance > 0 ? 'debt' : c.rawBalance < 0 ? 'credit' : 'zero'}`}>
-                            {balanceDirection(c.rawBalance, formatCurrency).text}
-                          </p>
-                        </div>
-                        <ChevronRight className="w-6 h-6 text-slate-500 transition-all" />
-                      </div>
-                    </div>
-                  ))}
-              </div>
-            </div>
+            <CustomersListView
+              customers={customersWithBalance}
+              search={searchTerm}
+              onSearch={setSearchTerm}
+              onOpen={navigateToCustomer}
+              onNew={() => setIsCustomerModalOpen(true)}
+              formatCurrency={formatCurrency}
+              planLimit={plan.maxCustomers}
+            />
           )}
           {(activeView === AppView.CUSTOMER_DETAIL || (isTransactionModalOpen && pendingQuickTransactionOpen.current)) && (
             <CustomerDetailView
@@ -5851,7 +5804,7 @@ const App: React.FC = () => {
         {(isCustomerModalOpen || isEditCustomerModalOpen) && (
           <FullScreenModal onClose={() => { setDuplicateCustomer(null); setCustomerFormWarning(''); setIsCustomerModalOpen(false); setIsEditCustomerModalOpen(false); setPendingTransactionAfterCreate(false); setPendingNewCustomerName(''); }}>
             <div
-              className="fp-page-slide"
+              className="fp-page-slide fp-customer-form-page"
               style={{
                 position: 'fixed',
                 inset: 0,
@@ -5872,8 +5825,8 @@ const App: React.FC = () => {
                   setPendingNewCustomerName('');
                 }}
               />
-              <div style={{ flex: 1, overflowY: 'auto' }}>
-                <div style={{ maxWidth: 520, margin: '0 auto', padding: '24px 16px' }}>
+              <div className="fp-customer-form-scroll">
+                <div className="fp-customer-form-content">
                   <form
                     noValidate
                     onSubmit={async (e) => {
@@ -5881,8 +5834,9 @@ const App: React.FC = () => {
                       if (savingCustomerRef.current) return;
                       const fd = new FormData(e.currentTarget);
                       const name = String(fd.get('name') ?? '').trim();
-                      if (!name) {
-                        setCustomerNameError('Informe o nome');
+                      const nameError = validateCustomerName(name);
+                      if (nameError) {
+                        setCustomerNameError(nameError);
                         return;
                       }
                       setCustomerNameError('');
@@ -5905,8 +5859,9 @@ const App: React.FC = () => {
                           pixKey: fd.get('pixKey') as string,
                         };
                         const phoneDigits = (cData.phone || '').replace(/\D/g, '');
-                        if (phoneDigits && phoneDigits.length !== 10 && phoneDigits.length !== 11) {
-                          showToast(t.phoneInvalid || 'Informe um telefone brasileiro válido com DDD');
+                        const phoneError = customerPhoneError(phoneDigits);
+                        if (phoneError) {
+                          showToast(t.phoneInvalid || phoneError);
                           return;
                         }
                         const ignoreId = isEditCustomerModalOpen ? selectedCustomerId : null;
@@ -6128,7 +6083,7 @@ const App: React.FC = () => {
                         onOpen={() => openExistingCustomer(duplicateCustomer.id)}
                       />
                     )}
-                    <div className="fp-save-dock">
+                    <div className="fp-save-dock fp-customer-form-dock">
                     <SaveButton
                       saving={savingCustomer}
                       label={isEditCustomerModalOpen ? 'Salvar alterações' : 'Salvar'}
@@ -6141,7 +6096,7 @@ const App: React.FC = () => {
                         fontWeight: 600,
                         fontSize: 15,
                         color: 'white',
-                        background: '#2B2F77',
+                        background: 'var(--fp-navy)',
                         boxShadow: 'none',
                         marginTop: 8,
                         display: 'flex',
