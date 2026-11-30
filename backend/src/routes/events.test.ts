@@ -48,6 +48,15 @@ describe('eventos', () => {
     expect(res.status).toBe(403);
     expect(body.error.code).toBe('PLAN_LIMIT');
   });
+  it('permite o anfitrião além dos 20 participantes Free e recusa o 21º participante', async () => {
+    getPlan.mockResolvedValue('FREE');
+    const allowed = { ...event, ownerParticipating: true, participants: [{ id: 'owner', name: 'Anfitrião', itemIds: [], isOwner: true }, ...Array.from({ length: 20 }, (_, index) => ({ id: `p${index}`, name: `Pessoa ${index}`, itemIds: [] }))] };
+    queryMock.mockImplementation(async (sql: string) => sql.includes('SELECT role FROM users') ? { rows: [{ role: 'user' }] } : sql.includes('SELECT id FROM bill_events') ? { rows: [] } : sql.includes('INSERT INTO bill_events') ? { rows: [{ id: event.id }], rowCount: 1 } : { rows: [] });
+    const pass = await fetch(`${baseUrl}/api/events`, { method: 'POST', headers, body: JSON.stringify(allowed) });
+    expect(pass.status).toBe(201);
+    const rejected = await fetch(`${baseUrl}/api/events`, { method: 'POST', headers, body: JSON.stringify({ ...allowed, id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', participants: [...allowed.participants, { id: 'p20', name: 'Pessoa 20', itemIds: [] }] }) });
+    expect(rejected.status).toBe(403);
+  });
   it('valida valores finitos e não negativos', async () => {
     queryMock.mockImplementation(async () => ({ rows: [{ role: 'user' }] }));
     const res = await fetch(`${baseUrl}/api/events`, { method: 'POST', headers, body: JSON.stringify({ ...event, items: [{ id: 'i', name: 'Item', price: -1 }] }) });

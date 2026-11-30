@@ -736,6 +736,20 @@ export async function saveCustomerToServer(
   }
 }
 
+export async function resolveSplitParticipants(names: string[], eventId: string): Promise<{ customers?: Array<{ name: string; customer: Customer }>; error?: string }> {
+  try {
+    const res = await fetch(`${API_URL}/customers/split-participants`, {
+      method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ names, eventId }),
+    });
+    const data = await res.json() as { success?: boolean; customers?: Array<{ name: string; customer: Customer }>; error?: { message?: string } };
+    if (!res.ok || data.success === false) return { error: data.error?.message || 'Não foi possível salvar os participantes.' };
+    return { customers: data.customers };
+  } catch {
+    return { error: 'Verifique sua conexão e tente novamente.' };
+  }
+}
+
 export async function resendTransaction(id: string): Promise<boolean> {
   return (
     (await jsonFetch(`/transactions/${id}/resend`, {
