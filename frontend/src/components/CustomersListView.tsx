@@ -45,7 +45,7 @@ export default function CustomersListView({ customers, search, onSearch, onOpen,
         <label className="fp-customers-search">
           <span className="sr-only">Buscar por nome, telefone ou e-mail</span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
-          <input type="search" value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Buscar por nome ou telefone" />
+          <input type="search" value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Buscar por nome, telefone ou e-mail" />
         </label>
         <div className="fp-customers-summary" aria-label="Resumo dos saldos">
           <div><span>A receber</span><strong>{formatCurrency(receivable)}</strong></div>
