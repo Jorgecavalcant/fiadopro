@@ -57,6 +57,17 @@ describe('eventos', () => {
     const rejected = await fetch(`${baseUrl}/api/events`, { method: 'POST', headers, body: JSON.stringify({ ...allowed, id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', participants: [...allowed.participants, { id: 'p20', name: 'Pessoa 20', itemIds: [] }] }) });
     expect(rejected.status).toBe(403);
   });
+  it('não permite reduzir artificialmente o limite marcando todos como anfitrião', async () => {
+    getPlan.mockResolvedValue('FREE');
+    const forged = {
+      ...event,
+      ownerParticipating: true,
+      participants: Array.from({ length: 21 }, (_, index) => ({ id: `p${index}`, name: `Pessoa ${index}`, itemIds: [], isOwner: true })),
+    };
+    queryMock.mockImplementation(async (sql: string) => sql.includes('SELECT role FROM users') ? { rows: [{ role: 'user' }] } : { rows: [] });
+    const res = await fetch(`${baseUrl}/api/events`, { method: 'POST', headers, body: JSON.stringify(forged) });
+    expect(res.status).toBe(403);
+  });
   it('valida valores finitos e não negativos', async () => {
     queryMock.mockImplementation(async () => ({ rows: [{ role: 'user' }] }));
     const res = await fetch(`${baseUrl}/api/events`, { method: 'POST', headers, body: JSON.stringify({ ...event, items: [{ id: 'i', name: 'Item', price: -1 }] }) });

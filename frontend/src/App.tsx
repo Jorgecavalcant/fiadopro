@@ -1862,17 +1862,6 @@ const EventDetailView = ({
                   checked={event.ownerParticipating}
                   label={t.ownerParticipating}
                   onChange={(isChecked) => {
-                      const participantCeiling = Number(maxParticipantsPerEvent);
-                      if (
-                        isChecked &&
-                        !event.participants.some((p: { isOwner?: boolean }) => p.isOwner) &&
-                        Number.isFinite(participantCeiling) &&
-                        event.participants.filter((participant: Participant) => !participant.isOwner).length >= participantCeiling &&
-                        onParticipantsLimit
-                      ) {
-                        onParticipantsLimit();
-                        return;
-                      }
                       updateEventContent((ev: BillEvent) => {
                         let newParticipants = [...ev.participants];
                         if (isChecked && !newParticipants.some((p) => p.isOwner)) {
