@@ -83,11 +83,13 @@ router.get('/inbox/sent', async (req: AuthRequest, res: Response, next: NextFunc
     const result = await query(
       `SELECT t.id, t.type, t.amount, t.description, t.occurred_at, t.due_date, t.status,
               t.attachment, t.created_at, c.name AS customer_name,
+              (nr.notification_key IS NOT NULL) AS is_read,
               COALESCE(lu.full_name, c.name) AS counterpart_name,
               (c.linked_user_id IS NOT NULL) AS linked
          FROM transactions t
          JOIN customers c ON c.id = t.customer_id
          LEFT JOIN users lu ON lu.id = c.linked_user_id
+         LEFT JOIN notification_reads nr ON nr.user_id = $1 AND nr.notification_key = t.id::text
         WHERE (t.status IN ('PENDING', 'REJECTED') OR (t.status = 'CONFIRMED' AND c.linked_user_id IS NULL))
           AND t.created_by_user_id = $1
           AND t.owner_user_id = $1

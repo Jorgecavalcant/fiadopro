@@ -9,9 +9,11 @@ import {
   rejectTransaction,
   resendTransaction,
   markNotificationRead,
+  fetchNotificationReads,
 } from '../services/syncService';
 import { formatBrDate } from '../utils/formatBr';
 import { AppDialog } from './ui/AppDialog';
+import { showToast } from '../utils/toast';
 
 interface InboxAprovacoesProps {
   formatCurrency: (v: number) => string;
@@ -41,12 +43,21 @@ export default function InboxAprovacoes({ formatCurrency, onChanged }: InboxApro
 
   const reload = useCallback(async () => {
     setLoading(true);
-    const [incoming, outgoing] = await Promise.all([fetchInbox(), fetchSentPending()]);
+    const [incoming, outgoing, savedReads] = await Promise.all([fetchInbox(), fetchSentPending(), fetchNotificationReads()]);
     setItems(incoming);
-    setReadIds((current) => new Set([...current, ...incoming.filter((item) => item.is_read).map((item) => item.id)]));
+    setReadIds(new Set([...savedReads, ...incoming.filter((item) => item.is_read).map((item) => item.id), ...outgoing.filter((item) => item.is_read).map((item) => item.id)]));
     setSent(outgoing);
     setLoading(false);
   }, []);
+
+  const markViewed = async (id: string) => {
+    if (!(await markNotificationRead(id))) {
+      showToast('Não foi possível marcar como vista. Tente novamente.');
+      return;
+    }
+    setReadIds((current) => new Set([...current, id]));
+    onChanged();
+  };
 
   useEffect(() => {
     void reload();
@@ -67,9 +78,11 @@ export default function InboxAprovacoes({ formatCurrency, onChanged }: InboxApro
 
   const markAllViewed = async () => {
     const unread = items.filter((item) => !readIds.has(item.id));
-    await Promise.all(unread.map((item) => markNotificationRead(item.id)));
-    setReadIds((current) => new Set([...current, ...unread.map((item) => item.id)]));
-    onChanged();
+    const results = await Promise.all(unread.map(async (item) => [item.id, await markNotificationRead(item.id)] as const));
+    const succeeded = results.filter(([, ok]) => ok).map(([id]) => id);
+    setReadIds((current) => new Set([...current, ...succeeded]));
+    if (succeeded.length !== unread.length) showToast('Alguns lembretes não puderam ser marcados como vistos. Tente novamente.');
+    if (succeeded.length) onChanged();
   };
 
   return (
@@ -124,7 +137,7 @@ export default function InboxAprovacoes({ formatCurrency, onChanged }: InboxApro
                     </p>
                   </div>
                 </div>
-                {!readIds.has(item.id) ? <button type="button" onClick={async () => { await markNotificationRead(item.id); setReadIds((current) => new Set([...current, item.id])); onChanged(); }} className="mt-2 min-h-11 text-sm text-[color:var(--fp-navy)]">Marcar como vista</button> : null}
+                {!readIds.has(item.id) ? <button type="button" onClick={() => void markViewed(item.id)} className="mt-2 min-h-11 text-sm text-[color:var(--fp-navy)]">Marcar como vista</button> : null}
 
                 {rejectingId === item.id ? (
                   <AppDialog
@@ -188,7 +201,7 @@ export default function InboxAprovacoes({ formatCurrency, onChanged }: InboxApro
                     : `Pendente de aprovação de ${item.counterpart_name}`}{' '}
                   · {item.type === 'DEBT' ? 'Despesa' : item.type}
                 </p>
-                {!readIds.has(item.id) ? <button type="button" onClick={async () => { await markNotificationRead(item.id); setReadIds((current) => new Set([...current, item.id])); onChanged(); }} className="mt-2 min-h-11 text-sm text-[color:var(--fp-navy)]">Marcar como vista</button> : null}
+                {!readIds.has(item.id) ? <button type="button" onClick={() => void markViewed(item.id)} className="mt-2 min-h-11 text-sm text-[color:var(--fp-navy)]">Marcar como vista</button> : null}
                 <p className="mt-1 text-lg font-bold text-slate-900">
                   {formatCurrency(Number(item.amount))}
                 </p>
