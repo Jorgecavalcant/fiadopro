@@ -8,12 +8,11 @@ import {
   UserPlus,
   History,
   Sparkles,
+  CheckCircle2,
   Phone,
   Trash2,
   Users,
   TrendingUp,
-  Crown,
-  CheckCircle2,
   Receipt,
   ArrowLeft,
   Share2,
@@ -65,6 +64,7 @@ import {
 import { translations, Translation } from './translations';
 import HelpView from './components/HelpView';
 import { MenuView } from './components/MenuView';
+import UpgradePlano from './components/UpgradePlano';
 import { MinhaConta } from './components/MinhaConta';
 import { StatementView } from './components/StatementView';
 import { AppDialog } from './components/ui/AppDialog';
@@ -120,7 +120,7 @@ import {
   DuplicateCustomerNotice,
   normalizeCustomerPhone,
 } from './components/DuplicateCustomerNotice';
-import { planPricesFromStatus, showsFullscreenAd } from './utils/planPrice';
+import { showsFullscreenAd } from './utils/planPrice';
 import InboxAprovacoes from './components/InboxAprovacoes';
 import MinhasDividas from './components/MinhasDividas';
 import AccountClosedConfirm from './components/AccountClosedConfirm';
@@ -3406,7 +3406,7 @@ const App: React.FC = () => {
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
   const [dueDateInput, setDueDateInput] = useState('');
   const [isEventModalOpen, setIsEventModalOpen] = useState(false);
-  const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
+
   const [catalog, setCatalog] = useState<{
     prices?: { free?: number; pro?: number } | null;
     adPolicy?: string | null;
@@ -3584,12 +3584,22 @@ const App: React.FC = () => {
   }, [user]);
 
   useEffect(() => {
+    const billingReturn = new URLSearchParams(window.location.search).get('billing');
+    if (user && (billingReturn === 'success' || billingReturn === 'cancelled' || billingReturn === 'manage')) {
+      setActiveView(AppView.SUBSCRIPTIONS);
+    }
+  }, [user, setActiveView]);
+
+  useEffect(() => {
     if (!user) {
       setCatalog(null);
       return;
     }
     let cancelled = false;
-    fetch(`${API_URL}/billing/status`, { credentials: 'include' })
+    fetch(`${API_URL}/billing/status`, {
+      credentials: 'include',
+      headers: { 'X-Fiado-Platform': canShowCheckout() ? 'web' : 'android' },
+    })
       .then((response) => response.json())
       .then((data) => {
         if (cancelled || !data?.success) return;
@@ -3937,7 +3947,7 @@ const App: React.FC = () => {
       return;
     }
     setPlanLimitReason(message);
-    setIsUpgradeModalOpen(true);
+    setActiveView(AppView.SUBSCRIPTIONS);
   };
 
   const limitCountFromServer = (message: string, fallback: number) => {
@@ -4874,7 +4884,7 @@ const App: React.FC = () => {
           onUpgrade={() => {
             if (canShowCheckout()) {
               setPlanLimitReason(null);
-              setIsUpgradeModalOpen(true);
+              setActiveView(AppView.SUBSCRIPTIONS);
             }
           }}
           t={t}
@@ -4908,7 +4918,7 @@ const App: React.FC = () => {
           onUpgrade={() => {
             if (canShowCheckout()) {
               setPlanLimitReason(null);
-              setIsUpgradeModalOpen(true);
+              setActiveView(AppView.SUBSCRIPTIONS);
             }
           }}
           user={user}
@@ -4979,7 +4989,7 @@ const App: React.FC = () => {
                 || isCustomerModalOpen
                 || isEditCustomerModalOpen
                 || isTransactionModalOpen
-                || isUpgradeModalOpen
+
               }
               t={t}
               userName={user?.name}
@@ -5001,7 +5011,7 @@ const App: React.FC = () => {
               onOpenCustomer={navigateToCustomer}
               canUpgrade={canShowCheckout()}
               onUpgrade={() => {
-                if (canShowCheckout()) setIsUpgradeModalOpen(true);
+                if (canShowCheckout()) setActiveView(AppView.SUBSCRIPTIONS);
               }}
               language={language}
               onLanguage={() => setLanguage(language === 'pt-BR' ? 'en' : 'pt-BR')}
@@ -5038,7 +5048,7 @@ const App: React.FC = () => {
               setIsUpgradeModalOpen={() => {
                 if (canShowCheckout()) {
                   setPlanLimitReason(null);
-                  setIsUpgradeModalOpen(true);
+                  setActiveView(AppView.SUBSCRIPTIONS);
                 }
               }}
               handleShareWhatsApp={handleShareWhatsApp}
@@ -5258,7 +5268,7 @@ const App: React.FC = () => {
               onAuditLog={() => setActiveView(AppView.AUDIT_LOG)}
               onDeleteAccount={handleDeleteAccount}
               onDeleteAccountNow={handleDeleteAccountNow}
-              onPlan={() => setIsUpgradeModalOpen(true)}
+              onPlan={() => setActiveView(AppView.SUBSCRIPTIONS)}
               planName={plan.type === 'PRO' ? 'Pro' : plan.type === 'ENTERPRISE' ? 'Enterprise' : 'Gratuito'}
               onRegisterLeaveGuard={registerProfileLeaveGuard}
               onForceNavigate={setActiveViewState}
@@ -5282,6 +5292,7 @@ const App: React.FC = () => {
               t={t}
             />
           )}
+          {activeView === AppView.SUBSCRIPTIONS && <UpgradePlano notice={planLimitReason} />}
           {activeView === AppView.HELP && <HelpView />}
           {activeView === AppView.STATEMENT && (
             <StatementView
@@ -5295,12 +5306,7 @@ const App: React.FC = () => {
               isAdmin={user?.role === 'admin'}
               isPro={plan.hasAI}
               onOpen={setActiveView}
-              onUpgrade={() => {
-                if (canShowCheckout()) {
-                  setPlanLimitReason(null);
-                  setIsUpgradeModalOpen(true);
-                }
-              }}
+              onSubscriptions={() => setActiveView(AppView.SUBSCRIPTIONS)}
               onLogout={handleLogout}
             />
           )}
@@ -6557,117 +6563,6 @@ const App: React.FC = () => {
                     </div>
                   </form>
                 </div>
-              </div>
-            </div>
-          </FullScreenModal>
-        )}
-
-        {isUpgradeModalOpen && canShowCheckout() && (
-          <FullScreenModal onClose={() => { setPlanLimitReason(null); setIsUpgradeModalOpen(false); }}>
-            <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-[200] flex items-center justify-center p-4">
-              <div className="bg-white w-full max-w-2xl rounded-t42xl shadow-2xl p-10 space-y-8 animate-in zoom-in overflow-y-auto max-h-[90vh]">
-                {planLimitReason && (
-                  <p
-                    role="status"
-                    className="text-center text-base font-bold text-amber-900 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3"
-                  >
-                    {planLimitReason}
-                  </p>
-                )}
-                <div className="text-center">
-                  <div className="bg-[var(--fp-navy)] w-20 h-20 rounded-full flex items-center justify-center mx-auto text-amber-300 shadow-xl mb-4">
-                    <Crown className="w-10 h-10" />
-                  </div>
-                  <h3 className="text-2xl font-bold text-slate-800">Escolha seu Plano</h3>
-                  <p className="text-slate-500 font-medium mt-2">Desbloqueie recursos avançados</p>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {[
-                    {
-                      planData: PLANS.FREE,
-                      features: ['20 clientes', '15 eventos', 'Sem IA', 'Com anúncios'],
-                      popular: false,
-                    },
-                    {
-                      planData: PLANS.PRO,
-                      features: [
-                        '500 clientes',
-                        'Eventos ilimitados',
-                        'IA habilitada',
-                        'Sem anúncios',
-                      ],
-                      popular: true,
-                    },
-                    {
-                      planData: PLANS.ENTERPRISE,
-                      features: [
-                        'Clientes ilimitados',
-                        'Eventos ilimitados',
-                        'IA habilitada',
-                        'Sem anúncios',
-                      ],
-                      popular: false,
-                    },
-                  ].map((item) => {
-                    const priceLabel =
-                      item.planData.type === 'FREE'
-                        ? 'R$ 0'
-                        : item.planData.type === 'PRO'
-                          ? planPricesFromStatus(catalog).pro
-                          : null;
-                    return (
-                      <div
-                        key={item.planData.type}
-                        className={`p-6 rounded-3xl border-2 ${item.popular ? 'border-[var(--fp-navy)] bg-slate-50' : 'border-slate-200 bg-white'}`}
-                      >
-                        {item.popular && (
-                          <div className="text-xs font-bold uppercase text-[var(--fp-navy)] mb-2 tracking-widest">
-                            Mais Popular
-                          </div>
-                        )}
-                        <h4 className="text-lg font-bold mb-1">
-                          {item.planData.type === 'FREE'
-                            ? 'Grátis'
-                            : item.planData.type === 'PRO'
-                              ? 'Pro'
-                              : 'Enterprise'}
-                        </h4>
-                        {priceLabel && <p className="text-2xl font-bold mb-4">{priceLabel}</p>}
-                        <ul className="space-y-2 mb-6">
-                          {item.features.map((f) => (
-                            <li
-                              key={f}
-                              className="text-sm font-bold text-slate-600 flex items-center gap-2"
-                            >
-                              <CheckCircle2 className="w-4 h-4 text-green-500 shrink-0" />
-                              {f}
-                            </li>
-                          ))}
-                        </ul>
-                        {item.planData.type === 'PRO' && (
-                          <button
-                            onClick={() => {
-                              setIsUpgradeModalOpen(false);
-                              setActiveView(AppView.PROFILE);
-                            }}
-                            className="w-full py-3 bg-[var(--fp-navy)] text-white rounded-xl font-bold text-sm hover:bg-[var(--fp-navy)]"
-                          >
-                            Assinar PRO
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-                <button
-                  onClick={() => {
-                    setPlanLimitReason(null);
-                    setIsUpgradeModalOpen(false);
-                  }}
-                  className="w-full text-slate-400 text-sm font-bold uppercase tracking-widest"
-                >
-                  Fechar
-                </button>
               </div>
             </div>
           </FullScreenModal>

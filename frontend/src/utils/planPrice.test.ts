@@ -14,7 +14,7 @@ vi.mock('@capacitor/core', () => ({
 
 describe('planPricesFromStatus', () => {
   it('devolve o texto do Pro e null para Enterprise', () => {
-    const samplePro = 30;
+    const samplePro = 27.96;
     const result = planPricesFromStatus({
       prices: { free: 0, pro: samplePro },
       adPolicy: 'fullscreen_and_top',

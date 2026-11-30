@@ -91,11 +91,17 @@ describe('plans.maxReportMonths', () => {
 });
 
 describe('plans — preço e anúncio', () => {
-  it('cobra 30 no Pro e não publica o 97 do Enterprise', () => {
-    expect(PRO_MONTHLY_PRICE).toBe(30);
+  it('publica o catálogo Pro aprovado e não o preço de referência Enterprise', () => {
+    expect(PRO_MONTHLY_PRICE).toBe(27.96);
     expect(ENTERPRISE_REFERENCE_PRICE).toBe(97);
-    expect(TRIAL_DAYS).toBe(14);
-    expect(publicPlanPrices()).toEqual({ free: 0, pro: 30 });
+    expect(TRIAL_DAYS).toBe(14); // concessão administrativa permanece independente do teste Stripe
+    expect(publicPlanPrices()).toEqual({
+      free: 0,
+      pro: 27.96,
+      monthly: 27.96,
+      annual: 215.52,
+      annualSavingsPercent: 36,
+    });
     expect(publicPlanPrices()).not.toHaveProperty('enterprise');
   });
 
