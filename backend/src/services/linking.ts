@@ -74,7 +74,7 @@ export async function linkCustomer(customerId: string): Promise<string | null> {
       console.warn('[linking] conflict queue unavailable', error);
     }
 
-    await query('UPDATE customers SET linked_user_id = NULL WHERE id = $1', [customer.id]);
+    await query('UPDATE customers SET linked_user_id = NULL WHERE id = $1 AND deleted_at IS NULL', [customer.id]);
     console.warn('[linking] conflict customer', customer.id);
     return null;
   }
@@ -83,12 +83,12 @@ export async function linkCustomer(customerId: string): Promise<string | null> {
 
   if (!target) {
     if (customer.linked_user_id) {
-      await query('UPDATE customers SET linked_user_id = NULL WHERE id = $1', [customer.id]);
+      await query('UPDATE customers SET linked_user_id = NULL WHERE id = $1 AND deleted_at IS NULL', [customer.id]);
     }
     return null;
   }
 
-  await query('UPDATE customers SET linked_user_id = $1 WHERE id = $2', [target, customer.id]);
+  await query('UPDATE customers SET linked_user_id = $1 WHERE id = $2 AND deleted_at IS NULL', [target, customer.id]);
   return target;
 }
 

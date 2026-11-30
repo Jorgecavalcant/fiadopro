@@ -17,6 +17,7 @@ const PUSH_DEBOUNCE_MS = 4000;
 interface ServerCustomer {
   id: string;
   linked_user_id: string | null;
+  is_active?: boolean;
   name: string;
   phone: string;
   email: string | null;
@@ -144,6 +145,8 @@ const jsonFetch = async (
 const toClientCustomer = (s: ServerCustomer, local?: Customer): Customer => ({
   ...(local ?? {}),
   id: s.id,
+  isActive: s.is_active !== false,
+  linkedUserId: s.linked_user_id,
   name: s.name,
   phone: s.phone,
   email: s.email ?? undefined,
@@ -742,11 +745,64 @@ export async function resolveSplitParticipants(names: string[], eventId: string)
       method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ names, eventId }),
     });
-    const data = await res.json() as { success?: boolean; customers?: Array<{ name: string; customer: Customer }>; error?: { message?: string } };
+    const data = await res.json() as { success?: boolean; customers?: Array<{ name: string; customer: Record<string, unknown> }>; error?: { message?: string } };
     if (!res.ok || data.success === false) return { error: data.error?.message || 'Não foi possível salvar os participantes.' };
-    return { customers: data.customers };
+    return { customers: data.customers?.map(({ name, customer }) => ({ name, customer: toClientCustomer({
+      ...(customer as unknown as ServerCustomer),
+      id: String(customer.id), name: String(customer.name), linked_user_id: customer.linked_user_id ? String(customer.linked_user_id) : null,
+      is_active: customer.is_active !== false, phone: String(customer.phone ?? ''), email: customer.email ? String(customer.email) : null,
+      pix_key: customer.pix_key ? String(customer.pix_key) : null, trusted: customer.trusted === true,
+      overpayment_strategy: customer.overpayment_strategy === 'PROFIT' ? 'PROFIT' : 'RETURN', notes: [], score: null, created_at: new Date().toISOString(),
+    }) })) };
   } catch {
     return { error: 'Verifique sua conexão e tente novamente.' };
+  }
+}
+
+export async function updateCustomerActiveStatus(id: string, isActive: boolean): Promise<{ customer?: { id: string; isActive: boolean }; error?: string }> {
+  try {
+    const res = await fetch(`${API_URL}/customers/${encodeURIComponent(id)}/status`, {
+      method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isActive }),
+    });
+    const data = await res.json() as { success?: boolean; customer?: { id: string; is_active: boolean }; error?: { message?: string } };
+    if (!res.ok || data.success === false || !data.customer) return { error: data.error?.message || 'Não foi possível atualizar o status do cliente.' };
+    return { customer: { id: data.customer.id, isActive: data.customer.is_active } };
+  } catch {
+    return { error: 'Verifique sua conexão e tente novamente.' };
+  }
+}
+
+export async function confirmSplitAtomically(input: {
+  eventId: string;
+  event: { id: string; name: string; date: number; items: unknown[]; participants: unknown[]; isCompleted: boolean; ownerParticipating: boolean; splitDirty?: boolean };
+  customers: Customer[];
+  creates: Array<{ id: string; customerName: string; amount: number; description: string; dueDate: number | null }>;
+  updates: Array<{ id: string; amount: number; description: string; dueDate: number | null }>;
+  syncedTransactions: Transaction[];
+}): Promise<string | null> {
+  try {
+    const res = await fetch(`${API_URL}/customers/confirm-split`, {
+      method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        eventId: input.eventId,
+        event: {
+          id: input.event.id, name: input.event.name, date: input.event.date, items: input.event.items,
+          participants: input.event.participants, ownerParticipating: input.event.ownerParticipating,
+          isCompleted: input.event.isCompleted,
+          splitDirty: input.event.splitDirty,
+        },
+        customers: input.customers.map(({ id, name }) => ({ id, name })),
+        creates: input.creates, updates: input.updates,
+      }),
+    });
+    const data = await res.json() as { success?: boolean; error?: { message?: string } };
+    if (!res.ok || data.success === false) return data.error?.message || 'Não foi possível confirmar a divisão.';
+    input.customers.forEach((customer) => shadowCustomers.set(customer.id, fingerprintCustomer(customer)));
+    input.syncedTransactions.forEach((transaction) => shadowTransactions.set(transaction.id, fingerprintTransaction(transaction)));
+    return null;
+  } catch {
+    return 'Verifique sua conexão e tente confirmar novamente.';
   }
 }
 

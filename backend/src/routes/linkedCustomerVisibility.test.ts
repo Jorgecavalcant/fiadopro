@@ -5,6 +5,7 @@ const queryMock = vi.fn();
 
 vi.mock('../config/database.js', () => ({
   query: (...args: unknown[]) => queryMock(...args),
+  getClient: async () => ({ query: (...args: unknown[]) => queryMock(...args), release: vi.fn() }),
 }));
 
 import customersRouter from './customers.js';
@@ -62,13 +63,13 @@ describe('linked customer visibility', () => {
 
     queryMock.mockReset();
     const deleteNext = vi.fn();
-    queryMock.mockResolvedValueOnce({ rows: [], rowCount: 0 });
+    queryMock.mockResolvedValue({ rows: [], rowCount: 0 });
     await routeHandler('delete', '/:id')(
       { params: { id }, user: { sub: 'invitee-1' } },
       res as Response,
       deleteNext,
     );
-    expect(queryMock.mock.calls[0][0]).toContain('owner_user_id = $2');
+    expect(queryMock.mock.calls[1][0]).toContain('owner_user_id = $2');
     expect(deleteNext.mock.calls[0][0].statusCode).toBe(404);
   });
 });

@@ -113,7 +113,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
   try {
     const body = TransactionSchema.parse(req.body);
     const customer = await query(
-      `SELECT c.id, c.owner_user_id, c.linked_user_id,
+      `SELECT c.id, c.owner_user_id, c.linked_user_id, c.is_active,
               EXISTS (
                 SELECT 1 FROM users u
                  WHERE u.id = c.owner_user_id
@@ -138,6 +138,9 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
     const isLinkedCounterpart = c.linked_user_id === req.user!.sub;
     if (!isOwner && !isLinkedCounterpart) {
       return next(new ApiError(404, 'Cliente não encontrado', 'CUSTOMER_NOT_FOUND'));
+    }
+    if (c.is_active === false) {
+      return next(new ApiError(409, 'Este cliente está inativo. Reative-o para registrar novos lançamentos.', 'INACTIVE_CUSTOMER'));
     }
     if (c.owner_closed === true || c.linked_closed === true) {
       return next(new ApiError(409, ACCOUNT_CLOSED_TX_MESSAGE, 'ACCOUNT_CLOSED'));

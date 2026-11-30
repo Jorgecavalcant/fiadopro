@@ -735,6 +735,13 @@ button.fp-kpi-card {
 .fp-customers-scroll { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 0 0 max(22px, env(safe-area-inset-bottom)); }
 .fp-customers-rows { border-top: 1px solid var(--fp-border); }
 .fp-customer-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) minmax(100px, auto) 20px; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 8px 2px; border: 0; border-bottom: 1px solid var(--fp-border); background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.fp-customer-row-wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; border-bottom: 1px solid var(--fp-border); }
+.fp-customer-row-wrap .fp-customer-row { border-bottom: 0; }
+.fp-customer-row-wrap.is-inactive .fp-customer-row { opacity: .72; }
+.fp-customer-inactive-label { color: var(--fp-muted); }
+.fp-customer-status-button { min-height: 44px; padding: 0 12px; border: 1px solid var(--fp-border); border-radius: 10px; background: white; color: var(--fp-navy); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.fp-customer-status-button:hover { background: var(--fp-navy-soft); }
+.fp-customer-status-button:focus-visible { outline: 3px solid #5268b5; outline-offset: 2px; }
 .fp-customer-row:focus-visible, .fp-customers-filters button:focus-visible, .fp-customers-add:focus-visible { outline: 3px solid #5268b5; outline-offset: 2px; }
 .fp-customer-row-avatar { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--fp-navy-soft); color: var(--fp-navy); font-size: 15px; font-weight: 700; }
 .fp-customer-row-name { display: block; min-width: 0; overflow-wrap: anywhere; font-size: 16px; line-height: 1.25; font-weight: 600; }
@@ -836,6 +843,7 @@ button.fp-kpi-card {
   padding: 12px 0;
   border-bottom: 1px solid #eaeae5;
 }
+.fp-customer-inactive-notice { margin: 0; padding: 12px 14px; border: 1px solid #d9e0e8; border-radius: 12px; background: #f1f4f7; color: var(--fp-navy); font-size: 14px; font-weight: 600; }
 .fp-item-row input {
   min-height: 48px;
   border: 1px solid #eaeae5;

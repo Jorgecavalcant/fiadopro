@@ -95,6 +95,9 @@ export interface Transaction {
 
 export interface Customer {
   id: string;
+  /** Cliente pausado pelo lojista; é diferente da exclusão lógica. */
+  isActive?: boolean;
+  linkedUserId?: string | null;
   name: string;
   phone: string;
   email?: string;

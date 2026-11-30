@@ -183,6 +183,7 @@ beforeAll(async () => {
     name TEXT,
     phone TEXT,
     email TEXT,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
     deleted_at TIMESTAMPTZ
   )`);
   await query(

@@ -128,6 +128,7 @@ beforeAll(async () => {
   await applyFile('003_vinculo_aprovacao.sql');
   await applyFile('006_billing.sql');
   await applyFile('013_plan_model.sql');
+  await applyFile('026_customer_active_status.sql');
 
   await query(
     `INSERT INTO users (id, email, full_name, phone, role, is_active)

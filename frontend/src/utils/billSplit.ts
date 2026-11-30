@@ -41,9 +41,9 @@ export function getNewSplitCustomerNames(
   return result;
 }
 
-export function findSplitCustomerId(name: string, customers: Array<{ id: string; name: string }>): string | undefined {
+export function findSplitCustomerId(name: string, customers: Array<{ id: string; name: string; isActive?: boolean }>): string | undefined {
   const normalized = normalizeParticipantName(name);
-  return customers.find((customer) => normalizeParticipantName(customer.name) === normalized)?.id;
+  return customers.find((customer) => customer.isActive !== false && normalizeParticipantName(customer.name) === normalized)?.id;
 }
 
 /** Divide o total dos itens em centavos entre quem participa, sem perder centavos. */

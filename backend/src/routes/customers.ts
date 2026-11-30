@@ -10,6 +10,7 @@ import { assertValidBrPhoneOrEmpty, normalizePhone } from '../utils/phone.js';
 import { OWN_EMAIL_MESSAGE, OWN_PHONE_MESSAGE } from '../services/accountAccess.js';
 import { assertCanAddCustomers, maxFor } from '../services/planLimits.js';
 import { getUserPlan } from '../services/plans.js';
+import { EventSchema } from './events.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -32,10 +33,18 @@ export const CustomerSchema = z.object({
   score: z.number().int().min(0).max(1000).optional().nullable(),
 });
 
-const CUSTOMER_COLUMNS = `id, owner_user_id, linked_user_id, name, phone, email, pix_key,
+const CUSTOMER_COLUMNS = `id, owner_user_id, linked_user_id, is_active, name, phone, email, pix_key,
   trusted, overpayment_strategy, notes, score, created_at, updated_at`;
 
 const normalizeCustomerName = (name: string) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
+
+const SplitCommitSchema = z.object({
+  eventId: z.string().uuid(),
+  event: EventSchema,
+  customers: z.array(z.object({ id: z.string().uuid(), name: z.string().min(1).max(255) }).strict()).max(500),
+  creates: z.array(z.object({ id: z.string().uuid(), customerName: z.string().min(1).max(255), amount: z.number().finite().positive(), description: z.string().max(2000), dueDate: z.number().finite().nullable() }).strict()).max(500),
+  updates: z.array(z.object({ id: z.string().uuid(), amount: z.number().finite().positive(), description: z.string().max(2000), dueDate: z.number().finite().nullable() }).strict()).max(500),
+}).strict();
 
 const counterpartClosedExpr = (userParam: '$1' | '$2') => `CASE
   WHEN customers.owner_user_id = ${userParam} THEN EXISTS (
@@ -59,10 +68,11 @@ export async function activeCustomerWithSamePhone(
   ownerId: string,
   phone: string | null | undefined,
   excludeId?: string | null,
+  runQuery: (sql: string, params?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }> = query,
 ): Promise<{ id: string; name: string } | null> {
   const normalized = normalizePhone(phone);
   if (normalized === '') return null;
-  const result = await query(
+  const result = await runQuery(
     `SELECT id, name, phone
        FROM customers
       WHERE owner_user_id = $1
@@ -85,10 +95,11 @@ export async function activeCustomerWithSameEmail(
   ownerId: string,
   email: string | null | undefined,
   excludeId?: string | null,
+  runQuery: (sql: string, params?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }> = query,
 ): Promise<{ id: string; name: string } | null> {
   const normalized = normalizeEmail(email ?? '');
   if (normalized === '') return null;
-  const result = await query(
+  const result = await runQuery(
     `SELECT id, name, email
        FROM customers
       WHERE owner_user_id = $1
@@ -182,7 +193,7 @@ async function uniqueViolationError(
 router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const result = await query(
-      `SELECT id, owner_user_id, linked_user_id, name, phone, email, pix_key,
+      `SELECT id, owner_user_id, linked_user_id, is_active, name, phone, email, pix_key,
               overpayment_strategy, created_at, updated_at,
               (owner_user_id <> $1) AS is_counterpart,
               CASE WHEN owner_user_id = $1 THEN notes ELSE '[]'::jsonb END AS notes,
@@ -204,13 +215,14 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
 
 // POST /api/customers — cria (aceita id do cliente para sync offline-first)
 router.post('/split-participants', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  const plan = await getUserPlan(req.user!.sub);
   const client = await getClient();
   try {
     const { names, eventId } = z.object({ names: z.array(z.string().trim().min(1).max(255)).max(500), eventId: z.string().uuid() }).strict().parse(req.body);
     const ownerId = req.user!.sub;
-    const plan = await getUserPlan(ownerId);
     const max = maxFor(plan, 'participants');
     await client.query('BEGIN');
+    await client.query('SELECT id FROM users WHERE id=$1 FOR UPDATE', [ownerId]);
     const events = await client.query(
       `SELECT participants FROM bill_events WHERE id=$1 AND owner_user_id=$2 AND deleted_at IS NULL FOR UPDATE`,
       [eventId, ownerId],
@@ -220,13 +232,18 @@ router.post('/split-participants', async (req: AuthRequest, res: Response, next:
     if (!Array.isArray(participants)) throw new ApiError(400, 'Participantes inválidos.', 'VALIDATION_ERROR');
     const uniqueNames = [...new Map(names.map((name) => [normalizeCustomerName(name), name.trim().replace(/\s+/g, ' ')])).values()];
     const missingNames = uniqueNames.filter((name) => !participants.some((participant) => normalizeCustomerName(String(participant.name ?? '')) === normalizeCustomerName(name)));
-    const participantCount = participants.length - (participants.some((participant) => participant.isOwner) ? 1 : 0);
+    const eventDetails = await client.query(`SELECT owner_participating FROM bill_events WHERE id=$1 AND owner_user_id=$2`, [eventId, ownerId]);
+    const participantCount = participants.length - (eventDetails.rows[0]?.owner_participating && participants.some((participant) => participant.isOwner) ? 1 : 0);
     if (max !== null && participantCount + missingNames.length > max) {
       throw new ApiError(403, `Seu plano permite até ${max} participantes por evento.`, 'PLAN_LIMIT');
     }
     const existing = await client.query(
-      `SELECT ${CUSTOMER_COLUMNS} FROM customers WHERE owner_user_id=$1 AND deleted_at IS NULL ORDER BY created_at`, [ownerId],
+      `SELECT ${CUSTOMER_COLUMNS} FROM customers WHERE owner_user_id=$1 AND deleted_at IS NULL AND is_active=TRUE ORDER BY created_at`, [ownerId],
     );
+    const inactive = await client.query(`SELECT name FROM customers WHERE owner_user_id=$1 AND deleted_at IS NULL AND is_active=FALSE`, [ownerId]);
+    if (uniqueNames.some((name) => inactive.rows.some((row) => normalizeCustomerName(String(row.name)) === normalizeCustomerName(name)))) {
+      throw new ApiError(409, 'Um participante está inativo. Reative o cliente antes de confirmar o rateio.', 'INACTIVE_SPLIT_CUSTOMER');
+    }
     const customers = [...existing.rows];
     const resolved = uniqueNames.map((name) => {
       let customer = customers.find((row) => normalizeCustomerName(String(row.name ?? '')) === normalizeCustomerName(name));
@@ -236,19 +253,59 @@ router.post('/split-participants', async (req: AuthRequest, res: Response, next:
       }
       return { name, customer };
     });
-    for (const { customer } of resolved) {
-      if (existing.rows.some((row) => row.id === customer.id)) continue;
-      await client.query(`INSERT INTO customers (id, owner_user_id, name, phone) VALUES ($1,$2,$3,'')`, [customer.id, ownerId, customer.name]);
-    }
-    const updatedParticipants = [...participants];
-    for (const { name } of resolved) {
-      if (!updatedParticipants.some((participant) => normalizeCustomerName(String(participant.name ?? '')) === normalizeCustomerName(name))) {
-        updatedParticipants.push({ id: crypto.randomUUID(), name, itemIds: [] });
-      }
-    }
-    await client.query(`UPDATE bill_events SET participants=$1::jsonb, updated_at=NOW() WHERE id=$2 AND owner_user_id=$3`, [JSON.stringify(updatedParticipants), eventId, ownerId]);
+    await assertCanAddCustomers(ownerId, resolved.filter(({ customer }) => !existing.rows.some((row) => row.id === customer.id)).length, plan, (sql, params) => client.query(sql, params));
     await client.query('COMMIT');
     res.json({ success: true, customers: resolved.map(({ name, customer }) => ({ name, customer })) });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    if (err instanceof z.ZodError) return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+    next(err);
+  } finally { client.release(); }
+});
+
+// Confirma cliente, evento e lançamentos do rateio em uma única transação.
+router.post('/confirm-split', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  const plan = await getUserPlan(req.user!.sub);
+  const client = await getClient();
+  try {
+    const body = SplitCommitSchema.parse(req.body);
+    if (body.event.id !== body.eventId) throw new ApiError(400, 'Identificador do evento inválido.', 'VALIDATION_ERROR');
+    const ownerId = req.user!.sub;
+    await client.query('BEGIN');
+    await client.query('SELECT id FROM users WHERE id=$1 FOR UPDATE', [ownerId]);
+    const event = await client.query(`SELECT id FROM bill_events WHERE id=$1 AND owner_user_id=$2 AND deleted_at IS NULL FOR UPDATE`, [body.eventId, ownerId]);
+    if (!event.rows[0]) throw new ApiError(404, 'Evento não encontrado.', 'NOT_FOUND');
+    const inactive = await client.query(`SELECT name FROM customers WHERE owner_user_id=$1 AND deleted_at IS NULL AND is_active=FALSE FOR UPDATE`, [ownerId]);
+    if (body.customers.some((customer) => inactive.rows.some((row) => normalizeCustomerName(String(row.name)) === normalizeCustomerName(customer.name)))) {
+      throw new ApiError(409, 'Um participante está inativo. Reative o cliente antes de confirmar o rateio.', 'INACTIVE_SPLIT_CUSTOMER');
+    }
+    const customers = await client.query(`SELECT id, name, linked_user_id FROM customers WHERE owner_user_id=$1 AND deleted_at IS NULL AND is_active=TRUE FOR UPDATE`, [ownerId]);
+    const resolved = new Map<string, { id: string; name: string; linkedUserId: string | null }>();
+    for (const row of customers.rows) resolved.set(normalizeCustomerName(String(row.name)), { id: String(row.id), name: String(row.name), linkedUserId: row.linked_user_id ? String(row.linked_user_id) : null });
+    const requestedNew = body.customers.filter((customer) => !resolved.has(normalizeCustomerName(customer.name)));
+    await assertCanAddCustomers(ownerId, requestedNew.length, plan, (sql, params) => client.query(sql, params));
+    for (const customer of requestedNew) {
+      const inserted = await client.query(`INSERT INTO customers (id, owner_user_id, name, phone) VALUES ($1,$2,$3,'') RETURNING id,name`, [customer.id, ownerId, customer.name]);
+      resolved.set(normalizeCustomerName(customer.name), { id: String(inserted.rows[0].id), name: String(inserted.rows[0].name), linkedUserId: null });
+    }
+    const participants = body.event.participants;
+    const participantCount = participants.length - (body.event.ownerParticipating && participants.some((participant) => participant.isOwner) ? 1 : 0);
+    const maxParticipants = maxFor(plan, 'participants');
+    if (maxParticipants !== null && participantCount > maxParticipants) throw new ApiError(403, `Seu plano permite até ${maxParticipants} participantes por evento.`, 'PLAN_LIMIT');
+
+    for (const update of body.updates) {
+      const result = await client.query(`UPDATE transactions SET amount=$3, description=$4, due_date=$5, updated_at=NOW() WHERE id=$1 AND owner_user_id=$2 AND event_id=$6 AND deleted_at IS NULL RETURNING id`, [update.id, ownerId, update.amount, update.description, update.dueDate === null ? null : new Date(update.dueDate), body.eventId]);
+      if (!result.rows[0]) throw new ApiError(409, 'Um lançamento deste rateio mudou. Atualize a tela e tente novamente.', 'SPLIT_CONFLICT');
+    }
+    for (const creation of body.creates) {
+      const customer = resolved.get(normalizeCustomerName(creation.customerName));
+      if (!customer) throw new ApiError(400, 'Não foi possível vincular um participante do rateio.', 'SPLIT_CUSTOMER_MISSING');
+      await client.query(`INSERT INTO transactions (id, customer_id, owner_user_id, created_by_user_id, type, status, amount, description, occurred_at, due_date, event_id) VALUES ($1,$2,$3,$3,'DEBT',$4,$5,$6,NOW(),$7,$8)`, [creation.id, customer.id, ownerId, customer.linkedUserId ? 'PENDING' : 'CONFIRMED', creation.amount, creation.description, creation.dueDate === null ? null : new Date(creation.dueDate), body.eventId]);
+      await client.query(`INSERT INTO transaction_events (transaction_id, actor_user_id, action) VALUES ($1,$2,'CREATED')`, [creation.id, ownerId]);
+    }
+    await client.query(`UPDATE bill_events SET name=$3,event_date=$4,items=$5::jsonb,participants=$6::jsonb,is_completed=TRUE,owner_participating=$7,split_dirty=FALSE,updated_at=NOW() WHERE id=$1 AND owner_user_id=$2`, [body.eventId, ownerId, body.event.name, new Date(body.event.date), JSON.stringify(body.event.items), JSON.stringify(body.event.participants), body.event.ownerParticipating]);
+    await client.query('COMMIT');
+    res.json({ success: true });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => undefined);
     if (err instanceof z.ZodError) return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
@@ -289,8 +346,14 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
       );
       if (existing.rows.length > 0) adding = 0;
     }
-    if (adding === 1) await assertCanAddCustomers(userId, 1);
-    const result = await query(
+    const plan = adding === 1 ? await getUserPlan(userId) : undefined;
+    const client = await getClient();
+    let result;
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT id FROM users WHERE id=$1 FOR UPDATE', [userId]);
+      if (adding === 1) await assertCanAddCustomers(userId, 1, plan, (sql, params) => client.query(sql, params));
+      result = await client.query(
       `INSERT INTO customers (id, owner_user_id, name, phone, email, pix_key, trusted, overpayment_strategy, notes, score)
        VALUES (COALESCE($1::uuid, uuid_generate_v4()), $2, $3, $4, $5, $6, COALESCE($7, FALSE), COALESCE($8, 'RETURN'), COALESCE($9::jsonb, '[]'::jsonb), $10)
        ON CONFLICT (id) DO NOTHING
@@ -307,7 +370,14 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
         body.notes ? JSON.stringify(body.notes) : null,
         body.score ?? null,
       ],
-    );
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
     if (!result.rows[0]) return next(new ApiError(409, 'Cliente já existe', 'ALREADY_EXISTS'));
     const customer = result.rows[0];
     customer.linked_user_id = await linkCustomer(customer.id);
@@ -339,7 +409,7 @@ router.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
     if (!z.string().uuid().safeParse(req.params.id).success)
       return next(new ApiError(400, 'Identificador de cliente inválido', 'VALIDATION_ERROR'));
     const result = await query(
-      `SELECT id, owner_user_id, linked_user_id, name, phone, email, pix_key,
+      `SELECT id, owner_user_id, linked_user_id, is_active, name, phone, email, pix_key,
               overpayment_strategy, created_at, updated_at,
               (owner_user_id <> $2) AS is_counterpart,
               CASE WHEN owner_user_id = $2 THEN notes ELSE '[]'::jsonb END AS notes,
@@ -428,20 +498,72 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
   }
 });
 
-// DELETE /api/customers/:id — soft delete
-router.delete('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
+// POST /api/customers/:id/status — inativação preserva o histórico e o vínculo.
+router.post('/:id/status', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  const plan = await getUserPlan(req.user!.sub);
+  const client = await getClient();
   try {
-    const result = await query(
+    const body = z.object({ isActive: z.boolean() }).strict().parse(req.body);
+    const userId = req.user!.sub;
+    await client.query('BEGIN');
+    await client.query('SELECT id FROM users WHERE id=$1 FOR UPDATE', [userId]);
+    const found = await client.query(
+      `SELECT id, is_active FROM customers
+        WHERE id=$1 AND owner_user_id=$2 AND deleted_at IS NULL FOR UPDATE`,
+      [req.params.id, userId],
+    );
+    if (!found.rows[0]) throw new ApiError(404, 'Cliente não encontrado.', 'NOT_FOUND');
+    if (body.isActive && found.rows[0].is_active === false) await assertCanAddCustomers(userId, 1, plan, (sql, params) => client.query(sql, params));
+    const result = await client.query(
+      `UPDATE customers SET is_active=$3, updated_at=NOW()
+        WHERE id=$1 AND owner_user_id=$2 AND deleted_at IS NULL RETURNING id, is_active`,
+      [req.params.id, userId, body.isActive],
+    );
+    await client.query('COMMIT');
+    res.json({ success: true, customer: result.rows[0] });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    if (err instanceof z.ZodError) return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+    next(err);
+  } finally { client.release(); }
+});
+
+// DELETE /api/customers/:id — soft delete; vinculados só podem ser inativados.
+router.delete('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  const client = await getClient();
+  try {
+    await client.query('BEGIN');
+    const linked = await client.query(
+      `SELECT linked_user_id
+         FROM customers
+        WHERE id = $1 AND owner_user_id = $2 AND deleted_at IS NULL FOR UPDATE`,
+      [req.params.id, req.user!.sub],
+    );
+    if (!linked.rows[0]) throw new ApiError(404, 'Cliente não encontrado.', 'NOT_FOUND');
+    let acceptedInvite = false;
+    if (!linked.rows[0].linked_user_id) {
+      const inviteTable = await client.query(`SELECT to_regclass('public.customer_invites') IS NOT NULL AS exists`);
+      if (inviteTable.rows[0]?.exists) {
+        const invite = await client.query(`SELECT 1 FROM customer_invites WHERE customer_id=$1 AND status='used' LIMIT 1`, [req.params.id]);
+        acceptedInvite = Boolean(invite.rows[0]);
+      }
+    }
+    if (linked.rows[0].linked_user_id || acceptedInvite) {
+      throw new ApiError(409, 'Este cliente tem uma conta Fiado Pro vinculada. Inative o cliente para preservar o histórico.', 'LINKED_CUSTOMER_DELETE_BLOCKED');
+    }
+    const result = await client.query(
       `UPDATE customers SET deleted_at = NOW()
         WHERE id = $1 AND owner_user_id = $2 AND deleted_at IS NULL
         RETURNING id`,
       [req.params.id, req.user!.sub],
     );
-    if (!result.rows[0]) return next(new ApiError(404, 'Cliente não encontrado', 'NOT_FOUND'));
+    if (!result.rows[0]) throw new ApiError(404, 'Cliente não encontrado', 'NOT_FOUND');
+    await client.query('COMMIT');
     res.json({ success: true });
   } catch (err) {
+    await client.query('ROLLBACK').catch(() => undefined);
     next(err);
-  }
+  } finally { client.release(); }
 });
 
 export default router;

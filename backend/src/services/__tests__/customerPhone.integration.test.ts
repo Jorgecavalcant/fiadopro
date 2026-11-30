@@ -153,6 +153,7 @@ beforeAll(async () => {
   }
 
   await createSchema();
+  await applySql(readFileSync(join(migrationsDir, '026_customer_active_status.sql'), 'utf8'));
   await applyBilling();
 
   const app = express();
@@ -292,7 +293,7 @@ describe('celular repetido na mesma loja', () => {
       rejected?: { code?: string; message?: string; existingCustomerId?: string }[];
       customersImported?: number;
     };
-    expect(imported.status).toBe(200);
+    expect(imported.status, JSON.stringify(importedBody)).toBe(200);
     expect(importedBody.customersImported).toBe(0);
     expect(importedBody.rejected?.[0]?.code).toBe('DUPLICATE_PHONE');
     expect(importedBody.rejected?.[0]?.message).toBe('Já existe Lucia Ferreira com esse número');
