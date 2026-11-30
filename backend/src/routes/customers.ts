@@ -220,7 +220,8 @@ router.post('/split-participants', async (req: AuthRequest, res: Response, next:
     if (!Array.isArray(participants)) throw new ApiError(400, 'Participantes inválidos.', 'VALIDATION_ERROR');
     const uniqueNames = [...new Map(names.map((name) => [normalizeCustomerName(name), name.trim().replace(/\s+/g, ' ')])).values()];
     const missingNames = uniqueNames.filter((name) => !participants.some((participant) => normalizeCustomerName(String(participant.name ?? '')) === normalizeCustomerName(name)));
-    if (max !== null && participants.filter((participant) => !participant.isOwner).length + missingNames.length > max) {
+    const participantCount = participants.length - (participants.some((participant) => participant.isOwner) ? 1 : 0);
+    if (max !== null && participantCount + missingNames.length > max) {
       throw new ApiError(403, `Seu plano permite até ${max} participantes por evento.`, 'PLAN_LIMIT');
     }
     const existing = await client.query(
