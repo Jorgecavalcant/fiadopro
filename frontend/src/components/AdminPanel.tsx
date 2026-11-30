@@ -37,7 +37,7 @@ type AdminTab = 'users' | 'overview' | 'grants' | 'marketing' | 'transactions' |
 
 interface AdminUser {
   id: string;
-  email: string;
+  email: string | null;
   full_name: string | null;
   phone: string | null;
   avatar_url: string | null;
@@ -203,9 +203,22 @@ const UsersTab: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => {
     }
   };
 
-  const openEdit = (user: AdminUser) => {
-    setEditingUser(user);
-    setEditForm({ full_name: user.full_name || '', phone: user.phone || '' });
+  const loadFullUser = async (user: AdminUser) => {
+    const data = await adminFetch<{ user: AdminUser }>(`/users/${user.id}`);
+    return data.user;
+  };
+
+  const openEdit = async (user: AdminUser) => {
+    setSavingId(user.id);
+    try {
+      const fullUser = await loadFullUser(user);
+      setEditingUser(fullUser);
+      setEditForm({ full_name: fullUser.full_name || '', phone: fullUser.phone || '' });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao carregar usuário');
+    } finally {
+      setSavingId(null);
+    }
   };
 
   const saveEdit = async (e: React.FormEvent) => {
@@ -227,7 +240,17 @@ const UsersTab: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => {
   };
 
   const resetPassword = async (user: AdminUser) => {
-    if (!(await confirmDialog(`Enviar e-mail de redefinição de senha para ${user.email}?`, 'Enviar e-mail'))) return;
+    setSavingId(user.id);
+    let fullUser: AdminUser;
+    try {
+      fullUser = await loadFullUser(user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao carregar usuário');
+      setSavingId(null);
+      return;
+    }
+    setSavingId(null);
+    if (!(await confirmDialog(`Enviar e-mail de redefinição de senha para ${fullUser.email}?`, 'Enviar e-mail'))) return;
     setSavingId(user.id);
     try {
       await adminFetch(`/users/${user.id}/reset-password`, { method: 'POST' });
@@ -278,7 +301,7 @@ const UsersTab: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => {
               {users.map((u) => (
                 <tr key={u.id}>
                   <td className="font-bold text-slate-800">{u.full_name || '—'}</td>
-                  <td>{u.email}</td>
+                  <td>{u.email || '—'}</td>
                   <td>{u.phone || '—'}</td>
                   <td>
                     <span
@@ -334,7 +357,16 @@ const UsersTab: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => {
                           type="button"
                           aria-label={u.is_active ? 'Bloquear acesso' : 'Desbloquear acesso'}
                           title={u.is_active ? 'Desativar' : 'Ativar'}
-                          onClick={() => setAccessUser(u)}
+                          onClick={async () => {
+                            setSavingId(u.id);
+                            try {
+                              setAccessUser(await loadFullUser(u));
+                            } catch (err) {
+                              setError(err instanceof Error ? err.message : 'Erro ao carregar usuário');
+                            } finally {
+                              setSavingId(null);
+                            }
+                          }}
                           disabled={savingId === u.id}
                           className={`fp-admin-action p-2 rounded-xl disabled:opacity-50${u.is_active ? ' fp-admin-action-danger' : ''}`}
                         >
@@ -395,7 +427,7 @@ const UsersTab: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => {
 
       {accessUser && (
         <AdminBlockDialog
-          userName={accessUser.full_name || accessUser.email}
+          userName={accessUser.full_name || accessUser.email || 'Usuário'}
           blocking={accessUser.is_active}
           saving={savingId === accessUser.id}
           onClose={() => setAccessUser(null)}

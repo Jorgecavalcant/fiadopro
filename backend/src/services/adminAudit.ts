@@ -259,7 +259,11 @@ export async function listAdminAudit(filters: {
   );
   const total = count.rows[0]?.total ?? 0;
   return {
-    entries: rows.rows,
+    entries: rows.rows.map((entry) => ({
+      ...entry,
+      admin_name: maskAuditName(entry.admin_name),
+      target_name: maskAuditName(entry.target_name),
+    })),
     meta: {
       total,
       page: filters.page,
@@ -267,6 +271,14 @@ export async function listAdminAudit(filters: {
       totalPages: Math.max(1, Math.ceil(total / filters.limit)),
     },
   };
+}
+
+function maskAuditName(value: string | null): string | null {
+  if (!value) return null;
+  const parts = value.trim().split(/\s+/).filter(Boolean);
+  return parts.length > 1
+    ? `${parts[0]} ${parts.slice(1).map((part) => `${part[0]?.toUpperCase() ?? ''}.`).join(' ')}`
+    : parts[0] ?? null;
 }
 
 export async function expireAdminAuditLogs(): Promise<void> {

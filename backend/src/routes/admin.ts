@@ -38,6 +38,27 @@ router.use(requireAuth, requireAdmin);
 const SAFE_USER_FIELDS = `id, email, full_name, phone, avatar_url, role, is_active, created_at, updated_at,
   block_reason, block_note, legal_hold, blocked_at`;
 
+function maskEmail(email: string | null): string | null {
+  if (!email) return null;
+  const at = email.lastIndexOf('@');
+  if (at <= 0) return '***';
+  return `${email[0]}***${email.slice(at)}`;
+}
+
+function maskPhone(phone: string | null): string | null {
+  if (!phone) return null;
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length < 4) return '****';
+  return `${phone.slice(0, Math.max(0, phone.length - 4)).replace(/\d/g, '*')}${digits.slice(-4)}`;
+}
+
+function displayName(name: string | null): string | null {
+  if (!name) return null;
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length < 2) return parts[0] ?? null;
+  return `${parts[0]} ${parts.slice(1).map((part) => `${part[0]?.toUpperCase() ?? ''}.`).join(' ')}`;
+}
+
 // ===================== USERS =====================
 
 const ListUsersQuerySchema = z.object({
@@ -81,7 +102,13 @@ router.get('/users', async (req: AuthRequest, res: Response, next: NextFunction)
     };
     const users = usersResult.rows.map((user) => {
       const planCode = plans.get(user.id) ?? 'FREE';
-      return { ...user, plan: planLabels[planCode] ?? 'Grátis' };
+      return {
+        ...user,
+        email: maskEmail(user.email),
+        phone: maskPhone(user.phone),
+        full_name: displayName(user.full_name),
+        plan: planLabels[planCode] ?? 'Grátis',
+      };
     });
 
     res.json({
@@ -92,6 +119,21 @@ router.get('/users', async (req: AuthRequest, res: Response, next: NextFunction)
   } catch (err) {
     if (err instanceof z.ZodError)
       return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+    next(err);
+  }
+});
+
+// GET /api/admin/users/:id — contato completo de um único registro para a ação administrativa.
+router.get('/users/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const result = await query(
+      `SELECT ${SAFE_USER_FIELDS} FROM users WHERE id = $1 AND (deleted_at IS NULL OR legal_hold IS TRUE)`,
+      [req.params.id],
+    );
+    const user = result.rows[0];
+    if (!user) return next(new ApiError(404, 'Usuário não encontrado', 'USER_NOT_FOUND'));
+    res.json({ success: true, user });
+  } catch (err) {
     next(err);
   }
 });
@@ -534,8 +576,11 @@ router.get('/transactions', async (req: AuthRequest, res: Response, next: NextFu
 
     const transactions = transactionsResult.rows.map((transaction) => ({
       ...transaction,
-      dono: transaction.owner_name,
-      cliente: transaction.customer_name,
+      owner_name: displayName(transaction.owner_name),
+      customer_name: displayName(transaction.customer_name),
+      linked_user_name: displayName(transaction.linked_user_name),
+      dono: displayName(transaction.owner_name),
+      cliente: displayName(transaction.customer_name),
       tipo: transaction.type,
       valor: transaction.amount,
       data: transaction.created_at,
