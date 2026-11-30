@@ -143,6 +143,7 @@ import {
   buildChargeMessage,
   buildWhatsAppUrl,
 } from './utils/credit';
+import { getScoreCategory } from './utils/scoreCategory';
 import { isOverdueDebt, summarizeOverdue } from './utils/overdue';
 import {
   computeItemPrice,
@@ -203,14 +204,6 @@ const PLANS: Record<PlanType, SubscriptionPlan> = {
     hasAds: false,
     monthlyPrice: null,
   },
-};
-
-// Credit score calculation
-const scoreCategory = (score: number, _t: any) => {
-  if (score >= 701) return { label: 'Excelente', color: 'text-green-700', bg: 'bg-green-100', bar: 'bg-green-600' };
-  if (score >= 501) return { label: 'Bom', color: 'text-green-700', bg: 'bg-green-50', bar: 'bg-green-500' };
-  if (score >= 301) return { label: 'Regular', color: 'text-amber-700', bg: 'bg-amber-100', bar: 'bg-amber-500' };
-  return { label: 'Baixo', color: 'text-red-700', bg: 'bg-red-100', bar: 'bg-red-600' };
 };
 
 // AdBanner component
@@ -542,18 +535,18 @@ const CustomerManagementView = ({
     return {
       label: 'Score',
       value: String(score),
-      color: score >= 800 ? '#059669' : score >= 600 ? '#D97706' : '#DC2626',
+      color: getScoreCategory(score).hex,
     };
   };
 
   const scoreBar = (score: number) => {
     const pct = Math.round(score / 10);
-    const color = score >= 800 ? '#10B981' : score >= 600 ? '#F59E0B' : '#EF4444';
+    const category = getScoreCategory(score);
+    const color = category.hex;
     return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <div
           style={{
-            flex: 1,
             height: 6,
             background: '#F1F5F9',
             borderRadius: 99,
@@ -570,7 +563,10 @@ const CustomerManagementView = ({
             }}
           />
         </div>
-        <span style={{ fontSize: 12, fontWeight: 800, color, minWidth: 32 }}>{score}</span>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12, lineHeight: 1.3 }}>
+          <span style={{ fontWeight: 800, color }}>{score}</span>
+          <span style={{ fontWeight: 700, color }}>{category.label}</span>
+        </div>
       </div>
     );
   };
@@ -580,7 +576,7 @@ const CustomerManagementView = ({
       return (
         <span
           style={{
-            fontSize: 10,
+            fontSize: 12,
             fontWeight: 800,
             background: '#FEE2E2',
             color: '#DC2626',
@@ -595,7 +591,7 @@ const CustomerManagementView = ({
       return (
         <span
           style={{
-            fontSize: 10,
+            fontSize: 12,
             fontWeight: 800,
             background: '#D1FAE5',
             color: '#059669',
@@ -603,14 +599,14 @@ const CustomerManagementView = ({
             borderRadius: 99,
           }}
         >
-          A Pagar
+          Dinheiro a devolver
         </span>
       );
     if (c.rawBalance > 0)
       return (
         <span
           style={{
-            fontSize: 10,
+            fontSize: 12,
             fontWeight: 800,
             background: '#FEF3C7',
             color: '#D97706',
@@ -624,7 +620,7 @@ const CustomerManagementView = ({
     return (
       <span
         style={{
-          fontSize: 10,
+          fontSize: 12,
           fontWeight: 800,
           background: '#F1F5F9',
           color: '#64748B',
@@ -676,7 +672,7 @@ const CustomerManagementView = ({
           <div key={s.label} style={{ background: s.bg, borderRadius: 20, padding: '16px 20px' }}>
             <p
               style={{
-                fontSize: 10,
+                fontSize: 12,
                 fontWeight: 800,
                 color: s.color,
                 letterSpacing: '0.08em',
@@ -726,7 +722,7 @@ const CustomerManagementView = ({
                   minWidth: 20,
                   height: 20,
                   borderRadius: 99,
-                  fontSize: 10,
+                  fontSize: 12,
                   fontWeight: 900,
                   display: 'flex',
                   alignItems: 'center',
@@ -850,14 +846,14 @@ const CustomerManagementView = ({
                         {statusBadge(c)}
                       </div>
                       <div style={{ display: 'flex', gap: 14, marginTop: 4, flexWrap: 'wrap' }}>
-                        <span style={{ fontSize: 11, color: '#94A3B8', fontWeight: 600 }}>
+                        <span style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>
                           {c.phone ? formatPhoneDisplay(c.phone) : 'Sem telefone'}
                         </span>
-                        <span style={{ fontSize: 11, color: '#94A3B8', fontWeight: 600 }}>
+                        <span style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>
                           {txQty} transaç{txQty === 1 ? 'ão' : 'ões'}
                         </span>
                         {paid > 0 && (
-                          <span style={{ fontSize: 11, color: '#059669', fontWeight: 700 }}>
+                          <span style={{ fontSize: 12, color: '#059669', fontWeight: 700 }}>
                             Pagou {formatCurrency(paid)}
                           </span>
                         )}
@@ -1003,14 +999,14 @@ const CustomerManagementView = ({
                     >
                       {c.name}
                     </p>
-                    <p style={{ fontSize: 11, color: '#94A3B8', fontWeight: 600 }}>
+                    <p style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>
                       {c.phone ? formatPhoneDisplay(c.phone) : '—'}
                     </p>
                   </div>
                   <div style={{ textAlign: 'right', flexShrink: 0 }}>
                     <p
                       style={{
-                        fontSize: 10,
+                        fontSize: 12,
                         fontWeight: 800,
                         color: '#94A3B8',
                         textTransform: 'uppercase',
@@ -2049,7 +2045,7 @@ const EventDetailView = ({
                                 >
                                   {c.name}
                                   {c.phone && (
-                                    <span style={{ fontSize: 11, color: '#94A3B8', marginLeft: 8 }}>
+                                    <span style={{ fontSize: 12, color: '#94A3B8', marginLeft: 8 }}>
                                       {formatPhoneDisplay(c.phone)}
                                     </span>
                                   )}
@@ -2584,10 +2580,10 @@ const CustomerDetailView = ({
   .customer-name { font-size: 22px; font-weight: 900; }
   .customer-phone { font-size: 13px; color: #64748b; margin-top: 4px; }
   .balance-box { text-align: right; }
-  .balance-label { font-size: 10px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #94a3b8; }
+  .balance-label { font-size: 12px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #94a3b8; }
   .balance-value { font-size: 28px; font-weight: 900; color: ${saldoColor}; }
   table { width: 100%; border-collapse: collapse; }
-  th { padding: 10px 14px; text-align: left; font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #94a3b8; border-bottom: 2px solid #e2e8f0; }
+  th { padding: 10px 14px; text-align: left; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #94a3b8; border-bottom: 2px solid #e2e8f0; }
   th:last-child { text-align: right; }
   @media print { body { padding: 20px; } }
 </style></head>
@@ -2645,7 +2641,7 @@ const CustomerDetailView = ({
         balanceText={balanceDirection(selectedCustomer.rawBalance, formatCurrency).text}
         balanceColor={balanceDirection(selectedCustomer.rawBalance, formatCurrency).color}
         score={calculateScore(selectedCustomer, transactions)}
-        scoreLabel={scoreCategory(calculateScore(selectedCustomer, transactions), t).label}
+        scoreLabel={getScoreCategory(calculateScore(selectedCustomer, transactions)).label}
         trusted={selectedCustomer.trusted}
         onToggleTrusted={() => {
           setCustomers((prev: Customer[]) =>
@@ -5654,7 +5650,7 @@ const App: React.FC = () => {
                         onClick={() => setNoteFilterDate('')}
                         style={{
                           padding: '8px 16px',
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: 900,
                           color: 'var(--fp-navy)',
                           background: 'var(--fp-navy-soft)',
@@ -5714,7 +5710,7 @@ const App: React.FC = () => {
                                   onClick={() => setEditingNoteId(null)}
                                   style={{
                                     padding: '8px 16px',
-                                    fontSize: 11,
+                                    fontSize: 12,
                                     fontWeight: 900,
                                     color: '#94A3B8',
                                     background: 'none',
@@ -5729,7 +5725,7 @@ const App: React.FC = () => {
                                   onClick={() => handleUpdateNote(note.id)}
                                   style={{
                                     padding: '8px 16px',
-                                    fontSize: 11,
+                                    fontSize: 12,
                                     fontWeight: 900,
                                     color: 'white',
                                     background: 'var(--fp-navy)',
@@ -5759,7 +5755,7 @@ const App: React.FC = () => {
                               </p>
                               <p
                                 style={{
-                                  fontSize: 10,
+                                  fontSize: 12,
                                   color: '#94A3B8',
                                   marginTop: 10,
                                   fontWeight: 800,

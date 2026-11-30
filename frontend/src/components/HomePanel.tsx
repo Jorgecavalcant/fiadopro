@@ -18,7 +18,7 @@ function Chart({ data }: { data: Point[] }) {
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 8, right: 0, bottom: 0, left: 0 }} barGap={2}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--fp-line)" />
-          <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: 'var(--fp-muted)', fontSize: 10 }} tickFormatter={(value: string) => value.slice(0, 5)} interval={2} />
+          <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: 'var(--fp-muted)', fontSize: 12 }} tickFormatter={(value: string) => value.slice(0, 5)} interval={2} />
           <Tooltip formatter={(value: number) => value} />
           <Bar dataKey="Offered" name="Me devem" fill="#ef4444" radius={[4, 4, 0, 0]} />
           <Bar dataKey="Received" name="Recebi" fill="#0B5C38" radius={[4, 4, 0, 0]} />

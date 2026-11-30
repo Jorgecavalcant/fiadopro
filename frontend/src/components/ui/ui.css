@@ -313,7 +313,7 @@ body:has(.fp-fab) .fp-scroll { padding-bottom: calc(148px + env(safe-area-inset-
   border: 0;
   background: transparent;
   color: var(--fp-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -432,7 +432,7 @@ body:has(.fp-fab) .fp-scroll { padding-bottom: calc(148px + env(safe-area-inset-
   border-radius: 9999px;
   background: #ef4444;
   color: #fff;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1;
 }
