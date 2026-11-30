@@ -32,13 +32,15 @@ describe('painel admin — bloquear a própria linha', () => {
   it('desabilita o bloqueio na linha do admin logado e mantém o do outro', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => ({
+      vi.fn(async (input: RequestInfo | URL) => ({
         ok: true,
-        json: async () => ({
-          success: true,
-          users: [user(ADMIN_ID, 'Eu'), user(OTHER_ID, 'Outro')],
-          meta: { total: 2, page: 1, limit: 20, totalPages: 1 },
-        }),
+        json: async () => String(input).includes(`/users/${OTHER_ID}`)
+          ? { success: true, user: user(OTHER_ID, 'Outro') }
+          : {
+              success: true,
+              users: [user(ADMIN_ID, 'Eu'), user(OTHER_ID, 'Outro')],
+              meta: { total: 2, page: 1, limit: 20, totalPages: 1 },
+            },
       })),
     );
 
@@ -62,10 +64,31 @@ describe('painel admin — bloquear a própria linha', () => {
 
     await act(async () => {
       other?.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(document.body.textContent).toContain('Motivo');
     expect(document.body.textContent).toContain('Não cole CPF, senha ou chave Pix nesta observação.');
 
+    act(() => root.unmount());
+  });
+});
+
+describe('painel admin — privacidade da lista', () => {
+  it('exibe somente os valores mascarados recebidos pela listagem', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        success: true,
+        users: [{ ...user(OTHER_ID, 'Jorge C.'), email: 'j***@example.test', phone: '********4321' }],
+        meta: { total: 1, page: 1, limit: 20, totalPages: 1 },
+      }),
+    })));
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root: Root = createRoot(host);
+    await act(async () => { root.render(<AdminPanel />); });
+    expect(document.body.textContent).toContain('j***@example.test');
+    expect(document.body.textContent).not.toContain('Jorge C.@example.test');
     act(() => root.unmount());
   });
 });
