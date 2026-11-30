@@ -3725,6 +3725,12 @@ const App: React.FC = () => {
         );
       },
       (notice) => setDuplicateCustomer(notice),
+      (patches) => {
+        const balances = new Map<string, number>(patches.map((patch) => [patch.id, patch.balance]));
+        setCustomers((previous) => previous.map((customer) =>
+          balances.has(customer.id) ? { ...customer, serverBalance: balances.get(customer.id) } : customer,
+        ));
+      },
     );
     pushLatest();
     window.addEventListener('online', pushLatest);
@@ -3951,10 +3957,13 @@ const App: React.FC = () => {
   const customersWithBalance: CustomerWithBalance[] = useMemo(() => {
     const rows = customers.map((c) => {
       const customerTransactions = transactions.filter(
-        (tData) => tData.customerId === c.id && tData.status === 'CONFIRMED' && !tData.deletedAt,
+        (tData) =>
+          tData.customerId === c.id &&
+          (tData.status === 'CONFIRMED' || tData.status === 'PENDING') &&
+          !tData.deletedAt,
       );
       // DEBT e REFUND aumentam. PAYMENT e ABATIMENTO diminuem.
-      const rawBalance = computeRawBalance(customerTransactions);
+      const rawBalance = c.serverBalance ?? computeRawBalance(customerTransactions);
 
       const lastActivity =
         customerTransactions.length > 0

@@ -7,7 +7,7 @@ import { balanceSign, computeRawBalance as ledgerBalance } from '../../../backen
 export { balanceSign };
 
 /**
- * Score de crédito (0–1000) de um cliente, com base no histórico de transações CONFIRMADAS.
+ * Score de crédito (0–1000) de um cliente, com base no histórico confirmado.
  * Considera pontualidade de pagamento, saldo em aberto e razão pago/devido.
  */
 export const calculateScore = (
@@ -57,8 +57,8 @@ export const calculateScore = (
  * DEBT e REFUND aumentam. PAYMENT e ABATIMENTO diminuem.
  * Saldo negativo significa crédito a favor do cliente.
  */
-export const computeRawBalance = (customerConfirmedTransactions: Transaction[]): number =>
-  ledgerBalance(customerConfirmedTransactions.filter((transaction) => !transaction.deletedAt));
+export const computeRawBalance = (customerTransactions: Transaction[]): number =>
+  ledgerBalance(customerTransactions.filter((transaction) => !transaction.deletedAt));
 
 export interface ChargeMessageParams {
   customerName: string;

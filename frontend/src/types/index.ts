@@ -113,7 +113,7 @@ export interface Customer {
   counterpartClosed?: boolean;
   /** Relação compartilhada em que o usuário atual é a contraparte. */
   isCounterpart?: boolean;
-  /** Saldo confirmado agregado no servidor; ausente em dados offline antigos. */
+  /** Saldo confirmado + pendente agregado no servidor; ausente em dados offline antigos. */
   serverBalance?: number;
 }
 

@@ -98,11 +98,20 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
       `SELECT t.* FROM transactions t WHERE ${where} ORDER BY t.occurred_at DESC LIMIT 2000`,
       params,
     );
-    res.json({ success: true, transactions: result.rows, total: result.rowCount });
+    const balances = await query(
+      `SELECT c.id AS customer_id, ${confirmedBalanceExpr('t.')} AS balance
+         FROM customers c
+         LEFT JOIN transactions t ON t.customer_id = c.id
+        WHERE (c.owner_user_id = $1 OR c.linked_user_id = $1) AND c.deleted_at IS NULL
+        GROUP BY c.id`,
+      [req.user!.sub],
+    );
+    res.json({ success: true, transactions: result.rows, total: result.rowCount, balances: balances.rows });
   } catch (err) {
     next(err);
   }
 });
+
 
 // POST /api/transactions — dono lança contra seu cliente; cliente VINCULADO
 // (a contraparte) também pode lançar um pagamento contra si mesmo (nunca

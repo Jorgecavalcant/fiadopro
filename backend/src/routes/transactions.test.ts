@@ -36,7 +36,9 @@ describe('transactions — GET / (dono e contraparte vinculada)', () => {
   beforeEach(() => queryMock.mockReset());
 
   it('returns transactions for the linked counterpart customer only', async () => {
-    queryMock.mockResolvedValueOnce({ rows: [{ id: 'tx-1' }], rowCount: 1 });
+    queryMock
+      .mockResolvedValueOnce({ rows: [{ id: 'tx-1' }], rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [{ customer_id: CUSTOMER_ID, balance: '50.00' }], rowCount: 1 });
     const req: any = { user: { sub: LINKED_ID }, query: { customer_id: CUSTOMER_ID } };
     const res = fakeRes();
 
@@ -51,6 +53,7 @@ describe('transactions — GET / (dono e contraparte vinculada)', () => {
       success: true,
       transactions: [{ id: 'tx-1' }],
       total: 1,
+      balances: [{ customer_id: CUSTOMER_ID, balance: '50.00' }],
     });
   });
 });

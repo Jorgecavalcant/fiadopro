@@ -216,6 +216,35 @@ describe('limite de plano no servidor', () => {
     const afterDelete = await query(`SELECT ${confirmedBalanceExpr()} AS balance FROM transactions WHERE customer_id=$1`, [customerId]);
     expect(Number(afterDelete.rows[0].balance)).toBe(-15);
   });
+
+  it('saldo canônico inclui pendentes, exclui estados inativos e agrega mais de 500 linhas', async () => {
+    const userId = await userOf();
+    const customerId = randomUUID();
+    await query(`INSERT INTO customers (id, owner_user_id, name, phone) VALUES ($1, $2, 'Cliente fictício', '')`, [customerId, userId]);
+    for (let index = 0; index < 600; index += 1) {
+      const status = index % 4 === 0 ? 'PENDING' : 'CONFIRMED';
+      await query(
+        `INSERT INTO transactions (customer_id, owner_user_id, created_by_user_id, type, status, amount)
+         VALUES ($1, $2, $2, 'DEBT', $3, 0.10)`,
+        [customerId, userId, status],
+      );
+    }
+    await query(
+      `INSERT INTO transactions (customer_id, owner_user_id, created_by_user_id, type, status, amount)
+       VALUES ($1,$2,$2,'DEBT','REJECTED',999),($1,$2,$2,'DEBT','CANCELLED',999)`,
+      [customerId, userId],
+    );
+    await query(
+      `INSERT INTO transactions (customer_id, owner_user_id, created_by_user_id, type, status, amount, deleted_at)
+       VALUES ($1,$2,$2,'DEBT','CONFIRMED',999,NOW())`,
+      [customerId, userId],
+    );
+    const aggregate = await query(
+      `SELECT ${confirmedBalanceExpr()} AS balance FROM transactions WHERE customer_id=$1`,
+      [customerId],
+    );
+    expect(Number(aggregate.rows[0].balance)).toBe(60);
+  });
   it('o 21º cliente no Free é recusado', async () => {
     const userId = await userOf();
     for (let n = 0; n < 20; n += 1) {
@@ -245,6 +274,8 @@ describe('limite de plano no servidor', () => {
 
     const ok = await fetch(`${baseUrl}/api/transactions?months=6`, { headers: cookie(userId) });
     expect(ok.status).toBe(200);
+    const body = (await ok.json()) as { balances: unknown[] };
+    expect(body.balances).toEqual([]);
   });
 
   it('quem está no Pro passa do vigésimo cliente', async () => {

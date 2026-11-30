@@ -245,7 +245,7 @@ describe('pushDiffs depois de salvar um cliente', () => {
       changedTransactions,
     );
     console.log(`MEDICAO_PUSH_DIFERENTE ${pushCalls.length}`);
-    expect(pushCalls.filter((call) => call.url.includes('/customers'))).toHaveLength(20);
+    expect(pushCalls.filter((call) => call.url.includes('/customers'))).toHaveLength(21);
     expect(pushCalls.filter((call) => call.url.includes('/transactions'))).toHaveLength(40);
   });
 

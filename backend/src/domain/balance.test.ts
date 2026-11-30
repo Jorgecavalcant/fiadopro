@@ -40,12 +40,33 @@ describe('saldo compartilhado', () => {
     ).toBe(60);
   });
 
+  it('pendente e confirmado somam; recusado, cancelado e excluído ficam fora', () => {
+    expect(
+      computeRawBalance([
+        { type: 'DEBT', amount: 10, status: 'PENDING' },
+        { type: 'DEBT', amount: 20, status: 'CONFIRMED' },
+        { type: 'DEBT', amount: 30, status: 'REJECTED' },
+        { type: 'DEBT', amount: 40, status: 'CANCELLED' },
+        { type: 'DEBT', amount: 50, status: 'CONFIRMED', deleted_at: '2026-01-01' },
+      ]),
+    ).toBe(30);
+  });
+
   it('a expressão SQL soma dívida e devolução e subtrai pagamento e abatimento', () => {
     const sql = confirmedBalanceExpr();
     expect(sql).toContain("WHEN type = 'DEBT' THEN amount");
     expect(sql).toContain("WHEN type = 'REFUND' THEN amount");
     expect(sql).toContain("WHEN type IN ('PAYMENT', 'ABATIMENTO') THEN -amount");
     expect(sql).not.toContain('ELSE -amount');
-    expect(sql).toContain("status = 'CONFIRMED' AND deleted_at IS NULL");
+    expect(sql).toContain("status IN ('CONFIRMED', 'PENDING') AND deleted_at IS NULL");
+  });
+
+  it('agrega mais de 500 lançamentos em centavos sem limite de página', () => {
+    const entries = Array.from({ length: 600 }, (_, index) => ({
+      type: index % 2 === 0 ? 'DEBT' : 'PAYMENT',
+      amount: 0.1,
+      status: index % 3 === 0 ? 'PENDING' : 'CONFIRMED',
+    }));
+    expect(computeRawBalance(entries)).toBe(0);
   });
 });
