@@ -31,6 +31,39 @@ describe('summarizeOverdue', () => {
     expect(result.customerIds).toEqual(['c1']);
   });
 
+  it('soma e lista apenas débitos vencidos confirmados ou pendentes não excluídos', () => {
+    const dueDate = Date.parse('2026-10-28T00:00:00Z');
+    const transactions = [
+      { id: 'confirmed', customerId: 'c1', type: 'DEBT', status: 'CONFIRMED', amount: 40, dueDate },
+      { id: 'pending', customerId: 'c1', type: 'DEBT', status: 'PENDING', amount: 30, dueDate },
+      { id: 'paid', customerId: 'c1', type: 'DEBT', status: 'CONFIRMED', amount: 10, dueDate, deletedAt: 1 },
+      { id: 'rejected', customerId: 'c1', type: 'DEBT', status: 'REJECTED', amount: 20, dueDate },
+      { id: 'cancelled', customerId: 'c1', type: 'DEBT', status: 'CANCELLED', amount: 25, dueDate },
+      { id: 'payment', customerId: 'c1', type: 'PAYMENT', status: 'CONFIRMED', amount: 15, dueDate },
+    ];
+    const result = summarizeOverdue(transactions, [{ id: 'c1', rawBalance: 70 }], now);
+    expect(result.amount).toBe(70);
+    expect(result.customers).toEqual([{
+      customerId: 'c1', amount: 70, count: 2,
+      transactions: [{ id: 'confirmed', amount: 40 }, { id: 'pending', amount: 30 }],
+    }]);
+    expect(result.customers.reduce((sum, customer) => sum + customer.amount, 0)).toBe(result.amount);
+  });
+
+  it('distribui saldo remanescente pelas dívidas vencidas mais antigas sem inflar a soma das linhas', () => {
+    const result = summarizeOverdue(
+      [
+        { id: 'old', customerId: 'c1', type: 'DEBT', status: 'CONFIRMED', amount: 80, dueDate: Date.parse('2026-10-25T00:00:00Z') },
+        { id: 'new', customerId: 'c1', type: 'DEBT', status: 'CONFIRMED', amount: 80, dueDate: Date.parse('2026-10-28T00:00:00Z') },
+      ],
+      [{ id: 'c1', rawBalance: 100 }],
+      now,
+    );
+    expect(result.amount).toBe(100);
+    expect(result.customers[0].transactions).toEqual([{ id: 'old', amount: 80 }, { id: 'new', amount: 20 }]);
+    expect(result.customers[0].transactions.reduce((sum, transaction) => sum + transaction.amount, 0)).toBe(result.amount);
+  });
+
   it('não conta quando o saldo não é positivo nem quando o vencimento é hoje', () => {
     const yesterday = Date.parse('2026-10-28T00:00:00Z');
     const today = Date.parse('2026-10-29T00:00:00Z');

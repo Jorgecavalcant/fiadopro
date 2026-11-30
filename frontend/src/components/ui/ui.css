@@ -110,6 +110,38 @@
 .fp-list-amt.in { color: var(--fp-in); }
 .fp-chev { flex: none; color: var(--fp-muted); }
 
+.fp-overdue-report { max-width: 900px; margin: 0 auto; }
+.fp-overdue-report-head { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 20px; }
+.fp-overdue-report-head h2 { margin: 0; color: var(--fp-navy); font-size: 24px; line-height: 1.25; }
+.fp-overdue-report-head p { margin: 6px 0 0; color: var(--fp-muted); }
+.fp-overdue-total { text-align: right; }
+.fp-overdue-total span { display: block; color: var(--fp-muted); font-size: 13px; }
+.fp-overdue-total strong { color: var(--fp-danger); font-size: 22px; font-variant-numeric: tabular-nums; }
+.fp-overdue-list { overflow: hidden; border: 1px solid var(--fp-border); border-radius: var(--fp-radius); background: var(--fp-surface); }
+.fp-overdue-customer + .fp-overdue-customer { border-top: 1px solid var(--fp-line); }
+.fp-overdue-customer-button, .fp-overdue-transaction { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 68px; padding: 12px 18px; border: 0; background: transparent; color: var(--fp-text); text-align: left; cursor: pointer; }
+.fp-overdue-customer-button:hover, .fp-overdue-transaction:hover { background: var(--fp-navy-soft); }
+.fp-overdue-customer-button:focus-visible, .fp-overdue-transaction:focus-visible, .fp-overdue-open-customer:focus-visible { outline: 3px solid var(--fp-navy); outline-offset: -3px; }
+.fp-overdue-customer-main, .fp-overdue-transaction-copy { display: grid; flex: 1; min-width: 0; }
+.fp-overdue-customer-main strong, .fp-overdue-transaction-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-overdue-customer-main span, .fp-overdue-transaction-copy span { color: var(--fp-muted); font-size: 13px; }
+.fp-overdue-customer-amount { color: var(--fp-danger); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fp-overdue-transactions { padding: 0 12px 12px; background: var(--fp-bg); }
+.fp-overdue-transaction { min-height: 64px; border-top: 1px solid var(--fp-line); border-radius: 8px; }
+.fp-overdue-transaction > strong { color: var(--fp-danger); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fp-overdue-open-customer { min-height: 44px; margin: 8px 0 0 12px; padding: 0 12px; border: 0; background: transparent; color: var(--fp-navy); font: inherit; font-weight: 600; cursor: pointer; }
+.fp-overdue-empty { padding: 48px 20px; text-align: center; }
+.fp-overdue-empty svg { color: var(--fp-in); }
+.fp-overdue-empty h3 { margin: 10px 0 2px; color: var(--fp-navy); }
+.fp-overdue-empty p { margin: 0; color: var(--fp-muted); }
+@media (max-width: 540px) {
+  .fp-overdue-report-head { align-items: start; flex-direction: column; gap: 12px; }
+  .fp-overdue-total { text-align: left; }
+  .fp-overdue-customer-button, .fp-overdue-transaction { gap: 10px; padding-inline: 12px; }
+  .fp-overdue-customer-amount, .fp-overdue-transaction > strong { font-size: 14px; }
+  .fp-overdue-transaction-copy span { white-space: normal; }
+}
+
 .fp-notice {
   background: var(--fp-warn-bg);
   color: var(--fp-warn-text);
