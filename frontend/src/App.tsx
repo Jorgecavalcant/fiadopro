@@ -72,6 +72,7 @@ import { HomePanel } from './components/HomePanel';
 import { CompleteSignupGate, needsPhoneCompletion } from './components/CompleteSignupGate';
 import { skipFullscreenThisSession } from './components/HomeAds';
 import { CustomerIdentity } from './components/CustomerIdentity';
+import CustomerInvitePanel from './components/CustomerInvitePanel';
 import { EmptyState } from './components/ui/EmptyState';
 import { PageHeader } from './components/ui/PageHeader';
 import { IconCircle } from './components/ui/IconCircle';
@@ -90,6 +91,7 @@ import BrDateField from './components/BrDateField';
 import SaveButton from './components/SaveButton';
 import {
   balanceDirection,
+  counterpartBalanceDirection,
   CreditBalanceNotice,
   CurrentBalanceBanner,
   WholeBalanceButton,
@@ -2464,6 +2466,7 @@ const CustomerDetailView = ({
   const [endDate, setEndDate] = useState('');
   const [ledgerPreset, setLedgerPreset] = useState<'all' | PeriodPreset>('all');
   const [noteText, setNoteText] = useState('');
+  const [inviteOpen, setInviteOpen] = useState(false);
 
   // Hooks precisam rodar sempre, na mesma ordem — o early return fica
   // depois deles (react-hooks/rules-of-hooks); por isso o acesso a
@@ -2567,12 +2570,8 @@ const CustomerDetailView = ({
       </tr>`;
       })
       .join('');
-    const saldoColor =
-      selectedCustomer.rawBalance > 0
-        ? '#DC2626'
-        : selectedCustomer.rawBalance < 0
-          ? '#059669'
-          : '#64748B';
+    const balanceSummary = (selectedCustomer.isCounterpart ? counterpartBalanceDirection : balanceDirection)(selectedCustomer.rawBalance, formatCurrency);
+    const saldoColor = balanceSummary.color;
     const filterInfo =
       startDate || endDate
         ? `<p style="font-size:12px;color:#64748b;margin:4px 0 0">Período: ${startDate ? formatBrDate(startDate) : 'Início'} até ${endDate ? formatBrDate(endDate) : 'Hoje'}</p>`
@@ -2599,7 +2598,7 @@ const CustomerDetailView = ({
 <div class="logo">Fiado Pro <span>Extrato</span></div>
 <div class="header">
   <div><div class="customer-name">${esc(selectedCustomer.name)}</div><div class="customer-phone">${esc(selectedCustomer.phone || '')}</div>${filterInfo}</div>
-  <div class="balance-box"><div class="balance-label">Saldo atual</div><div class="balance-value">${formatCurrency(Math.abs(selectedCustomer.rawBalance))}</div><div style="font-size:12px;color:${saldoColor};font-weight:700;margin-top:2px">${selectedCustomer.rawBalance > 0 ? 'Me devem' : selectedCustomer.rawBalance < 0 ? 'Você deve' : 'Em dia'}</div></div>
+  <div class="balance-box"><div class="balance-label">Saldo atual</div><div class="balance-value">${formatCurrency(Math.abs(selectedCustomer.rawBalance))}</div><div style="font-size:12px;color:${saldoColor};font-weight:700;margin-top:2px">${balanceSummary.text}</div></div>
 </div>
 <table><thead><tr><th>Data</th><th>Descrição</th><th>Tipo</th><th style="text-align:right">Valor</th></tr></thead>
 <tbody>${items}</tbody></table>
@@ -2626,8 +2625,17 @@ const CustomerDetailView = ({
       <PageHeader
         title={selectedCustomer.name}
         onBack={() => setActiveView(AppView.CUSTOMERS)}
-        actions={
+        actions={!selectedCustomer.isCounterpart ? (
           <>
+            <button
+              className="fp-invite-trigger"
+              type="button"
+              aria-label="Convidar para acessar esta relação"
+              title="Convidar para acessar esta relação"
+              onClick={() => setInviteOpen(true)}
+            >
+              <Share2 size={18} strokeWidth={1.5} />
+            </button>
             <button type="button" aria-label="Editar" onClick={() => setIsEditCustomerModalOpen()}>
               <Edit3 size={18} strokeWidth={1.5} />
             </button>
@@ -2641,24 +2649,37 @@ const CustomerDetailView = ({
               <Trash2 size={18} strokeWidth={1.5} />
             </button>
           </>
-        }
+        ) : undefined}
       />
       <CustomerIdentity
         name={selectedCustomer.name}
         phone={selectedCustomer.phone}
-        balanceText={balanceDirection(selectedCustomer.rawBalance, formatCurrency).text}
-        balanceColor={balanceDirection(selectedCustomer.rawBalance, formatCurrency).color}
-        score={calculateScore(selectedCustomer, transactions)}
-        scoreLabel={getScoreCategory(calculateScore(selectedCustomer, transactions)).label}
-        trusted={selectedCustomer.trusted}
-        onToggleTrusted={() => {
+        balanceText={(selectedCustomer.isCounterpart ? counterpartBalanceDirection : balanceDirection)(selectedCustomer.rawBalance, formatCurrency).text}
+        balanceColor={(selectedCustomer.isCounterpart ? counterpartBalanceDirection : balanceDirection)(selectedCustomer.rawBalance, formatCurrency).color}
+        balanceLabel={selectedCustomer.isCounterpart ? 'Saldo da relação' : 'Dívida atual'}
+        showScore={!selectedCustomer.isCounterpart}
+        score={selectedCustomer.isCounterpart ? 0 : calculateScore(selectedCustomer, transactions)}
+        scoreLabel={selectedCustomer.isCounterpart ? '' : getScoreCategory(calculateScore(selectedCustomer, transactions)).label}
+        trusted={selectedCustomer.isCounterpart ? false : selectedCustomer.trusted}
+        onToggleTrusted={!selectedCustomer.isCounterpart ? () => {
+          if (selectedCustomer.isCounterpart) return;
           setCustomers((prev: Customer[]) =>
             prev.map((c) => (c.id === selectedCustomer.id ? { ...c, trusted: !c.trusted } : c)),
           );
-        }}
+        } : undefined}
       />
+      {inviteOpen && !selectedCustomer.isCounterpart && (
+        <CustomerInvitePanel customer={selectedCustomer} onClose={() => setInviteOpen(false)} />
+      )}
       {selectedCustomer.counterpartClosed ? (
         <p style={{ margin: 0, fontSize: 13, color: 'var(--fp-warn-text)' }}>conta encerrada</p>
+      ) : selectedCustomer.isCounterpart ? (
+        <div className="fp-shortcuts fp-detail-actions">
+          <button type="button" className="fp-quick" onClick={() => { setTransactionType('PAYMENT'); setEditTransactionData(null); setIsTransactionModalOpen(true); }} aria-label="Registrar pagamento" title="Registrar pagamento">
+            <span className="fp-quick-pill fp-quick-pill--paid"><ArrowUpRight size={22} strokeWidth={1.5} color="#fff" /></span>
+            <span className="fp-quick-label">Registrar pagamento</span>
+          </button>
+        </div>
       ) : (
         <div className="fp-shortcuts fp-detail-actions">
           <button type="button" className="fp-quick" onClick={() => { setTransactionType('DEBT'); setEditTransactionData(null); setIsTransactionModalOpen(true); }} aria-label="Me devem" title="Me devem">
@@ -2680,7 +2701,7 @@ const CustomerDetailView = ({
         </div>
       )}
 
-        {selectedCustomer && !selectedCustomer.counterpartClosed && (
+        {selectedCustomer && !selectedCustomer.isCounterpart && !selectedCustomer.counterpartClosed && (
           <CreditBalanceNotice
             rawBalance={selectedCustomer.rawBalance}
             formatCurrency={formatCurrency}
@@ -2865,7 +2886,7 @@ const CustomerDetailView = ({
                           {balanceSign(tx.type) < 0 ? '−' : '+'}
                           {formatCurrency(tx.amount)}
                         </p>
-                        <div className="flex">
+                        {!selectedCustomer.isCounterpart && <div className="flex">
                           <button
                             onClick={() => {
                               setEditTransactionData(tx);
@@ -2882,7 +2903,7 @@ const CustomerDetailView = ({
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
-                        </div>
+                        </div>}
                       </div>
                     </div>
                     </div>
@@ -2893,7 +2914,7 @@ const CustomerDetailView = ({
           </div>
 
           <div className="space-y-8">
-            <div className="fp-card" style={{ padding: 16 }}>
+            {!selectedCustomer.isCounterpart && <div className="fp-card" style={{ padding: 16 }}>
               <h3>
                 <Sparkles size={16} strokeWidth={1.5} /> {t.aiAnalysis}
               </h3>
@@ -2929,7 +2950,7 @@ const CustomerDetailView = ({
                   {aiAdvice}
                 </p>
               )}
-            </div>
+            </div>}
 
             <div className="fp-card" style={{ padding: 16 }}>
               <div className="flex items-center justify-between">
@@ -2951,7 +2972,7 @@ const CustomerDetailView = ({
                 </button>
               </div>
 
-              <div className="mb-4">
+              {!selectedCustomer.isCounterpart && <div className="mb-4">
                 <div className="relative">
                   <textarea
                     value={noteText}
@@ -2968,7 +2989,7 @@ const CustomerDetailView = ({
                     <Plus className="w-4 h-4" />
                   </button>
                 </div>
-              </div>
+              </div>}
 
               <div className="space-y-3">
                 {(selectedCustomer.notes || []).length === 0 ? (
@@ -3065,7 +3086,7 @@ const CustomerDetailView = ({
               </div>
             </div>
 
-            <div className="fp-card" style={{ padding: 16 }}>
+            {!selectedCustomer.isCounterpart && <div className="fp-card" style={{ padding: 16 }}>
               <h3>
                 <Phone size={16} strokeWidth={1.5} /> {t.notifyCustomer}
               </h3>
@@ -3081,7 +3102,7 @@ const CustomerDetailView = ({
                 <Share2 size={18} strokeWidth={1.5} />
                 {t.sendSummary}
               </button>
-            </div>
+            </div>}
           </div>
         </div>
 
@@ -3878,12 +3899,31 @@ const App: React.FC = () => {
         rawBalance: rawBalance,
         lastActivity,
         isOverdue: false,
-        score: calculateScore(c, transactions),
+        score: c.isCounterpart ? undefined : calculateScore(c, transactions),
       };
     });
     const overdueIds = new Set(summarizeOverdue(transactions, rows).customerIds);
     return rows.map((c) => ({ ...c, isOverdue: overdueIds.has(c.id) }));
   }, [customers, transactions]);
+
+  const merchantCustomersWithBalance = useMemo(
+    () => customersWithBalance.filter((customer) => !customer.isCounterpart),
+    [customersWithBalance],
+  );
+  const merchantCustomerIds = useMemo(
+    () => new Set(merchantCustomersWithBalance.map((customer) => customer.id)),
+    [merchantCustomersWithBalance],
+  );
+  const merchantTransactions = useMemo(
+    () => transactions.filter((transaction) => merchantCustomerIds.has(transaction.customerId)),
+    [transactions, merchantCustomerIds],
+  );
+  const customerListRows = useMemo(
+    () => customersWithBalance.map((customer) => customer.isCounterpart
+      ? { ...customer, rawBalance: -customer.rawBalance, balance: -customer.balance }
+      : customer),
+    [customersWithBalance],
+  );
 
   const canAddCustomer = () => customers.length < plan.maxCustomers;
 
@@ -3918,32 +3958,32 @@ const App: React.FC = () => {
   };
 
   const stats = useMemo(() => {
-    const totalReceivable = customersWithBalance.reduce(
+    const totalReceivable = merchantCustomersWithBalance.reduce(
       (acc, c) => acc + (c.balance > 0 ? c.balance : 0),
       0,
     );
     // Mudança Crítica: Contar como devedor ativo qualquer pessoa com saldo positivo no extrato
-    const activeDebtors = customersWithBalance.filter((c) => c.rawBalance > 0).length;
-    const overdueSummary = summarizeOverdue(transactions, customersWithBalance);
+    const activeDebtors = merchantCustomersWithBalance.filter((c) => c.rawBalance > 0).length;
+    const overdueSummary = summarizeOverdue(merchantTransactions, merchantCustomersWithBalance);
     const totalOverdue = overdueSummary.amount;
     const totalFuture = Math.max(0, totalReceivable - totalOverdue);
-    const totalPaid = transactions
+    const totalPaid = merchantTransactions
       .filter((t) => t.type === 'PAYMENT' && t.status === 'CONFIRMED')
       .reduce((acc, t) => acc + t.amount, 0);
 
-    const recentTransactions = transactions
+    const recentTransactions = merchantTransactions
       .filter((t) => t.status === 'CONFIRMED')
       .sort((a, b) => b.timestamp - a.timestamp)
       .slice(0, 5)
       .map((t) => ({
         ...t,
-        customerName: customers.find((c) => c.id === t.customerId)?.name || 'Unknown',
+        customerName: customers.find((c) => c.id === t.customerId && !c.isCounterpart)?.name || 'Unknown',
       }));
 
     const evolutionData = Array.from({ length: 14 }, (_, i) => {
       const d = new Date();
       d.setDate(d.getDate() - (13 - i));
-      const point = cumulativeThrough(transactions, d.getTime());
+      const point = cumulativeThrough(merchantTransactions, d.getTime());
       return {
         date: formatBrDate(d),
         Offered: point.Offered,
@@ -3962,7 +4002,7 @@ const App: React.FC = () => {
       evolutionData,
       defaultRate: totalReceivable > 0 ? (totalOverdue / totalReceivable) * 100 : 0,
     };
-  }, [customersWithBalance, transactions, customers]);
+  }, [merchantCustomersWithBalance, merchantTransactions, customers]);
 
   const handleShareWhatsApp = (_mode: string) => {
     const selected = customersWithBalance.find((c) => c.id === selectedCustomerId);
@@ -4874,7 +4914,7 @@ const App: React.FC = () => {
           user={user}
           onLogout={handleLogout}
           refundsCount={
-            customersWithBalance.filter(
+            merchantCustomersWithBalance.filter(
               (c) => c.rawBalance < 0 && c.overpaymentStrategy === 'RETURN',
             ).length
           }
@@ -4943,7 +4983,7 @@ const App: React.FC = () => {
               }
               t={t}
               userName={user?.name}
-              customersWithBalance={customersWithBalance}
+              customersWithBalance={merchantCustomersWithBalance}
               onNewDebt={() => {
                 setQuickAddType('DEBT');
                 setQuickAddStep(2);
@@ -4957,7 +4997,7 @@ const App: React.FC = () => {
                 setIsQuickAddOpen(true);
               }}
               onNewCustomer={() => setIsCustomerModalOpen(true)}
-              transactions={transactions}
+              transactions={merchantTransactions}
               onOpenCustomer={navigateToCustomer}
               canUpgrade={canShowCheckout()}
               onUpgrade={() => {
@@ -4969,7 +5009,7 @@ const App: React.FC = () => {
           )}
           {activeView === AppView.CUSTOMERS && (
             <CustomersListView
-              customers={customersWithBalance}
+              customers={customerListRows}
               search={searchTerm}
               onSearch={setSearchTerm}
               onOpen={navigateToCustomer}
@@ -5080,7 +5120,7 @@ const App: React.FC = () => {
           )}
           {activeView === AppView.RECEIVABLES_LIST && (
             <ReceivablesListView
-              receivables={customersWithBalance
+              receivables={merchantCustomersWithBalance
                 .filter((c) => c.rawBalance > 0)
                 .sort((a, b) => b.rawBalance - a.rawBalance)}
               formatCurrency={formatCurrency}
@@ -5090,9 +5130,9 @@ const App: React.FC = () => {
           )}
           {activeView === AppView.RECEIVED_LIST && (
             <ReceivedPaymentsListView
-              rows={sumConfirmedPaymentsByCustomer(transactions).flatMap((row) => {
-                const customer = customersWithBalance.find((c) => c.id === row.customerId)
-                  || customers.find((c) => c.id === row.customerId);
+              rows={sumConfirmedPaymentsByCustomer(merchantTransactions).flatMap((row) => {
+                const customer = merchantCustomersWithBalance.find((c) => c.id === row.customerId)
+                  || customers.find((c) => c.id === row.customerId && !c.isCounterpart);
                 if (!customer) return [];
                 return [{
                   id: customer.id,
@@ -5108,8 +5148,8 @@ const App: React.FC = () => {
           {activeView === AppView.OVERDUE_LIST && (
             <OverdueCustomersListView
               rows={(() => {
-                const overdueIds = new Set(summarizeOverdue(transactions, customersWithBalance).customerIds);
-                return customersWithBalance
+                const overdueIds = new Set(summarizeOverdue(merchantTransactions, merchantCustomersWithBalance).customerIds);
+                return merchantCustomersWithBalance
                   .filter((c) => overdueIds.has(c.id))
                   .sort((a, b) => b.rawBalance - a.rawBalance)
                   .map((c) => ({
@@ -5127,7 +5167,7 @@ const App: React.FC = () => {
             <DebtorsListView
               debts={debts}
               setDebts={setDebts}
-              customers={customers}
+              customers={customers.filter((customer) => !customer.isCounterpart)}
               events={events}
               formatCurrency={formatCurrency}
               navigateToCustomer={navigateToCustomer}
@@ -5138,7 +5178,7 @@ const App: React.FC = () => {
 
           {activeView === AppView.TO_PAY && (
             <ToPayView
-              customers={customersWithBalance}
+              customers={merchantCustomersWithBalance}
               formatCurrency={formatCurrency}
               navigateToCustomer={navigateToCustomer}
               t={t}
@@ -5235,8 +5275,8 @@ const App: React.FC = () => {
           )}
           {activeView === AppView.CUSTOMER_MANAGEMENT && (
             <CustomerManagementView
-              customersWithBalance={customersWithBalance}
-              transactions={transactions}
+              customersWithBalance={merchantCustomersWithBalance}
+              transactions={merchantTransactions}
               navigateToCustomer={navigateToCustomer}
               formatCurrency={formatCurrency}
               t={t}
@@ -5245,8 +5285,8 @@ const App: React.FC = () => {
           {activeView === AppView.HELP && <HelpView />}
           {activeView === AppView.STATEMENT && (
             <StatementView
-              transactions={transactions}
-              customers={customers}
+              transactions={merchantTransactions}
+              customers={customers.filter((customer) => !customer.isCounterpart)}
               formatCurrency={formatCurrency}
             />
           )}
@@ -5410,8 +5450,8 @@ const App: React.FC = () => {
                         {customers
                           .filter(
                             (c) =>
-                              !quickAddSearch.trim() ||
-                              matchesCustomerSearch(c, quickAddSearch),
+                              !c.isCounterpart &&
+                              (!quickAddSearch.trim() || matchesCustomerSearch(c, quickAddSearch)),
                           )
                           .slice(0, 12)
                           .map((c) => (
@@ -5492,7 +5532,7 @@ const App: React.FC = () => {
                           ))}
                         {quickAddSearch.trim() &&
                           customers.filter((c) =>
-                            matchesCustomerSearch(c, quickAddSearch),
+                            !c.isCounterpart && matchesCustomerSearch(c, quickAddSearch),
                           ).length === 0 && (
                             <button
                               onClick={() => {

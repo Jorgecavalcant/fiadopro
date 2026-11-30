@@ -13,7 +13,7 @@ export const createLimiter = (
   const store = new Map<string, RateLimitStore>();
 
   // Limpa entradas expiradas a cada 5 minutos
-  setInterval(
+  const cleanupTimer = setInterval(
     () => {
       const now = Date.now();
       for (const [key, val] of store.entries()) {
@@ -22,6 +22,7 @@ export const createLimiter = (
     },
     5 * 60 * 1000,
   );
+  cleanupTimer.unref?.();
 
   return (req: Request, res: Response, next: NextFunction) => {
     const key = keyFn ? keyFn(req) : req.ip || 'unknown';

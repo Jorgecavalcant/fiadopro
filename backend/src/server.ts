@@ -22,8 +22,11 @@ import billingRoutes from './routes/billing.js';
 import aiRoutes, { adminAiConfigRouter } from './routes/ai.js';
 import sponsorRoutes from './routes/sponsors.js';
 import adminSponsorRoutes from './routes/adminSponsors.js';
+import customerInvitesRouter, { publicCustomerInvitesRouter } from './routes/customerInvites.js';
 import { ensureAdminRole } from './services/linking.js';
 import { startAccountPurgeScheduler } from './services/accountPurge.js';
+import { redactInvitePath } from './utils/redactInvitePath.js';
+import { configureTrustedProxy } from './utils/trustedProxy.js';
 
 // Import middleware
 import cookieParser from 'cookie-parser';
@@ -34,6 +37,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const app = express();
+configureTrustedProxy(app);
 const PORT = process.env.PORT || 4000;
 
 // ===== MIDDLEWARE =====
@@ -59,7 +63,7 @@ app.use(cookieParser());
 
 // Request logging
 app.use((req: Request, _res: Response, next: NextFunction) => {
-  console.log(`[${new Date().toISOString()}] ${req.method} ${req.path}`);
+  console.log(`[${new Date().toISOString()}] ${req.method} ${redactInvitePath(req.path)}`);
   next();
 });
 
@@ -75,6 +79,8 @@ app.use('/api/auth', authRoutes);
 app.use('/api/debts', debtsRoutes);
 app.use('/api/users', usersRoutes);
 app.use('/api/customers', customersRoutes);
+app.use('/api/customer-invites', customerInvitesRouter);
+app.use('/api/public/invites', publicCustomerInvitesRouter);
 app.use('/api/transactions', transactionsRoutes);
 app.use('/api/sync', syncRoutes);
 app.use('/api/events', eventsRoutes);

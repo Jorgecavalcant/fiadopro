@@ -31,7 +31,7 @@ describe('ações Me deve / Me pagaram na ficha e no Acesso Rápido', () => {
   it('App.tsx: ficha do cliente usa labels e degradês do PR #71', () => {
     const detailStart = appSource.indexOf('fp-detail-actions');
     expect(detailStart).toBeGreaterThan(-1);
-    const detailBlock = appSource.slice(detailStart, detailStart + 1800);
+    const detailBlock = appSource.slice(detailStart, detailStart + 4000);
 
     expect(detailBlock).toContain('aria-label="Me devem"');
     expect(detailBlock).toContain('title="Me devem"');
@@ -80,7 +80,10 @@ describe('ações Me deve / Me pagaram na ficha e no Acesso Rápido', () => {
   it('seleção do cliente vinculado usa o cliente como destino e mantém a decisão PENDING no envio', () => {
     expect(appSource).toContain('openQuickTransactionForCustomer(c.id, quickAddType)');
     expect(appSource).toContain('setSelectedCustomerId(customerId)');
-    const transactionRoute = readFileSync(resolve(__dirname, '../../../backend/src/routes/transactions.ts'), 'utf8');
+    const transactionRoute = readFileSync(
+      resolve(__dirname, '../../../backend/src/routes/transactions.ts'),
+      'utf8',
+    );
     expect(transactionRoute).toContain("const status = c.linked_user_id ? 'PENDING' : 'CONFIRMED'");
   });
 

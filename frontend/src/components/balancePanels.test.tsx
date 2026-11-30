@@ -11,11 +11,19 @@ import { amountFieldMessage } from '../utils/formatBr';
 import { pastZeroPrompt } from '../utils/launchBalance';
 import CurrencyInput from './CurrencyInput';
 import SaveButton from './SaveButton';
-import { CreditBalanceNotice, CurrentBalanceBanner, WholeBalanceButton } from './BalancePanels';
+import { counterpartBalanceDirection, CreditBalanceNotice, CurrentBalanceBanner, WholeBalanceButton } from './BalancePanels';
 
 function money(value: number) {
   return `R$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
+
+describe('counterpartBalanceDirection', () => {
+  it('describes the shared balance from the invited person’s perspective', () => {
+    expect(counterpartBalanceDirection(25, money).text).toBe('Você deve R$ 25,00');
+    expect(counterpartBalanceDirection(-10, money).text).toBe('Você tem crédito R$ 10,00');
+    expect(counterpartBalanceDirection(0, money).text).toBe('Em dia');
+  });
+});
 
 function row(type: TransactionType, amount: number): Transaction {
   return {

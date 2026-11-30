@@ -33,12 +33,18 @@ export const CustomerSchema = z.object({
 const CUSTOMER_COLUMNS = `id, owner_user_id, linked_user_id, name, phone, email, pix_key,
   trusted, overpayment_strategy, notes, score, created_at, updated_at`;
 
-const COUNTERPART_CLOSED = `EXISTS (
-  SELECT 1 FROM users u
-   WHERE u.id = customers.linked_user_id
-     AND u.deleted_at IS NOT NULL
-     AND u.purge_completed_at IS NULL
-) AS counterpart_closed`;
+const counterpartClosedExpr = (userParam: '$1' | '$2') => `CASE
+  WHEN customers.owner_user_id = ${userParam} THEN EXISTS (
+    SELECT 1 FROM users u
+     WHERE u.id = customers.linked_user_id
+       AND u.deleted_at IS NOT NULL AND u.purge_completed_at IS NULL
+  )
+  ELSE EXISTS (
+    SELECT 1 FROM users u
+     WHERE u.id = customers.owner_user_id
+       AND u.deleted_at IS NOT NULL AND u.purge_completed_at IS NULL
+  )
+END AS counterpart_closed`;
 
 /**
  * Outro cliente ativo da mesma loja com o mesmo celular.
@@ -168,16 +174,21 @@ async function uniqueViolationError(
   return null;
 }
 
-// GET /api/customers — todos os clientes do dono (com contagem de pendências)
+// GET /api/customers — clientes do dono e relações compartilhadas com a contraparte.
 router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const result = await query(
-      `SELECT ${CUSTOMER_COLUMNS},
+      `SELECT id, owner_user_id, linked_user_id, name, phone, email, pix_key,
+              overpayment_strategy, created_at, updated_at,
+              (owner_user_id <> $1) AS is_counterpart,
+              CASE WHEN owner_user_id = $1 THEN notes ELSE '[]'::jsonb END AS notes,
+              CASE WHEN owner_user_id = $1 THEN score ELSE NULL END AS score,
+              CASE WHEN owner_user_id = $1 THEN trusted ELSE FALSE END AS trusted,
               (SELECT COUNT(*) FROM transactions t
                 WHERE t.customer_id = customers.id AND t.status = 'PENDING') AS pending_count,
-              ${COUNTERPART_CLOSED}
+              ${counterpartClosedExpr('$1')}
          FROM customers
-        WHERE owner_user_id = $1 AND deleted_at IS NULL
+        WHERE (owner_user_id = $1 OR linked_user_id = $1) AND deleted_at IS NULL
         ORDER BY name ASC`,
       [req.user!.sub],
     );
@@ -265,14 +276,21 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
   }
 });
 
-// GET /api/customers/:id
+// GET /api/customers/:id — owners and the linked counterpart may read the relationship.
 router.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     if (!z.string().uuid().safeParse(req.params.id).success)
       return next(new ApiError(400, 'Identificador de cliente inválido', 'VALIDATION_ERROR'));
     const result = await query(
-      `SELECT ${CUSTOMER_COLUMNS}, ${COUNTERPART_CLOSED} FROM customers
-        WHERE id = $1 AND owner_user_id = $2 AND deleted_at IS NULL`,
+      `SELECT id, owner_user_id, linked_user_id, name, phone, email, pix_key,
+              overpayment_strategy, created_at, updated_at,
+              (owner_user_id <> $2) AS is_counterpart,
+              CASE WHEN owner_user_id = $2 THEN notes ELSE '[]'::jsonb END AS notes,
+              CASE WHEN owner_user_id = $2 THEN score ELSE NULL END AS score,
+              CASE WHEN owner_user_id = $2 THEN trusted ELSE FALSE END AS trusted,
+              ${counterpartClosedExpr('$2')}
+         FROM customers
+        WHERE id = $1 AND (owner_user_id = $2 OR linked_user_id = $2) AND deleted_at IS NULL`,
       [req.params.id, req.user!.sub],
     );
     if (!result.rows[0]) return next(new ApiError(404, 'Cliente não encontrado', 'NOT_FOUND'));

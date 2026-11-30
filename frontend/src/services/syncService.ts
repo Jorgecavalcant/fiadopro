@@ -28,6 +28,7 @@ interface ServerCustomer {
   created_at: string;
   pending_count?: string | number;
   counterpart_closed?: boolean;
+  is_counterpart?: boolean;
 }
 
 interface ServerTransaction {
@@ -150,9 +151,10 @@ const toClientCustomer = (s: ServerCustomer, local?: Customer): Customer => ({
   trusted: s.trusted,
   overpaymentStrategy: s.overpayment_strategy,
   notes: s.notes ?? local?.notes ?? [],
-  score: s.score ?? local?.score,
+  score: s.is_counterpart ? undefined : s.score ?? local?.score,
   createdAt: local?.createdAt ?? new Date(s.created_at).getTime(),
   counterpartClosed: s.counterpart_closed === true,
+  isCounterpart: s.is_counterpart === true,
 });
 
 const toClientTransaction = (s: ServerTransaction, local?: Transaction): Transaction => ({
