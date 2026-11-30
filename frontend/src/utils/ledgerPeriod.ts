@@ -4,6 +4,7 @@ export type LedgerTx = {
   type: string;
   amount: number;
   status?: string;
+  deletedAt?: number | null;
   timestamp: number;
 };
 
@@ -25,7 +26,7 @@ const EMPTY: LedgerSums = { debt: 0, payment: 0, refund: 0, abatement: 0 };
 export function sumConfirmed(transactions: LedgerTx[], range?: { from?: number; to?: number }): LedgerSums {
   const sums = { ...EMPTY };
   for (const tx of transactions) {
-    if (tx.status !== 'CONFIRMED') continue;
+    if (tx.status !== 'CONFIRMED' || tx.deletedAt) continue;
     if (range?.from !== undefined && tx.timestamp < range.from) continue;
     if (range?.to !== undefined && tx.timestamp > range.to) continue;
     if (tx.type === 'DEBT') sums.debt += tx.amount;
@@ -42,7 +43,7 @@ export function sumConfirmedPaymentsByCustomer(
 ): Array<{ customerId: string; total: number }> {
   const map = new Map<string, number>();
   for (const tx of transactions) {
-    if (tx.status !== 'CONFIRMED' || tx.type !== 'PAYMENT') continue;
+    if (tx.status !== 'CONFIRMED' || tx.deletedAt || tx.type !== 'PAYMENT') continue;
     map.set(tx.customerId, (map.get(tx.customerId) || 0) + tx.amount);
   }
   return [...map.entries()]

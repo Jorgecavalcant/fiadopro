@@ -101,6 +101,13 @@ describe('computeRawBalance', () => {
     expect(computeRawBalance(list)).toBe(-30);
   });
 
+  it('ignora lançamentos excluídos no cálculo do saldo local', () => {
+    expect(computeRawBalance([
+      tx({ type: 'DEBT', amount: 100, deletedAt: Date.now() }),
+      tx({ type: 'PAYMENT', amount: 20 }),
+    ])).toBe(-20);
+  });
+
   it('retorna 0 para lista vazia', () => {
     expect(computeRawBalance([])).toBe(0);
   });

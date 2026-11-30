@@ -212,6 +212,7 @@ export async function loadAdminOverview(
       `SELECT COALESCE(SUM(amount), 0)::float8 AS total
            FROM transactions
           WHERE status = 'CONFIRMED'
+            AND deleted_at IS NULL
             AND ${period('occurred_at')}${typeSql}
             /* overview:volumeConfirmado */`,
       txParams,

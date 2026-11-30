@@ -14,6 +14,7 @@ export type AttentionTx = {
   customerId: string;
   type: string;
   status: string;
+  deletedAt?: number | null;
   amount: number;
   dueDate?: number | null;
 };
@@ -64,6 +65,7 @@ export function attentionItems(
         tx.customerId === customer.id &&
         tx.type === 'DEBT' &&
         tx.status === 'CONFIRMED' &&
+        !tx.deletedAt &&
         tx.dueDate != null &&
         Number.isFinite(tx.dueDate),
     );

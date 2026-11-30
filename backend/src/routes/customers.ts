@@ -11,6 +11,7 @@ import { OWN_EMAIL_MESSAGE, OWN_PHONE_MESSAGE } from '../services/accountAccess.
 import { assertCanAddCustomers, maxFor } from '../services/planLimits.js';
 import { getUserPlan } from '../services/plans.js';
 import { EventSchema } from './events.js';
+import { confirmedBalanceExpr } from '../domain/balance.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -46,15 +47,15 @@ const SplitCommitSchema = z.object({
   updates: z.array(z.object({ id: z.string().uuid(), amount: z.number().finite().positive(), description: z.string().max(2000), dueDate: z.number().finite().nullable() }).strict()).max(500),
 }).strict();
 
-const counterpartClosedExpr = (userParam: '$1' | '$2') => `CASE
-  WHEN customers.owner_user_id = ${userParam} THEN EXISTS (
+const counterpartClosedExpr = (userParam: '$1' | '$2', prefix = 'customers') => `CASE
+  WHEN ${prefix}.owner_user_id = ${userParam} THEN EXISTS (
     SELECT 1 FROM users u
-     WHERE u.id = customers.linked_user_id
+     WHERE u.id = ${prefix}.linked_user_id
        AND u.deleted_at IS NOT NULL AND u.purge_completed_at IS NULL
   )
   ELSE EXISTS (
     SELECT 1 FROM users u
-     WHERE u.id = customers.owner_user_id
+     WHERE u.id = ${prefix}.owner_user_id
        AND u.deleted_at IS NOT NULL AND u.purge_completed_at IS NULL
   )
 END AS counterpart_closed`;
@@ -193,18 +194,20 @@ async function uniqueViolationError(
 router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const result = await query(
-      `SELECT id, owner_user_id, linked_user_id, is_active, name, phone, email, pix_key,
-              overpayment_strategy, created_at, updated_at,
-              (owner_user_id <> $1) AS is_counterpart,
-              CASE WHEN owner_user_id = $1 THEN notes ELSE '[]'::jsonb END AS notes,
-              CASE WHEN owner_user_id = $1 THEN score ELSE NULL END AS score,
-              CASE WHEN owner_user_id = $1 THEN trusted ELSE FALSE END AS trusted,
-              (SELECT COUNT(*) FROM transactions t
-                WHERE t.customer_id = customers.id AND t.status = 'PENDING') AS pending_count,
-              ${counterpartClosedExpr('$1')}
-         FROM customers
-        WHERE (owner_user_id = $1 OR linked_user_id = $1) AND deleted_at IS NULL
-        ORDER BY name ASC`,
+      `SELECT c.id, c.owner_user_id, c.linked_user_id, c.is_active, c.name, c.phone, c.email, c.pix_key,
+              c.overpayment_strategy, c.created_at, c.updated_at,
+              (c.owner_user_id <> $1) AS is_counterpart,
+              CASE WHEN c.owner_user_id = $1 THEN c.notes ELSE '[]'::jsonb END AS notes,
+              CASE WHEN c.owner_user_id = $1 THEN c.score ELSE NULL END AS score,
+              CASE WHEN c.owner_user_id = $1 THEN c.trusted ELSE FALSE END AS trusted,
+              ${confirmedBalanceExpr('t.')} AS balance,
+              COUNT(*) FILTER (WHERE t.status = 'PENDING' AND t.deleted_at IS NULL) AS pending_count,
+              ${counterpartClosedExpr('$1', 'c')}
+         FROM customers c
+         LEFT JOIN transactions t ON t.customer_id = c.id
+        WHERE (c.owner_user_id = $1 OR c.linked_user_id = $1) AND c.deleted_at IS NULL
+        GROUP BY c.id
+        ORDER BY c.name ASC`,
       [req.user!.sub],
     );
     res.json({ success: true, customers: result.rows, total: result.rowCount });

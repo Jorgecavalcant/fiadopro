@@ -30,6 +30,7 @@ interface ServerCustomer {
   pending_count?: string | number;
   counterpart_closed?: boolean;
   is_counterpart?: boolean;
+  balance?: string | number;
 }
 
 interface ServerTransaction {
@@ -37,6 +38,7 @@ interface ServerTransaction {
   customer_id: string;
   type: Transaction['type'];
   status: Transaction['status'];
+  deleted_at?: string | null;
   amount: string | number;
   description: string;
   occurred_at: string;
@@ -158,6 +160,7 @@ const toClientCustomer = (s: ServerCustomer, local?: Customer): Customer => ({
   createdAt: local?.createdAt ?? new Date(s.created_at).getTime(),
   counterpartClosed: s.counterpart_closed === true,
   isCounterpart: s.is_counterpart === true,
+  serverBalance: s.balance === undefined ? undefined : Number(s.balance),
 });
 
 const toClientTransaction = (s: ServerTransaction, local?: Transaction): Transaction => ({
@@ -168,6 +171,7 @@ const toClientTransaction = (s: ServerTransaction, local?: Transaction): Transac
   customerId: s.customer_id,
   type: s.type,
   status: s.status,
+  deletedAt: s.deleted_at ? new Date(s.deleted_at).getTime() : null,
   amount: Number(s.amount),
   description: s.description,
   timestamp: local?.timestamp ?? new Date(s.occurred_at).getTime(),
@@ -603,6 +607,7 @@ export interface CounterpartTransaction {
   id: string;
   type: Transaction['type'];
   status: Transaction['status'];
+  deleted_at?: string | null;
   amount: string | number;
   description: string;
   occurred_at: string;

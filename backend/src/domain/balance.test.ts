@@ -46,5 +46,6 @@ describe('saldo compartilhado', () => {
     expect(sql).toContain("WHEN type = 'REFUND' THEN amount");
     expect(sql).toContain("WHEN type IN ('PAYMENT', 'ABATIMENTO') THEN -amount");
     expect(sql).not.toContain('ELSE -amount');
+    expect(sql).toContain("status = 'CONFIRMED' AND deleted_at IS NULL");
   });
 });

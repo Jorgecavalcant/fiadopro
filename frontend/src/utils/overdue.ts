@@ -14,6 +14,7 @@ export interface OverdueTx {
   customerId: string;
   type: string;
   status: string;
+  deletedAt?: number | null;
   amount: number;
   dueDate?: number | null;
 }
@@ -66,7 +67,7 @@ export function formatDueDate(dueDate?: number | null): string {
 
 export function isOverdueDebt(tx: OverdueTx, rawBalance: number, now: number = Date.now()): boolean {
   if (rawBalance <= 0) return false;
-  if (tx.type !== 'DEBT' || tx.status !== 'CONFIRMED') return false;
+  if (tx.type !== 'DEBT' || tx.status !== 'CONFIRMED' || tx.deletedAt) return false;
   if (tx.dueDate == null || !Number.isFinite(tx.dueDate)) return false;
   return isDueBeforeToday(tx.dueDate, now);
 }

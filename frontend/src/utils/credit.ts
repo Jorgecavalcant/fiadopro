@@ -14,7 +14,7 @@ export const calculateScore = (
   customer: { id: string; trusted?: boolean },
   transactions: Transaction[],
 ): number => {
-  const cTx = transactions.filter((t) => t.customerId === customer.id && t.status === 'CONFIRMED');
+  const cTx = transactions.filter((t) => t.customerId === customer.id && t.status === 'CONFIRMED' && !t.deletedAt);
   if (cTx.length === 0) return 500;
   let score = 700;
   const debts = cTx.filter((t) => t.type === 'DEBT');
@@ -58,7 +58,7 @@ export const calculateScore = (
  * Saldo negativo significa crédito a favor do cliente.
  */
 export const computeRawBalance = (customerConfirmedTransactions: Transaction[]): number =>
-  ledgerBalance(customerConfirmedTransactions);
+  ledgerBalance(customerConfirmedTransactions.filter((transaction) => !transaction.deletedAt));
 
 export interface ChargeMessageParams {
   customerName: string;

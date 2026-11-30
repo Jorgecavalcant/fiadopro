@@ -24,7 +24,7 @@ router.post('/notifications/reads', async (req: AuthRequest, res: Response, next
     const allowed = await query(
       `SELECT 1 FROM transactions t JOIN customers c ON c.id = t.customer_id
          LEFT JOIN users lu ON lu.id = c.linked_user_id AND lu.deleted_at IS NULL AND lu.purge_completed_at IS NULL
-        WHERE t.id::text = $1 AND t.status = 'PENDING' AND (
+        WHERE t.id::text = $1 AND t.status = 'PENDING' AND t.deleted_at IS NULL AND (
           (c.linked_user_id = $2 AND c.deleted_at IS NULL AND t.created_by_user_id = c.owner_user_id)
           OR (c.owner_user_id = $2 AND c.deleted_at IS NULL AND lu.id IS NOT NULL AND t.created_by_user_id = c.linked_user_id)
           OR (c.owner_user_id = $2 AND c.deleted_at IS NULL AND t.created_by_user_id = $2 AND c.linked_user_id IS NOT NULL)
@@ -63,7 +63,7 @@ router.get('/inbox', async (req: AuthRequest, res: Response, next: NextFunction)
          JOIN users o ON o.id = t.owner_user_id
          LEFT JOIN users lu ON lu.id = c.linked_user_id
          LEFT JOIN notification_reads nr ON nr.user_id = $1 AND nr.notification_key = t.id::text
-        WHERE t.status = 'PENDING'
+        WHERE t.status = 'PENDING' AND t.deleted_at IS NULL
           AND (
                 (c.linked_user_id = $1 AND t.created_by_user_id = c.owner_user_id)
              OR (c.owner_user_id = $1 AND t.created_by_user_id = c.linked_user_id)
@@ -92,6 +92,7 @@ router.get('/inbox/sent', async (req: AuthRequest, res: Response, next: NextFunc
          LEFT JOIN users lu ON lu.id = c.linked_user_id
          LEFT JOIN notification_reads nr ON nr.user_id = $1 AND nr.notification_key = t.id::text
         WHERE (t.status IN ('PENDING', 'REJECTED') OR (t.status = 'CONFIRMED' AND c.linked_user_id IS NULL))
+          AND t.deleted_at IS NULL
           AND t.created_by_user_id = $1
           AND t.owner_user_id = $1
           AND c.owner_user_id = $1
@@ -119,9 +120,9 @@ router.get('/counterpart', async (req: AuthRequest, res: Response, next: NextFun
               o.pix_key AS owner_pix_key,
               c.id AS customer_id,
               ${confirmedBalanceExpr('t.')} AS balance,
-              COUNT(*) FILTER (WHERE t.status = 'PENDING')  AS pending_count,
-              COUNT(*) FILTER (WHERE t.status = 'CONFIRMED') AS confirmed_count,
-              MAX(t.occurred_at) AS last_activity,
+              COUNT(*) FILTER (WHERE t.status = 'PENDING' AND t.deleted_at IS NULL)  AS pending_count,
+              COUNT(*) FILTER (WHERE t.status = 'CONFIRMED' AND t.deleted_at IS NULL) AS confirmed_count,
+              MAX(t.occurred_at) FILTER (WHERE t.deleted_at IS NULL) AS last_activity,
               BOOL_OR(o.deleted_at IS NOT NULL AND o.purge_completed_at IS NULL) AS owner_closed
          FROM customers c
          JOIN users o ON o.id = c.owner_user_id
@@ -158,7 +159,7 @@ router.get(
               payment_method, attachment, created_by_user_id, applies_to_transaction_id,
               created_at, updated_at
          FROM transactions
-        WHERE customer_id = $1
+        WHERE customer_id = $1 AND deleted_at IS NULL
         ORDER BY occurred_at DESC
         LIMIT 2000`,
         [req.params.customerId],

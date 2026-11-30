@@ -58,7 +58,7 @@ export function StatementView({
   const names = useMemo(() => new Map(customers.map((customer) => [customer.id, customer.name])), [customers]);
   const range = periodRange(preset, Date.now(), { from: fromDate, to: toDate });
   const inPeriod = transactions.filter(
-    (tx) => tx.status === 'CONFIRMED' && tx.timestamp >= range.from && tx.timestamp <= range.to,
+    (tx) => tx.status === 'CONFIRMED' && !tx.deletedAt && tx.timestamp >= range.from && tx.timestamp <= range.to,
   );
   const sums = sumConfirmed(inPeriod);
   const toReceive = periodToReceive(sums);

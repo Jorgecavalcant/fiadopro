@@ -156,7 +156,7 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
         const bal = await client.query(
           `SELECT ${confirmedBalanceExpr()} AS balance
              FROM transactions
-            WHERE customer_id = $1`,
+            WHERE customer_id = $1 AND deleted_at IS NULL`,
           [t.customerId],
         );
         const rawBalance = bal.rows[0]?.balance ?? 0;

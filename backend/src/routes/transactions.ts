@@ -167,7 +167,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
       const bal = await query(
         `SELECT ${confirmedBalanceExpr()} AS balance
            FROM transactions
-          WHERE customer_id = $1`,
+          WHERE customer_id = $1 AND deleted_at IS NULL`,
         [body.customer_id],
       );
       const rawBalance = bal.rows[0]?.balance ?? 0;
@@ -254,7 +254,7 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
       const bal = await query(
         `SELECT ${confirmedBalanceExpr()} AS balance
            FROM transactions
-          WHERE customer_id = $1 AND id <> $2`,
+          WHERE customer_id = $1 AND id <> $2 AND deleted_at IS NULL`,
         [own.rows[0].customer_id, req.params.id],
       );
       const rawBalance = bal.rows[0]?.balance ?? 0;

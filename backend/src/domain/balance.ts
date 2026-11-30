@@ -50,5 +50,5 @@ export function confirmedBalanceExpr(prefix = ''): string {
     WHEN ${prefix}type = 'REFUND' THEN ${prefix}amount
     WHEN ${prefix}type IN ('PAYMENT', 'ABATIMENTO') THEN -${prefix}amount
     ELSE 0
-  END) FILTER (WHERE ${prefix}status = 'CONFIRMED'), 0)`;
+  END) FILTER (WHERE ${prefix}status = 'CONFIRMED' AND ${prefix}deleted_at IS NULL), 0)`;
 }

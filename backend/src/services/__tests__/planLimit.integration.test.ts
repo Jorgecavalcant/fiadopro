@@ -16,6 +16,8 @@ import { signToken } from '../../utils/jwt.js';
 import customersRouter from '../../routes/customers.js';
 import eventsRouter from '../../routes/events.js';
 import transactionsRouter from '../../routes/transactions.js';
+import inboxRouter from '../../routes/inbox.js';
+import { confirmedBalanceExpr } from '../../domain/balance.js';
 import syncRouter from '../../routes/sync.js';
 
 if (process.env.DB_PORT !== '55434' || process.env.DB_NAME === 'fiado_pro') {
@@ -165,6 +167,7 @@ beforeAll(async () => {
   app.use('/api/customers', customersRouter);
   app.use('/api/events', eventsRouter);
   app.use('/api/transactions', transactionsRouter);
+  app.use('/api', inboxRouter);
   app.use('/api/sync', syncRouter);
   app.use(errorHandler);
   httpServer = createServer(app);
@@ -193,6 +196,26 @@ function cookie(id: string) {
 }
 
 describe('limite de plano no servidor', () => {
+  it('dívida, pagamento, devolução, abatimento e rateio têm saldo correto; exclusão lógica não trava a soma', async () => {
+    const userId = await userOf();
+    const customerId = randomUUID();
+    await query(`INSERT INTO customers (id, owner_user_id, name, phone) VALUES ($1, $2, 'Cliente fictício', '')`, [customerId, userId]);
+    const tx = async (type: string, amount: number) => query(
+      `INSERT INTO transactions (customer_id, owner_user_id, created_by_user_id, type, status, amount)
+       VALUES ($1, $2, $2, $3, 'CONFIRMED', $4)`, [customerId, userId, type, amount],
+    );
+    await tx('DEBT', 100);
+    await tx('PAYMENT', 30);
+    await tx('REFUND', 5);
+    await tx('ABATIMENTO', 10);
+    const eventId = randomUUID();
+    await query(`INSERT INTO transactions (customer_id, owner_user_id, created_by_user_id, type, status, amount, event_id) VALUES ($1,$2,$2,'DEBT','CONFIRMED',20,$3)`, [customerId, userId, eventId]);
+    const beforeDelete = await query(`SELECT ${confirmedBalanceExpr()} AS balance FROM transactions WHERE customer_id=$1`, [customerId]);
+    expect(Number(beforeDelete.rows[0].balance)).toBe(85);
+    await query(`UPDATE transactions SET deleted_at=NOW(), status='CANCELLED' WHERE customer_id=$1 AND type='DEBT' AND amount=100`, [customerId]);
+    const afterDelete = await query(`SELECT ${confirmedBalanceExpr()} AS balance FROM transactions WHERE customer_id=$1`, [customerId]);
+    expect(Number(afterDelete.rows[0].balance)).toBe(-15);
+  });
   it('o 21º cliente no Free é recusado', async () => {
     const userId = await userOf();
     for (let n = 0; n < 20; n += 1) {
