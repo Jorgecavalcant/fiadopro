@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { adminFetch } from './adminApi';
+import { adminStatusLabel, adminTypeLabel } from './adminLabels';
 
 type Transaction = {
   id: string | number;
@@ -151,8 +152,8 @@ export function AdminTransactionsTab() {
                 <tr key={transaction.id}>
                   <td>{transaction.dono || transaction.owner_name || '—'}</td>
                   <td>{transaction.cliente || transaction.customer_name || '—'}</td>
-                  <td>{transaction.tipo || transaction.type || '—'}</td>
-                  <td>{transaction.status || '—'}</td>
+                  <td>{adminTypeLabel(transaction.tipo || transaction.type)}</td>
+                  <td>{adminStatusLabel(transaction.status)}</td>
                   <td>{formatAmount(transaction.valor ?? transaction.amount)}</td>
                   <td>{formatDate(transaction.data || transaction.created_at)}</td>
                 </tr>

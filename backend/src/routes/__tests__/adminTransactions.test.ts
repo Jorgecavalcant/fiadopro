@@ -105,6 +105,7 @@ describe('GET /api/admin/transactions', () => {
     };
     expect(body.success).toBe(true);
     expect(body.transactions).toHaveLength(1);
+    expect(body.transactions[0]).toMatchObject({ dono: 'Dono', cliente: 'Cliente', tipo: 'DEBT' });
     expect(body.meta.total).toBe(1);
     const sql = mockedQuery.mock.calls.map((c) => String(c[0])).join('\n');
     expect(sql).toMatch(/FROM transactions t/i);

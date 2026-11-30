@@ -141,6 +141,8 @@ describe('GET /api/admin/users', () => {
     expect(body.success).toBe(true);
     expect(body.meta).toEqual({ total: 45, page: 2, limit: 10, totalPages: 5 });
     expect(body.users).toHaveLength(1);
+    expect(body.users[0].email).toBe('a***@b.com');
+    expect(body.users[0].full_name).toBe('A');
     for (const u of body.users) {
       expect(u).not.toHaveProperty('password_hash');
     }
@@ -164,6 +166,29 @@ describe('GET /api/admin/users', () => {
     const body = await json(res);
     expect(res.status).toBe(200);
     expect(body.meta.total).toBe(0);
+  });
+
+  it('mascara contato na lista, mas mantém contato completo no GET pontual', async () => {
+    mockedQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes('SELECT role FROM users WHERE id = $1')) return { rows: [{ role: 'admin' }] };
+      if (sql.includes('COUNT(*)::int AS total FROM users')) return { rows: [{ total: 1 }] };
+      if (sql.includes('ORDER BY created_at DESC')) return { rows: [{
+        id: USER_ID, email: 'jorge@example.com', full_name: 'Jorge Cavalcante', phone: '+55 (11) 98765-4321',
+        avatar_url: null, role: 'user', is_active: true, created_at: 'x', updated_at: 'x',
+      }] };
+      if (sql.includes('SELECT id, email, full_name, phone')) return { rows: [{
+        id: USER_ID, email: 'jorge@example.com', full_name: 'Jorge Cavalcante', phone: '+55 (11) 98765-4321',
+      }] };
+      return { rows: [] };
+    });
+
+    const listResponse = await fetch(`${baseUrl}/api/admin/users`, { headers: withCookie(adminToken) });
+    const list = await json(listResponse);
+    expect(list.users[0]).toMatchObject({ email: 'j***@example.com', full_name: 'Jorge C.', phone: '+** (**) *****-4321' });
+
+    const detailResponse = await fetch(`${baseUrl}/api/admin/users/${USER_ID}`, { headers: withCookie(adminToken) });
+    const detail = await json(detailResponse);
+    expect(detail.user).toMatchObject({ email: 'jorge@example.com', full_name: 'Jorge Cavalcante', phone: '+55 (11) 98765-4321' });
   });
 });
 
