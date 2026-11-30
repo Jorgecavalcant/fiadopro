@@ -99,15 +99,19 @@ describe('linkCustomer phone-first without phone_verified_at', () => {
 });
 
 describe('ensureAdminRole', () => {
-  it('demotes other admins then promotes ADMIN_EMAIL', async () => {
+  it('keeps other admins and promotes only an active, non-deleted ADMIN_EMAIL', async () => {
     const previousAdminEmail = process.env.ADMIN_EMAIL;
     process.env.ADMIN_EMAIL = 'admin@example.com';
-    mockQuery.mockResolvedValueOnce(rows([]) as never).mockResolvedValueOnce(rows([]) as never);
+    mockQuery.mockResolvedValueOnce(rows([]) as never);
     try {
       await ensureAdminRole();
-      expect(mockQuery).toHaveBeenCalledTimes(2);
+      expect(mockQuery).toHaveBeenCalledTimes(1);
       expect(String(mockQuery.mock.calls[0][0])).toMatch(/role\s*=\s*\$1/i);
-      expect(String(mockQuery.mock.calls[1][0])).toMatch(/role\s*=\s*\$1/i);
+      expect(String(mockQuery.mock.calls[0][0])).toMatch(
+        /deleted_at IS NULL AND is_active = TRUE/i,
+      );
+      expect(String(mockQuery.mock.calls[0][0])).not.toMatch(/role\s*=\s*'user'/i);
+      expect(mockQuery.mock.calls[0][1]).toEqual(['admin', 'admin@example.com']);
     } finally {
       if (previousAdminEmail === undefined) delete process.env.ADMIN_EMAIL;
       else process.env.ADMIN_EMAIL = previousAdminEmail;

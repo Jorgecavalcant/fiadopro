@@ -35,6 +35,50 @@ const router = Router();
 // Todas as rotas de admin exigem sessão válida + role='admin'
 router.use(requireAuth, requireAdmin);
 
+router.get('/subscriptions', async (_req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const result = await query(
+      `SELECT u.full_name, s.plan, s.status, s.current_period_start, s.current_period_end,
+              s.provider, s.stripe_subscription_id, s.grant_source
+         FROM subscriptions s
+         JOIN users u ON u.id = s.user_id
+        WHERE u.deleted_at IS NULL
+        ORDER BY s.updated_at DESC
+        LIMIT 1000`,
+    );
+    const statusLabels: Record<string, string> = {
+      active: 'Ativa',
+      trialing: 'Em período de teste',
+      canceled: 'Cancelada',
+      past_due: 'Pagamento atrasado',
+      unpaid: 'Falha de pagamento',
+      incomplete: 'Pagamento pendente',
+    };
+    const planLabels: Record<string, string> = {
+      FREE: 'Grátis',
+      PRO: 'Pro',
+      ENTERPRISE: 'Enterprise',
+    };
+    res.json({
+      success: true,
+      subscriptions: result.rows.map((row) => ({
+        account: displayName(row.full_name),
+        plan: planLabels[String(row.plan)] ?? 'Grátis',
+        status: statusLabels[String(row.status)] ?? 'Sem assinatura ativa',
+        periodStart: row.current_period_start,
+        periodEnd: row.current_period_end,
+        origin: row.grant_source
+          ? 'Concessão manual'
+          : row.provider === 'stripe' || row.stripe_subscription_id
+            ? 'Stripe'
+            : 'Outro',
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 const SAFE_USER_FIELDS = `id, email, full_name, phone, avatar_url, role, is_active, created_at, updated_at,
   block_reason, block_note, legal_hold, blocked_at`;
 
@@ -56,7 +100,10 @@ function displayName(name: string | null): string | null {
   if (!name) return null;
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length < 2) return parts[0] ?? null;
-  return `${parts[0]} ${parts.slice(1).map((part) => `${part[0]?.toUpperCase() ?? ''}.`).join(' ')}`;
+  return `${parts[0]} ${parts
+    .slice(1)
+    .map((part) => `${part[0]?.toUpperCase() ?? ''}.`)
+    .join(' ')}`;
 }
 
 // ===================== USERS =====================
@@ -552,26 +599,104 @@ router.post('/promotions', async (req: AuthRequest, res: Response, next: NextFun
 const ListTransactionsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
+  ownerId: z.string().uuid().optional(),
+  from: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .refine(isValidCalendarDate)
+    .optional(),
+  to: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .refine(isValidCalendarDate)
+    .optional(),
 });
+
+function isValidCalendarDate(value: string): boolean {
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+  );
+}
+
+router.get('/transaction-owners', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const search =
+      typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 100) : '';
+    const result = await query(
+      `SELECT DISTINCT u.id, u.full_name
+         FROM users u JOIN transactions t ON t.owner_user_id = u.id
+        WHERE u.deleted_at IS NULL AND ($1 = '' OR u.full_name ILIKE $2)
+        ORDER BY u.full_name ASC LIMIT 100`,
+      [search, `%${search}%`],
+    );
+    res.json({
+      success: true,
+      owners: result.rows.map((row) => ({ id: row.id, name: displayName(row.full_name) })),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+export function csvCell(value: unknown): string {
+  let text = value == null ? '' : String(value);
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+function transactionsWhere(filters: { ownerId?: string; from?: string; to?: string }) {
+  const clauses: string[] = [];
+  const params: unknown[] = [];
+  if (filters.ownerId) {
+    params.push(filters.ownerId);
+    clauses.push(`t.owner_user_id = $${params.length}`);
+  }
+  if (filters.from) {
+    params.push(filters.from);
+    clauses.push(
+      `t.created_at >= ($${params.length}::date::timestamp AT TIME ZONE 'America/Sao_Paulo')`,
+    );
+  }
+  if (filters.to) {
+    params.push(filters.to);
+    clauses.push(
+      `t.created_at < (($${params.length}::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo')`,
+    );
+  }
+  return { where: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '', params };
+}
+
+const TRANSACTION_SELECT = `SELECT t.id, t.type, t.status, t.amount, t.created_at,
+  owner.full_name AS owner_name, customer.name AS customer_name
+ FROM transactions t
+ JOIN users owner ON owner.id = t.owner_user_id
+ JOIN customers customer ON customer.id = t.customer_id`;
 
 router.get('/transactions', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const { page, limit } = ListTransactionsQuerySchema.parse(req.query);
+    const { page, limit, ownerId, from, to } = ListTransactionsQuerySchema.parse(req.query);
     const offset = (page - 1) * limit;
+    if ((from && !to) || (!from && to) || (from && to && from > to))
+      return next(
+        new ApiError(
+          400,
+          'Informe um período válido com data inicial e final.',
+          'VALIDATION_ERROR',
+        ),
+      );
+    const { where, params } = transactionsWhere({ ownerId, from, to });
 
-    const countResult = await query('SELECT COUNT(*)::int AS total FROM transactions');
+    const countResult = await query(
+      `SELECT COUNT(*)::int AS total FROM transactions t ${where}`,
+      params,
+    );
     const total = countResult.rows[0]?.total ?? 0;
 
     const transactionsResult = await query(
-      `SELECT t.id, t.type, t.status, t.amount, t.created_at,
-        owner.full_name AS owner_name, customer.name AS customer_name,
-        linked.full_name AS linked_user_name
-       FROM transactions t
-       JOIN users owner ON owner.id = t.owner_user_id
-       JOIN customers customer ON customer.id = t.customer_id
-       LEFT JOIN users linked ON linked.id = customer.linked_user_id
-       ORDER BY t.created_at DESC LIMIT $1 OFFSET $2`,
-      [limit, offset],
+      `${TRANSACTION_SELECT} ${where} ORDER BY t.created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, limit, offset],
     );
 
     const transactions = transactionsResult.rows.map((transaction) => ({
@@ -598,5 +723,52 @@ router.get('/transactions', async (req: AuthRequest, res: Response, next: NextFu
   }
 });
 
-export default router;
+router.get(
+  '/transactions/export.csv',
+  async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+      const filters = ListTransactionsQuerySchema.omit({ page: true, limit: true }).parse(
+        req.query,
+      );
+      if (
+        (filters.from && !filters.to) ||
+        (!filters.from && filters.to) ||
+        (filters.from && filters.to && filters.from > filters.to)
+      )
+        return next(
+          new ApiError(
+            400,
+            'Informe um período válido com data inicial e final.',
+            'VALIDATION_ERROR',
+          ),
+        );
+      const { where, params } = transactionsWhere(filters);
+      const result = await query(
+        `${TRANSACTION_SELECT} ${where} ORDER BY t.created_at DESC LIMIT 10000`,
+        params,
+      );
+      const header = ['Dono', 'Cliente', 'Tipo', 'Status', 'Valor', 'Data'];
+      const lines = result.rows.map((row) =>
+        [
+          displayName(row.owner_name),
+          displayName(row.customer_name),
+          row.type,
+          row.status,
+          row.amount,
+          row.created_at,
+        ]
+          .map(csvCell)
+          .join(','),
+      );
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="lancamentos.csv"');
+      res.send(`\uFEFF${[header.map(csvCell).join(','), ...lines].join('\r\n')}`);
+    } catch (err) {
+      if (err instanceof z.ZodError)
+        return next(new ApiError(400, 'Filtro inválido.', 'VALIDATION_ERROR'));
+      next(err);
+    }
+  },
+);
 
+export default router;

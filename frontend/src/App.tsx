@@ -1409,7 +1409,7 @@ const EventDetailView = ({
       .join('');
 
     const statusColor = event.isCompleted ? '#10b981' : '#f59e0b';
-    const content = `<html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(event.name)}</title><style>@page{margin:16mm}*{box-sizing:border-box}body{font-family:"IBM Plex Sans",sans-serif;padding:24px;color:#141820}.brand{color:#1B2450;font-weight:700;letter-spacing:.04em}table{width:100%;border-collapse:collapse;margin-bottom:24px}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}th,td{padding:8px;border-bottom:1px solid #d8d9d4;text-align:left;font-size:12px}th{color:#4b5563}.status{font-weight:bold;color:${statusColor}}@media print{body{padding:0}}</style></head><body><div class="brand">FIADO PRO</div><h1>${esc(event.name)} <span class="status">${event.isCompleted ? 'QUITADO' : 'PENDENTE'}</span></h1><p>Data: ${esc(formatBrDate(event.date))} | Total: ${formatCurrency(totalBill)}</p><h3>Itens consumidos</h3><table><thead><tr><th>Item</th><th style="text-align:right">Qtd</th><th style="text-align:right">Valor unitário</th><th style="text-align:right">Total</th></tr></thead><tbody>${itemsList}</tbody></table><h3>Divisão por cliente</h3><table><thead><tr><th>Nome</th><th>Itens</th><th style="text-align:right">Parte</th></tr></thead><tbody>${participantsList}</tbody></table><script>window.onload = () => window.print();</script></body></html>`;
+    const content = `<html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(event.name)}</title><style>@page{margin:16mm}*{box-sizing:border-box}body{font-family:"IBM Plex Sans",sans-serif;padding:24px;color:#141820}.brand{color:#1B2450;font-weight:700;letter-spacing:.04em}table{width:100%;border-collapse:collapse;margin-bottom:24px}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}th,td{padding:8px;border-bottom:1px solid #d8d9d4;text-align:left;font-size:12px}th{color:#4b5563}.status{font-weight:bold;color:${statusColor}}@media print{body{padding:0}}</style></head><body><div class="brand">FIADO PRO</div><h1>${esc(event.name)} <span class="status">${event.isCompleted ? 'Quitado' : 'Pendente'}</span></h1><p>Data: ${esc(formatBrDate(event.date))} | Total: ${formatCurrency(totalBill)}</p><h3>Itens consumidos</h3><table><thead><tr><th>Item</th><th style="text-align:right">Qtd</th><th style="text-align:right">Valor unitário</th><th style="text-align:right">Total</th></tr></thead><tbody>${itemsList}</tbody></table><h3>Divisão por cliente</h3><table><thead><tr><th>Nome</th><th>Itens</th><th style="text-align:right">Parte</th></tr></thead><tbody>${participantsList}</tbody></table><script>window.onload = () => window.print();</script></body></html>`;
     printWindow.document.write(content);
     printWindow.document.close();
   };
@@ -3484,6 +3484,7 @@ const App: React.FC = () => {
   const [isAILoading, setIsAILoading] = useState(false);
   const [attachmentToView, setAttachmentToView] = useState<AttachmentFile | null>(null);
   const [aiAdvice, setAIAdvice] = useState<string | null>(null);
+  const [aiAdviceError, setAIAdviceError] = useState<string | null>(null);
   const [editTransactionData, setEditTransactionData] = useState<Transaction | null>(null);
   const [installmentPreFill, setInstallmentPreFill] = useState<{
     amount: number;
@@ -5300,10 +5301,12 @@ const App: React.FC = () => {
                   {t.aiBusinessDescription}
                 </p>
                 <p className="text-sm text-slate-100 mb-5">Veja sinais do seu movimento e ideias para organizar as cobranças.</p>
+                <p className="text-sm text-slate-100 mb-5" role="note">Esta análise usa inteligência artificial e pode estar sujeita aos limites do seu plano. Não há cobrança adicional iniciada por esta tela.</p>
                 <button
                   onClick={async () => {
                     setIsAILoading(true);
                     setAIAdvice(null);
+                    setAIAdviceError(null);
                     try {
                       const adv = await getGeneralBusinessAdvice(
                         stats.totalReceivable,
@@ -5312,7 +5315,7 @@ const App: React.FC = () => {
                       );
                       setAIAdvice(adv);
                     } catch (error) {
-                      showToast(error instanceof Error ? error.message : 'Não foi possível consultar a IA. Tente novamente.');
+                      setAIAdviceError(error instanceof Error ? error.message : 'A análise está indisponível ou atingiu um limite. Tente novamente mais tarde.');
                     } finally {
                       setIsAILoading(false);
                     }
@@ -5327,6 +5330,7 @@ const App: React.FC = () => {
                   )}
                   {t.generateTips}
                 </button>
+                {aiAdviceError && <p className="mt-4 text-sm text-amber-100" role="alert">{aiAdviceError}</p>}
                 {aiAdvice && (
                   <div className="mt-10 p-8 bg-white/5 rounded-3xl backdrop-blur-sm border border-white/10 whitespace-pre-wrap leading-loose text-slate-50">
                     {aiAdvice}

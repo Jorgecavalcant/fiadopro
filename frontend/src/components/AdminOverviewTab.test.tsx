@@ -18,6 +18,10 @@ const report = {
   volumeConfirmado: 88.5,
   contasBloqueadas: 3,
   contasEncerradas: 5,
+  mrr: 45,
+  assinantesAtivos: 2,
+  cancelamentosPeriodo: 1,
+  falhasPagamentoPeriodo: 3,
 };
 
 afterEach(() => {

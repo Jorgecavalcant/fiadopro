@@ -3,6 +3,7 @@ import {
   Users,
   Bot,
   BarChart3,
+  CreditCard,
   ClipboardList,
   Archive,
   Gift,
@@ -16,6 +17,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { adminFetch } from './adminApi';
+import { formatBrDate } from '../utils/formatBr';
 import { confirmDialog } from '../utils/confirmDialog';
 import { showToast } from '../utils/toast';
 import { AdminAuditTab } from './AdminAuditTab';
@@ -34,7 +36,15 @@ import AdminAIConfig from './AdminAIConfig';
  * Tipos (espelham o envelope { success, ... } do backend /api/admin/*)
  * ============================================================ */
 type AdminTab =
-  'users' | 'closed' | 'overview' | 'transactions' | 'audit' | 'grants' | 'marketing' | 'ai';
+  | 'users'
+  | 'closed'
+  | 'overview'
+  | 'transactions'
+  | 'subscriptions'
+  | 'audit'
+  | 'grants'
+  | 'marketing'
+  | 'ai';
 type AdminGroup = 'accounts' | 'operations' | 'settings';
 
 const ADMIN_GROUPS: {
@@ -56,6 +66,7 @@ const ADMIN_GROUPS: {
     tabs: [
       { id: 'overview', label: 'Visão geral', icon: BarChart3 },
       { id: 'transactions', label: 'Lançamentos', icon: ListOrdered },
+      { id: 'subscriptions', label: 'Assinaturas', icon: CreditCard },
       { id: 'audit', label: 'Histórico de ações', icon: ClipboardList },
       { id: 'grants', label: 'Planos e benefícios', icon: Gift },
     ],
@@ -222,6 +233,7 @@ const AdminPanel: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => 
           {tab === 'grants' && <AdminGrantsTab />}
           {tab === 'marketing' && <MarketingTab />}
           {tab === 'transactions' && <AdminTransactionsTab />}
+          {tab === 'subscriptions' && <AdminSubscriptionsTab />}
           {tab === 'audit' && <AdminAuditTab />}
           {tab === 'closed' && <AdminClosedTab />}
           {tab === 'ai' && <AdminAIConfig />}
@@ -239,6 +251,98 @@ const LoadingBlock: React.FC = () => (
     <Loader2 className="w-5 h-5 animate-spin" /> Carregando...
   </div>
 );
+
+const AdminSubscriptionsTab: React.FC = () => {
+  const [items, setItems] = useState<
+    {
+      account: string | null;
+      plan: string;
+      status: string;
+      periodStart: string | null;
+      periodEnd: string | null;
+      origin: string;
+    }[]
+  >([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let cancelled = false;
+    adminFetch<{ subscriptions: typeof items }>('/subscriptions')
+      .then((result) => {
+        if (!cancelled) setItems(result.subscriptions ?? []);
+      })
+      .catch(() => {
+        if (!cancelled)
+          setError(
+            'Não foi possível atualizar os dados de cobrança. Exibimos o último estado sincronizado disponível.',
+          );
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const date = (value: string | null) => {
+    if (!value) return '—';
+    const calendarDate = /^(\d{4}-\d{2}-\d{2})(?:$|T)/.exec(value)?.[1] ?? value;
+    return formatBrDate(calendarDate);
+  };
+  return (
+    <section className="fp-card">
+      <div className="fp-card-header">
+        <h2>Assinaturas e pagamentos</h2>
+        <span>Somente leitura</span>
+      </div>
+      {error && (
+        <div className="fp-error" role="alert">
+          {error}
+        </div>
+      )}
+      <div className="fp-table-container">
+        <table className="fp-table">
+          <thead>
+            <tr>
+              <th>Conta</th>
+              <th>Plano</th>
+              <th>Status</th>
+              <th>Período atual</th>
+              <th>Origem</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              <tr>
+                <td colSpan={5} className="fp-table-loading">
+                  Carregando assinaturas…
+                </td>
+              </tr>
+            ) : items.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="fp-table-empty">
+                  Nenhuma assinatura encontrada.
+                </td>
+              </tr>
+            ) : (
+              items.map((item, index) => (
+                <tr key={`${item.account}-${index}`}>
+                  <td>{item.account || '—'}</td>
+                  <td>{item.plan}</td>
+                  <td>{item.status}</td>
+                  <td>
+                    {date(item.periodStart)} – {date(item.periodEnd)}
+                  </td>
+                  <td>{item.origin}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+};
 
 const ErrorBanner: React.FC<{ message: string }> = ({ message }) => (
   <div

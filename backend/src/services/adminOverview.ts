@@ -2,6 +2,7 @@ import { z } from 'zod';
 import PDFDocument from 'pdfkit';
 import ExcelJS from 'exceljs';
 import { query } from '../config/database.js';
+import { publicPlanPrices } from './plans.js';
 
 export const OVERVIEW_PRESETS = ['7', '30', '90', '365'] as const;
 export const OVERVIEW_TYPES = ['DEBT', 'PAYMENT', 'REFUND', 'ABATIMENTO'] as const;
@@ -74,12 +75,18 @@ export interface OverviewReport {
   volumeConfirmado: number;
   contasBloqueadas: number;
   contasEncerradas: number;
+  mrr: number;
+  assinantesAtivos: number;
+  cancelamentosPeriodo: number;
+  falhasPagamentoPeriodo: number;
 }
 
 function isRealDate(value: string): boolean {
   const [year, month, day] = value.split('-').map(Number);
   const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+  return (
+    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+  );
 }
 
 function one(value: unknown): string | undefined {
@@ -103,7 +110,9 @@ export function parseOverviewQuery(source: unknown): OverviewQuery {
   return OverviewQuerySchema.parse(queryFields(source));
 }
 
-export function parseOverviewExportQuery(source: unknown): OverviewQuery & { format: OverviewFormat } {
+export function parseOverviewExportQuery(
+  source: unknown,
+): OverviewQuery & { format: OverviewFormat } {
   const raw = (source ?? {}) as Record<string, unknown>;
   return OverviewExportQuerySchema.parse({
     ...queryFields(source),
@@ -133,7 +142,11 @@ export function resolveOverviewRange(filters: OverviewQuery, now = new Date()) {
     const from = addCalendarDays(to, -(Number(filters.preset) - 1));
     return { from, to, preset: filters.preset };
   }
-  return { from: filters.from as string, to: filters.to as string, preset: null as OverviewPreset | null };
+  return {
+    from: filters.from as string,
+    to: filters.to as string,
+    preset: null as OverviewPreset | null,
+  };
 }
 
 function period(column: string): string {
@@ -152,64 +165,96 @@ function asMoney(value: unknown): number {
   return Math.round(n * 100) / 100;
 }
 
-export async function loadAdminOverview(filters: OverviewQuery, now = new Date()): Promise<OverviewReport> {
+export async function loadAdminOverview(
+  filters: OverviewQuery,
+  now = new Date(),
+): Promise<OverviewReport> {
   const range = resolveOverviewRange(filters, now);
   const rangeParams = [range.from, range.to];
   const type = filters.type ?? null;
   const txParams = type ? [...rangeParams, type] : rangeParams;
   const typeSql = type ? ' AND type = $3' : '';
 
-  const [usuariosAtivos, clientes, lancamentos, volumeConfirmado, contasBloqueadas, contasEncerradas] =
-    await Promise.all([
-      query(
-        `SELECT COUNT(*)::int AS total
+  const [
+    usuariosAtivos,
+    clientes,
+    lancamentos,
+    volumeConfirmado,
+    contasBloqueadas,
+    contasEncerradas,
+    billing,
+  ] = await Promise.all([
+    query(
+      `SELECT COUNT(*)::int AS total
            FROM users
           WHERE is_active = true
             AND deleted_at IS NULL
             AND ${period('created_at')}
             /* overview:usuariosAtivos */`,
-        rangeParams,
-      ),
-      query(
-        `SELECT COUNT(*)::int AS total
+      rangeParams,
+    ),
+    query(
+      `SELECT COUNT(*)::int AS total
            FROM customers
           WHERE deleted_at IS NULL
             AND ${period('created_at')}
             /* overview:clientes */`,
-        rangeParams,
-      ),
-      query(
-        `SELECT COUNT(*)::int AS total
+      rangeParams,
+    ),
+    query(
+      `SELECT COUNT(*)::int AS total
            FROM transactions
           WHERE ${period('occurred_at')}${typeSql}
             /* overview:lancamentos */`,
-        txParams,
-      ),
-      query(
-        `SELECT COALESCE(SUM(amount), 0)::float8 AS total
+      txParams,
+    ),
+    query(
+      `SELECT COALESCE(SUM(amount), 0)::float8 AS total
            FROM transactions
           WHERE status = 'CONFIRMED'
             AND ${period('occurred_at')}${typeSql}
             /* overview:volumeConfirmado */`,
-        txParams,
-      ),
-      query(
-        `SELECT COUNT(*)::int AS total
+      txParams,
+    ),
+    query(
+      `SELECT COUNT(*)::int AS total
            FROM users
           WHERE is_active = false
             AND deleted_at IS NULL
             AND ${period('COALESCE(blocked_at, updated_at)')}
             /* overview:contasBloqueadas */`,
-        rangeParams,
-      ),
-      query(
-        `SELECT COUNT(*)::int AS total
+      rangeParams,
+    ),
+    query(
+      `SELECT COUNT(*)::int AS total
            FROM users
           WHERE ${period('deleted_at')}
             /* overview:contasEncerradas */`,
-        rangeParams,
-      ),
-    ]);
+      rangeParams,
+    ),
+    query(
+      `SELECT
+           COALESCE(SUM(CASE
+             WHEN s.provider = 'stripe' AND s.status = 'active' AND s.plan IN ('PRO', 'ENTERPRISE') AND s.current_period_end > NOW()
+             THEN CASE
+               WHEN s.stripe_price_id = $1 THEN $2
+               WHEN s.stripe_price_id = $3 THEN $4
+               ELSE 0 END
+             ELSE 0 END), 0)::float8 AS mrr,
+           COUNT(*) FILTER (WHERE s.provider = 'stripe' AND s.status = 'active' AND s.plan IN ('PRO', 'ENTERPRISE') AND s.current_period_end > NOW())::int AS active_subscribers,
+           COUNT(*) FILTER (WHERE s.provider = 'stripe' AND s.canceled_at >= ($5::date::timestamp AT TIME ZONE '${ZONE}') AND s.canceled_at < (($6::date + 1)::timestamp AT TIME ZONE '${ZONE}'))::int AS cancellations,
+           COUNT(*) FILTER (WHERE s.provider = 'stripe' AND s.status IN ('past_due', 'unpaid') AND s.updated_at >= ($5::date::timestamp AT TIME ZONE '${ZONE}') AND s.updated_at < (($6::date + 1)::timestamp AT TIME ZONE '${ZONE}'))::int AS payment_failures
+         FROM subscriptions s`,
+      [
+        process.env.STRIPE_PRO_ANNUAL_PRICE_ID ?? '',
+        publicPlanPrices().annual / 12,
+        process.env.STRIPE_PRO_MONTHLY_PRICE_ID ?? '',
+        publicPlanPrices().pro,
+        range.from,
+        range.to,
+      ],
+    ),
+  ]);
 
   return {
     from: range.from,
@@ -222,6 +267,10 @@ export async function loadAdminOverview(filters: OverviewQuery, now = new Date()
     volumeConfirmado: asMoney(volumeConfirmado.rows[0]?.total),
     contasBloqueadas: asCount(contasBloqueadas.rows[0]?.total),
     contasEncerradas: asCount(contasEncerradas.rows[0]?.total),
+    mrr: asMoney(billing.rows[0]?.mrr),
+    assinantesAtivos: asCount(billing.rows[0]?.active_subscribers),
+    cancelamentosPeriodo: asCount(billing.rows[0]?.cancellations),
+    falhasPagamentoPeriodo: asCount(billing.rows[0]?.payment_failures),
   };
 }
 
@@ -239,6 +288,10 @@ export function overviewLines(report: OverviewReport): string[] {
     `clientes: ${report.clientes}`,
     `lancamentos: ${report.lancamentos}`,
     `volumeConfirmado: ${report.volumeConfirmado}`,
+    `mrr: ${report.mrr}`,
+    `assinantesAtivos: ${report.assinantesAtivos}`,
+    `cancelamentosPeriodo: ${report.cancelamentosPeriodo}`,
+    `falhasPagamentoPeriodo: ${report.falhasPagamentoPeriodo}`,
     `contasBloqueadas: ${report.contasBloqueadas}`,
     `contasEncerradas: ${report.contasEncerradas}`,
   ];

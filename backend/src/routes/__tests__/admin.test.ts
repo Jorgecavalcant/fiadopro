@@ -170,25 +170,58 @@ describe('GET /api/admin/users', () => {
 
   it('mascara contato na lista, mas mantém contato completo no GET pontual', async () => {
     mockedQuery.mockImplementation(async (sql: string) => {
-      if (sql.includes('SELECT role FROM users WHERE id = $1')) return { rows: [{ role: 'admin' }] };
+      if (sql.includes('SELECT role FROM users WHERE id = $1'))
+        return { rows: [{ role: 'admin' }] };
       if (sql.includes('COUNT(*)::int AS total FROM users')) return { rows: [{ total: 1 }] };
-      if (sql.includes('ORDER BY created_at DESC')) return { rows: [{
-        id: USER_ID, email: 'jorge@example.com', full_name: 'Jorge Cavalcante', phone: '+55 (11) 98765-4321',
-        avatar_url: null, role: 'user', is_active: true, created_at: 'x', updated_at: 'x',
-      }] };
-      if (sql.includes('SELECT id, email, full_name, phone')) return { rows: [{
-        id: USER_ID, email: 'jorge@example.com', full_name: 'Jorge Cavalcante', phone: '+55 (11) 98765-4321',
-      }] };
+      if (sql.includes('ORDER BY created_at DESC'))
+        return {
+          rows: [
+            {
+              id: USER_ID,
+              email: 'jorge@example.com',
+              full_name: 'Jorge Cavalcante',
+              phone: '+55 (11) 98765-4321',
+              avatar_url: null,
+              role: 'user',
+              is_active: true,
+              created_at: 'x',
+              updated_at: 'x',
+            },
+          ],
+        };
+      if (sql.includes('SELECT id, email, full_name, phone'))
+        return {
+          rows: [
+            {
+              id: USER_ID,
+              email: 'jorge@example.com',
+              full_name: 'Jorge Cavalcante',
+              phone: '+55 (11) 98765-4321',
+            },
+          ],
+        };
       return { rows: [] };
     });
 
-    const listResponse = await fetch(`${baseUrl}/api/admin/users`, { headers: withCookie(adminToken) });
+    const listResponse = await fetch(`${baseUrl}/api/admin/users`, {
+      headers: withCookie(adminToken),
+    });
     const list = await json(listResponse);
-    expect(list.users[0]).toMatchObject({ email: 'j***@example.com', full_name: 'Jorge C.', phone: '+** (**) *****-4321' });
+    expect(list.users[0]).toMatchObject({
+      email: 'j***@example.com',
+      full_name: 'Jorge C.',
+      phone: '+** (**) *****-4321',
+    });
 
-    const detailResponse = await fetch(`${baseUrl}/api/admin/users/${USER_ID}`, { headers: withCookie(adminToken) });
+    const detailResponse = await fetch(`${baseUrl}/api/admin/users/${USER_ID}`, {
+      headers: withCookie(adminToken),
+    });
     const detail = await json(detailResponse);
-    expect(detail.user).toMatchObject({ email: 'jorge@example.com', full_name: 'Jorge Cavalcante', phone: '+55 (11) 98765-4321' });
+    expect(detail.user).toMatchObject({
+      email: 'jorge@example.com',
+      full_name: 'Jorge Cavalcante',
+      phone: '+55 (11) 98765-4321',
+    });
   });
 });
 
@@ -226,7 +259,17 @@ describe('PATCH /api/admin/users/:id', () => {
         return { rows: [{ role: 'admin' }] };
       if (sql.includes('block_note')) return { rows: [saved] };
       if (sql.includes('legal_hold')) {
-        return { rows: [{ id: USER_ID, is_active: true, block_reason: null, legal_hold: false, deleted_at: null }] };
+        return {
+          rows: [
+            {
+              id: USER_ID,
+              is_active: true,
+              block_reason: null,
+              legal_hold: false,
+              deleted_at: null,
+            },
+          ],
+        };
       }
       return { rows: [] };
     });
@@ -240,7 +283,9 @@ describe('PATCH /api/admin/users/:id', () => {
     expect(res.status).toBe(200);
     expect(body.user.is_active).toBe(false);
     expect(body.user).not.toHaveProperty('password_hash');
-    const audit = mockedQuery.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO admin_audit_log'));
+    const audit = mockedQuery.mock.calls.find(([sql]) =>
+      String(sql).includes('INSERT INTO admin_audit_log'),
+    );
     expect(audit).toBeTruthy();
     expect(JSON.stringify(audit?.[1])).not.toContain('u@x.com');
     expect(JSON.stringify(audit?.[1])).not.toContain('Novo Nome');
@@ -377,8 +422,7 @@ const OVERVIEW_NUMBERS = {
 
 function mockOverview(dates?: [string, string], type?: string) {
   mockedQuery.mockImplementation(async (sql: string, params: unknown[] = []) => {
-    if (sql.includes('SELECT role FROM users WHERE id = $1'))
-      return { rows: [{ role: 'admin' }] };
+    if (sql.includes('SELECT role FROM users WHERE id = $1')) return { rows: [{ role: 'admin' }] };
     if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
     if (sql.includes('overview:')) {
       if (dates) {
@@ -395,7 +439,8 @@ function mockOverview(dates?: [string, string], type?: string) {
       if (!type && isTransaction) expect(sql).not.toContain('type = $3');
       if (sql.includes('overview:usuariosAtivos'))
         return { rows: [{ total: OVERVIEW_NUMBERS.usuariosAtivos }] };
-      if (sql.includes('overview:clientes')) return { rows: [{ total: OVERVIEW_NUMBERS.clientes }] };
+      if (sql.includes('overview:clientes'))
+        return { rows: [{ total: OVERVIEW_NUMBERS.clientes }] };
       if (sql.includes('overview:lancamentos'))
         return { rows: [{ total: OVERVIEW_NUMBERS.lancamentos }] };
       if (sql.includes('overview:volumeConfirmado'))
@@ -405,6 +450,8 @@ function mockOverview(dates?: [string, string], type?: string) {
       if (sql.includes('overview:contasEncerradas'))
         return { rows: [{ total: OVERVIEW_NUMBERS.contasEncerradas }] };
     }
+    if (sql.includes('FROM subscriptions s'))
+      return { rows: [{ mrr: 45, active_subscribers: 2, cancellations: 1, payment_failures: 3 }] };
     if (sql.includes('INSERT INTO admin_audit_log')) return { rows: [] };
     if (sql.includes('COUNT(*)')) return { rows: [{ total: 0 }] };
     return { rows: [] };
@@ -418,6 +465,10 @@ function assertOverviewNumbers(body: any) {
   expect(body.volumeConfirmado).toBe(OVERVIEW_NUMBERS.volumeConfirmado);
   expect(body.contasBloqueadas).toBe(OVERVIEW_NUMBERS.contasBloqueadas);
   expect(body.contasEncerradas).toBe(OVERVIEW_NUMBERS.contasEncerradas);
+  expect(body.mrr).toBe(45);
+  expect(body.assinantesAtivos).toBe(2);
+  expect(body.cancelamentosPeriodo).toBe(1);
+  expect(body.falhasPagamentoPeriodo).toBe(3);
 }
 
 function assertNoPii(text: string) {
@@ -455,7 +506,9 @@ async function xlsxCellText(buffer: Buffer): Promise<string> {
 
 function pdfContentText(buffer: Buffer): string {
   const raw = buffer.toString('latin1');
-  const streams = [...raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)].map((match) => match[1]);
+  const streams = [...raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)].map(
+    (match) => match[1],
+  );
   return streams
     .map((stream) =>
       [...stream.matchAll(/<([0-9A-Fa-f]+)>/g)]
@@ -469,9 +522,12 @@ describe('GET /api/admin/overview', () => {
   it('devolve os seis numeros do intervalo sem colar a data no SQL', async () => {
     const dates: [string, string] = ['2026-04-01', '2026-04-07'];
     mockOverview(dates, 'DEBT');
-    const res = await fetch(`${baseUrl}/api/admin/overview?from=2026-04-01&to=2026-04-07&type=DEBT`, {
-      headers: withCookie(adminToken),
-    });
+    const res = await fetch(
+      `${baseUrl}/api/admin/overview?from=2026-04-01&to=2026-04-07&type=DEBT`,
+      {
+        headers: withCookie(adminToken),
+      },
+    );
     const body = await json(res);
     expect(res.status).toBe(200);
     assertOverviewNumbers(body);
@@ -479,6 +535,11 @@ describe('GET /api/admin/overview', () => {
     expect(body.to).toBe('2026-04-07');
     expect(body.type).toBe('DEBT');
     expect(body.preset).toBeNull();
+    const billingSql = mockedQuery.mock.calls
+      .map(([sql]) => String(sql))
+      .find((sql) => sql.includes('FROM subscriptions s'));
+    expect(billingSql).toContain("s.provider = 'stripe' AND s.canceled_at >=");
+    expect(billingSql).not.toContain("s.status = 'canceled'");
   });
 
   it('preset 7 cobre sete dias corridos', async () => {
@@ -493,7 +554,8 @@ describe('GET /api/admin/overview', () => {
     expect(body.preset).toBe('7');
     expect(body.from).toBe(range.from);
     expect(body.to).toBe(range.to);
-    const span = (Date.parse(`${range.to}T00:00:00Z`) - Date.parse(`${range.from}T00:00:00Z`)) / 86400000;
+    const span =
+      (Date.parse(`${range.to}T00:00:00Z`) - Date.parse(`${range.from}T00:00:00Z`)) / 86400000;
     expect(span).toBe(6);
   });
 
@@ -505,6 +567,49 @@ describe('GET /api/admin/overview', () => {
     const body = await json(res);
     expect(res.status).toBe(403);
     expect(body.error.code).toBe('FORBIDDEN');
+  });
+});
+
+describe('GET /api/admin/subscriptions', () => {
+  it('returns only safe read-only subscription fields for admins', async () => {
+    mockedQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes('SELECT role FROM users WHERE id = $1'))
+        return { rows: [{ role: 'admin' }] };
+      if (sql.includes('FROM subscriptions s'))
+        return {
+          rows: [
+            {
+              full_name: 'Pessoa Exemplo',
+              plan: 'PRO',
+              status: 'past_due',
+              current_period_start: '2026-04-01',
+              current_period_end: '2026-05-01',
+              provider: 'stripe',
+              stripe_subscription_id: 'secret-sub',
+              grant_source: null,
+            },
+          ],
+        };
+      return { rows: [] };
+    });
+    const res = await fetch(`${baseUrl}/api/admin/subscriptions`, {
+      headers: withCookie(adminToken),
+    });
+    const body = await json(res);
+    expect(res.status).toBe(200);
+    expect(body.subscriptions[0]).toMatchObject({
+      account: 'Pessoa E.',
+      plan: 'Pro',
+      status: 'Pagamento atrasado',
+      origin: 'Stripe',
+    });
+    expect(JSON.stringify(body)).not.toContain('secret-sub');
+    expect(JSON.stringify(body)).not.toMatch(/cpf|phone|telefone|pix/i);
+    mockRoleAs('user');
+    const forbidden = await fetch(`${baseUrl}/api/admin/subscriptions`, {
+      headers: withCookie(userToken),
+    });
+    expect(forbidden.status).toBe(403);
   });
 });
 
@@ -534,12 +639,18 @@ describe('GET /api/admin/overview/export', () => {
     expect(text).toContain('clientes: 23');
     expect(text).toContain('lancamentos: 41');
     expect(text).toContain('volumeConfirmado: 88.5');
+    expect(text).toContain('mrr: 45');
+    expect(text).toContain('assinantesAtivos: 2');
+    expect(text).toContain('cancelamentosPeriodo: 1');
+    expect(text).toContain('falhasPagamentoPeriodo: 3');
     expect(text).toContain('contasBloqueadas: 3');
     expect(text).toContain('contasEncerradas: 5');
     expect(text).toContain('Periodo: 2026-04-01 a 2026-04-07');
     expect(text).toContain('Tipo: DEBT');
 
-    const audit = mockedQuery.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO admin_audit_log'));
+    const audit = mockedQuery.mock.calls.find(([sql]) =>
+      String(sql).includes('INSERT INTO admin_audit_log'),
+    );
     expect(audit).toBeTruthy();
     expect(audit?.[1]?.[1]).toBe('overview.export');
     const before = JSON.parse(String(audit?.[1]?.[5]));
@@ -559,6 +670,10 @@ describe('GET /api/admin/overview/export', () => {
     expect(text).toContain('clientes: 23');
     expect(text).toContain('lancamentos: 41');
     expect(text).toContain('volumeConfirmado: 88.5');
+    expect(text).toContain('mrr: 45');
+    expect(text).toContain('assinantesAtivos: 2');
+    expect(text).toContain('cancelamentosPeriodo: 1');
+    expect(text).toContain('falhasPagamentoPeriodo: 3');
     expect(text).toContain('contasBloqueadas: 3');
     expect(text).toContain('contasEncerradas: 5');
   });

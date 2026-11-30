@@ -121,4 +121,86 @@ describe('GET /api/admin/transactions', () => {
     });
     expect(res.status).toBe(403);
   });
+
+  it('applies owner and date filters to the page query', async () => {
+    mockRoleAs('admin');
+    const res = await fetch(
+      `${baseUrl}/api/admin/transactions?ownerId=${USER_ID}&from=2026-01-01&to=2026-01-31`,
+      { headers: withCookie(adminToken) },
+    );
+    expect(res.status).toBe(200);
+    const filtered = mockedQuery.mock.calls.find((call) =>
+      String(call[0]).includes('FROM transactions t'),
+    );
+    expect(String(filtered?.[0])).toContain('t.owner_user_id');
+    expect(String(filtered?.[0])).toContain('t.created_at >=');
+    expect(String(filtered?.[0])).toContain("AT TIME ZONE 'America/Sao_Paulo'");
+    expect(filtered?.[1]).toEqual([USER_ID, '2026-01-01', '2026-01-31']);
+  });
+
+  it('rejects impossible calendar dates with a validation response', async () => {
+    mockRoleAs('admin');
+    const res = await fetch(`${baseUrl}/api/admin/transactions?from=2026-99-99&to=2026-12-31`, {
+      headers: withCookie(adminToken),
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it('exports filtered CSV with formula escaping and no sensitive fields', async () => {
+    mockRoleAs('admin');
+    mockedQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes('SELECT role FROM users WHERE id = $1'))
+        return { rows: [{ role: 'admin' }] };
+      if (sql.includes('FROM transactions t'))
+        return {
+          rows: [
+            {
+              owner_name: '=Dono',
+              customer_name: '+Cliente',
+              type: '-DEBT',
+              status: '@PENDING',
+              amount: 10,
+              created_at: '2026-01-01',
+            },
+            {
+              owner_name: '\tNome',
+              customer_name: '\rCliente',
+              type: 'PAYMENT',
+              status: 'CONFIRMED',
+              amount: 20,
+              created_at: '2026-01-02',
+            },
+            {
+              owner_name: 'João Silva',
+              customer_name: 'Ana Costa',
+              type: 'DEBT',
+              status: 'PENDING',
+              amount: 30,
+              created_at: '2026-01-03',
+            },
+          ],
+        };
+      return { rows: [] };
+    });
+    const res = await fetch(
+      `${baseUrl}/api/admin/transactions/export.csv?ownerId=${USER_ID}&from=2026-01-01&to=2026-01-31`,
+      { headers: withCookie(adminToken) },
+    );
+    expect(res.status).toBe(200);
+    const csv = await res.text();
+    expect(csv).toContain("'=Dono");
+    expect(csv).toContain("'+Cliente");
+    expect(csv).toContain("'-DEBT");
+    expect(csv).toContain("'@PENDING");
+    expect(csv).toContain('"Nome"');
+    expect(csv).toContain('"Cliente"');
+    expect(csv).toContain('João S.');
+    expect(csv).toContain('Ana C.');
+    expect(csv).not.toContain('João Silva');
+    expect(csv).not.toContain('Ana Costa');
+    expect(csv).not.toMatch(/cpf|phone|telefone|\bpix\b/i);
+    const sql = mockedQuery.mock.calls.map((call) => String(call[0])).join('\n');
+    expect(sql).toContain('t.owner_user_id');
+    expect(sql).toContain('LIMIT 10000');
+  });
 });

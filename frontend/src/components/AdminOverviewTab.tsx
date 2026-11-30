@@ -30,6 +30,10 @@ interface Overview {
   volumeConfirmado: number;
   contasBloqueadas: number;
   contasEncerradas: number;
+  mrr: number;
+  assinantesAtivos: number;
+  cancelamentosPeriodo: number;
+  falhasPagamentoPeriodo: number;
 }
 
 interface AppliedFilters {
@@ -144,6 +148,42 @@ export const AdminOverviewTab: React.FC = () => {
           icon: <BadgeDollarSign className="w-4 h-4" />,
           iconBg: '#FEF3C7',
           iconColor: '#92400E',
+        },
+        {
+          label: 'MRR',
+          value: formatVolume(report.mrr),
+          sub: 'Equivalente mensal das assinaturas ativas',
+          accent: 'primary',
+          icon: <BadgeDollarSign className="w-4 h-4" />,
+          iconBg: '#E7EDF2',
+          iconColor: '#193D5C',
+        },
+        {
+          label: 'Assinantes ativos',
+          value: formatCount(report.assinantesAtivos),
+          sub: 'Estado atual',
+          accent: 'success',
+          icon: <Users className="w-4 h-4" />,
+          iconBg: '#DCFCE7',
+          iconColor: '#166534',
+        },
+        {
+          label: 'Cancelamentos',
+          value: formatCount(report.cancelamentosPeriodo),
+          sub: 'No período selecionado',
+          accent: 'warning',
+          icon: <UserX className="w-4 h-4" />,
+          iconBg: '#FEF3C7',
+          iconColor: '#92400E',
+        },
+        {
+          label: 'Falhas de pagamento',
+          value: formatCount(report.falhasPagamentoPeriodo),
+          sub: 'Assinaturas em atraso no período',
+          accent: 'danger',
+          icon: <ShieldOff className="w-4 h-4" />,
+          iconBg: '#FEE2E2',
+          iconColor: '#991B1B',
         },
         {
           label: 'Contas bloqueadas',
