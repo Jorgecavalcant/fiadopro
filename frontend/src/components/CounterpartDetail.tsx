@@ -419,7 +419,7 @@ function PaymentModal({ openDebts, ownerName, onClose, onSubmit }: PaymentModalP
                   opacity: submitting ? 0.6 : 1,
                 }}
               />
-              <p className="text-xs text-slate-400 text-center">
+              <p className="text-xs text-fp-small text-center">
                 {ownerName} será notificado e precisa aprovar este pagamento.
               </p>
             </form>

@@ -54,7 +54,7 @@ const ReceivablesListView = ({
                   {c.name}
                 </h3>
                 {c.phone ? (
-                  <p className="text-xs text-slate-400 font-bold">{formatPhoneDisplay(c.phone)}</p>
+                  <p className="text-xs text-fp-small font-bold">{formatPhoneDisplay(c.phone)}</p>
                 ) : (
                   <p className="text-xs text-amber-600 font-bold">Telefone pendente</p>
                 )}
@@ -62,7 +62,7 @@ const ReceivablesListView = ({
             </div>
             <div className="pt-6 border-t border-slate-50 flex justify-between items-center">
               <div>
-                <p className="text-xs text-slate-400 font-bold uppercase tracking-[0.2em] mb-1">
+                <p className="text-xs text-fp-small font-bold uppercase tracking-[0.2em] mb-1">
                   {t.pendingBalance}
                 </p>
                 <p className="text-2xl font-bold text-slate-900">{formatCurrency(c.balance)}</p>

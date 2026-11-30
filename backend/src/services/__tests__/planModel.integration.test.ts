@@ -144,6 +144,17 @@ describe('modelo de plano no banco local', () => {
   it('pagamento vigente libera Pro e o status cobra 30, sem o 97', async () => {
     const userId = await insertUser();
     await paidPro(userId, 'future');
+    await query(`
+      CREATE TABLE IF NOT EXISTS customers (
+        id UUID PRIMARY KEY, owner_user_id UUID NOT NULL, deleted_at TIMESTAMPTZ,
+        is_active BOOLEAN NOT NULL DEFAULT TRUE
+      )
+    `);
+    await query(
+      `INSERT INTO customers (id, owner_user_id, is_active, deleted_at) VALUES
+       ($1, $4, TRUE, NULL), ($2, $4, FALSE, NULL), ($3, $4, TRUE, NOW())`,
+      [randomUUID(), randomUUID(), randomUUID(), userId],
+    );
     await expect(getUserPlan(userId)).resolves.toBe('PRO');
 
     const token = signToken({ sub: userId, email: `${userId}@example.test` });
@@ -155,6 +166,8 @@ describe('modelo de plano no banco local', () => {
       prices: { free: number; pro: number };
       adPolicy: string;
       maxReportMonths: number;
+      activeCustomerCount: number;
+      maxCustomers: number | null;
     };
     expect(res.status).toBe(200);
     expect(body.plan).toBe('PRO');
@@ -167,6 +180,8 @@ describe('modelo de plano no banco local', () => {
     });
     expect(body.adPolicy).toBe('local_sponsor');
     expect(body.maxReportMonths).toBe(12);
+    expect(body.activeCustomerCount).toBe(1);
+    expect(body.maxCustomers).toBe(500);
     expect(body.prices).not.toHaveProperty('enterprise');
   });
 
@@ -174,6 +189,20 @@ describe('modelo de plano no banco local', () => {
     const userId = await insertUser();
     await paidPro(userId, 'past');
     await expect(getUserPlan(userId)).resolves.toBe('FREE');
+  });
+
+  it('status Free conta apenas clientes ativos não apagados e informa teto 20', async () => {
+    const userId = await insertUser();
+    await query(`CREATE TABLE IF NOT EXISTS customers (id UUID PRIMARY KEY, owner_user_id UUID NOT NULL, deleted_at TIMESTAMPTZ, is_active BOOLEAN NOT NULL DEFAULT TRUE)`);
+    await query(
+      `INSERT INTO customers (id, owner_user_id, is_active, deleted_at) VALUES
+       ($1, $4, TRUE, NULL), ($2, $4, FALSE, NULL), ($3, $4, TRUE, NOW())`,
+      [randomUUID(), randomUUID(), randomUUID(), userId],
+    );
+    const token = signToken({ sub: userId, email: `${userId}@example.test` });
+    const res = await fetch(`${baseUrl}/api/billing/status`, { headers: { Cookie: `fiado_token=${token}` } });
+    const body = await res.json() as { activeCustomerCount: number; maxCustomers: number | null; plan: string };
+    expect(body).toMatchObject({ plan: 'FREE', activeCustomerCount: 1, maxCustomers: 20 });
   });
 
   it('Enterprise cabe no banco e libera quando está vigente', async () => {
@@ -184,6 +213,10 @@ describe('modelo de plano no banco local', () => {
       [userId],
     );
     await expect(getUserPlan(userId)).resolves.toBe('ENTERPRISE');
+    const token = signToken({ sub: userId, email: `${userId}@example.test` });
+    const res = await fetch(`${baseUrl}/api/billing/status`, { headers: { Cookie: `fiado_token=${token}` } });
+    const body = await res.json() as { maxCustomers: number | null };
+    expect(body.maxCustomers).toBeNull();
   });
 
   it('cortesia vencida volta ao Pro pago; teste vencido volta ao Free', async () => {
