@@ -268,6 +268,8 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
 // GET /api/customers/:id
 router.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
+    if (!z.string().uuid().safeParse(req.params.id).success)
+      return next(new ApiError(400, 'Identificador de cliente inválido', 'VALIDATION_ERROR'));
     const result = await query(
       `SELECT ${CUSTOMER_COLUMNS}, ${COUNTERPART_CLOSED} FROM customers
         WHERE id = $1 AND owner_user_id = $2 AND deleted_at IS NULL`,

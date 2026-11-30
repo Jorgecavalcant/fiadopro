@@ -162,8 +162,8 @@ export function HomePanel({
               type="button"
               className="fp-card fp-balance-tile"
               onClick={onReceivable}
-              aria-label="Me devem"
-              title="Me devem"
+              aria-label="Ver valores que me devem"
+              title="Ver valores que me devem"
             >
               <p className="fp-balance-action-label">Me devem</p>
               <strong className="fp-amt-debt">{money(receivable)}</strong>
@@ -173,8 +173,8 @@ export function HomePanel({
               type="button"
               className="fp-card fp-balance-tile"
               onClick={onReceived}
-              aria-label="Recebi"
-              title="Recebi"
+              aria-label="Ver pagamentos recebidos"
+              title="Ver pagamentos recebidos"
             >
               <p className="fp-balance-action-label">Recebi</p>
               <strong className="fp-amt-paid">{money(receivedTotal)}</strong>
@@ -213,7 +213,7 @@ export function HomePanel({
           <article className="fp-card fp-attention">
             <div className="fp-card-head">
               <h2>Precisa da sua atenção</h2>
-              <button type="button" onClick={onSeeAll}>
+              <button type="button" className="min-h-11 px-2" onClick={onSeeAll}>
                 Ver tudo
               </button>
             </div>
@@ -244,7 +244,7 @@ export function HomePanel({
               <span className="fp-only-desk">Resumo de </span>
               {monthLabel}
             </h2>
-            <button type="button" onClick={onStatement}>
+            <button type="button" className="min-h-11 px-2" onClick={onStatement}>
               Ver extrato
             </button>
           </div>

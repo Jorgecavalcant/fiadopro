@@ -269,7 +269,7 @@ const UpgradePlano: React.FC<{ customerCount?: number; eventCount?: number; cust
           <button
             onClick={handleSubscribe}
             disabled={isSubscribing}
-            className="w-full flex items-center justify-center gap-2 bg-[var(--fp-navy)] text-white py-4 rounded-2xl font-bold text-base shadow-lg shadow-slate-100 hover:bg-[var(--fp-navy)] transition-all active:scale-95 disabled:opacity-50"
+            className="w-full min-h-11 flex items-center justify-center gap-2 bg-[var(--fp-navy)] text-white py-4 rounded-2xl font-bold text-base shadow-lg shadow-slate-100 hover:bg-[var(--fp-navy)] transition-all active:scale-95 disabled:opacity-50"
           >
             {isSubscribing ? (
               <Loader2 className="w-4 h-4 animate-spin" />

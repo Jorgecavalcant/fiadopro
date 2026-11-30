@@ -1,53 +1,118 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadUserEvents, migrateUserEvents, migratedEventsKey, pendingEventsKey } from './eventsService';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  isDefinitiveEventError,
+  isValidBillEvent,
+  loadUserEvents,
+  migrateUserEvents,
+  migratedEventsKey,
+  pendingEventsKey,
+  reconcileServerEvents,
+  savePendingEvents,
+} from './eventsService';
+import type { BillEvent } from '../types';
 
-const store = new Map<string, string>();
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => store.get(key) ?? null,
-  setItem: (key: string, value: string) => void store.set(key, value),
-  removeItem: (key: string) => void store.delete(key),
+const storage = new Map<string, string>();
+const testStorage = {
+  getItem: (key: string) => storage.get(key) ?? null,
+  setItem: (key: string, value: string) => storage.set(key, value),
+  removeItem: (key: string) => storage.delete(key),
+};
+const event = (name = 'Jantar'): BillEvent => ({
+  id: '11111111-1111-4111-8111-111111111111', name, date: 1,
+  items: [{ id: 'i1', name: 'Prato', price: 10 }],
+  participants: [{ id: 'p1', name: 'Ana', itemIds: ['i1'] }],
+  isCompleted: false, ownerParticipating: false,
 });
-const event = { id: 'e1', name: 'Teste', date: 1, items: [], participants: [], isCompleted: false, ownerParticipating: true };
-beforeEach(() => { store.clear(); vi.restoreAllMocks(); });
+const response = (status: number, body: unknown) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  json: async () => body,
+}) as Response;
 
-describe('migração de eventos por usuário', () => {
-  it('importa somente uma vez por usuário', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ success: true, imported: 1 }) });
+beforeEach(() => {
+  storage.clear();
+  vi.stubGlobal('localStorage', testStorage);
+});
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+describe('fila de eventos', () => {
+  it('preserva rascunho inválido para edição e não tenta enviá-lo', async () => {
+    savePendingEvents('u1', [{ ...event(), items: [{ id: 'i1', name: '', price: 1 }] }]);
+    const fetchMock = vi.fn().mockResolvedValue(response(200, { success: true, events: [] }));
     vi.stubGlobal('fetch', fetchMock);
-    await migrateUserEvents('u1', [event]);
-    await migrateUserEvents('u1', [event]);
+
+    await expect(migrateUserEvents('u1', [])).resolves.toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(store.get(migratedEventsKey('u1'))).toBe('1');
+    expect(fetchMock.mock.calls[0][1]?.method).toBeUndefined();
+    expect(JSON.parse(storage.get(pendingEventsKey('u1'))!)).toHaveLength(1);
+    expect(storage.get(migratedEventsKey('u1'))).toBe('1');
+    expect(reconcileServerEvents(JSON.parse(storage.get(pendingEventsKey('u1'))!), [event('versão nova')])[0].name).toBe('versão nova');
   });
-  it('preserva falha no logout e tenta no login seguinte da mesma conta', async () => {
-    const fetchMock = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, imported: 1 }) });
+
+  it('remove da fila um erro 4xx definitivo, sem reenvio em aberturas futuras', async () => {
+    savePendingEvents('u1', [event()]);
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response(200, { success: true, events: [] }))
+      .mockResolvedValueOnce(response(400, { success: false, error: { message: 'evento inválido' } }));
     vi.stubGlobal('fetch', fetchMock);
-    expect(await migrateUserEvents('u1', [event])).toBe(false);
-    expect(JSON.parse(store.get(pendingEventsKey('u1')) || '[]')).toEqual([event]);
-    await migrateUserEvents('u2', []);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    await migrateUserEvents('u1', []);
+
+    await expect(migrateUserEvents('u1', [])).resolves.toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(store.has(pendingEventsKey('u1'))).toBe(false);
+    expect(storage.has(pendingEventsKey('u1'))).toBe(false);
+    await expect(migrateUserEvents('u1', [])).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
-  it('depois do login importa antes do GET e usa a lista da API', async () => {
-    const remote = { ...event, id: 'server-event' };
-    const calls: string[] = [];
-    const fetchMock = vi.fn().mockImplementation(async (_url: string, init: RequestInit = {}) => {
-      calls.push(init.method === 'POST' ? 'import' : 'list');
-      return { ok: true, json: async () => init.method === 'POST' ? { success: true, imported: 1 } : { success: true, events: [remote] } };
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    await expect(loadUserEvents('u1', [event])).resolves.toEqual([remote]);
-    expect(calls).toEqual(['import', 'list']);
+
+  it('preserva a fila quando a falha é de rede', async () => {
+    savePendingEvents('u1', [event()]);
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    await expect(migrateUserEvents('u1', [])).resolves.toBe(false);
+    expect(JSON.parse(storage.get(pendingEventsKey('u1'))!)).toHaveLength(1);
   });
-  it('não envia evento pendente de uma conta ao entrar em outra', async () => {
-    store.set(pendingEventsKey('u1'), JSON.stringify([event]));
-    store.set(migratedEventsKey('u2'), '1');
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ success: true, events: [] }) });
+
+  it('não descarta fila por sessão expirada ou limite temporário', async () => {
+    savePendingEvents('u1', [event()]);
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response(200, { success: true, events: [] }))
+      .mockResolvedValueOnce(response(401, { success: false, error: { message: 'sessão expirada' } }));
     vi.stubGlobal('fetch', fetchMock);
-    await expect(loadUserEvents('u2', [])).resolves.toEqual([]);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0][0])).toContain('/events');
+    await expect(migrateUserEvents('u1', [])).resolves.toBe(false);
+    expect(JSON.parse(storage.get(pendingEventsKey('u1'))!)).toHaveLength(1);
+  });
+
+  it('valida nome do evento e itens antes do envio', () => {
+    expect(isValidBillEvent({ ...event(), items: [{ id: 'i1', name: '', price: 1 }] })).toBe(false);
+    expect(isValidBillEvent(event())).toBe(true);
+    expect(isDefinitiveEventError(new Error('HTTP 400: inválido'))).toBe(true);
+    expect(isDefinitiveEventError(new Error('Falha de conexão'))).toBe(false);
+  });
+
+  it('prefere a versão mais nova do servidor para o mesmo evento', () => {
+    expect(reconcileServerEvents([event('rascunho local')], [event('versão do servidor')])[0].name).toBe('versão do servidor');
+  });
+
+  it('envia uma edição pendente por PUT mesmo quando o evento já existe no servidor', async () => {
+    const edited = event('edição offline');
+    storage.set(migratedEventsKey('u1'), '1');
+    savePendingEvents('u1', [edited]);
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response(200, { success: true, events: [event('versão antiga')] }))
+      .mockResolvedValueOnce(response(200, { success: true, event: edited }))
+      .mockResolvedValueOnce(response(200, { success: true, events: [edited] }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(migrateUserEvents('u1', [])).resolves.toBe(true);
+
+    expect(fetchMock.mock.calls[1][1]?.method).toBe('PUT');
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual(edited);
+    expect(storage.has(pendingEventsKey('u1'))).toBe(false);
+  });
+
+  it('não ressuscita evento apenas local depois da migração concluída', async () => {
+    const cachedOnly = event('apagado em outro aparelho');
+    storage.set(migratedEventsKey('u1'), '1');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(200, { success: true, events: [] })));
+
+    await expect(loadUserEvents('u1', [cachedOnly])).resolves.toEqual([]);
   });
 });

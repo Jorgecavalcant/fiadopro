@@ -131,10 +131,10 @@ describe('início', () => {
     expect(document.querySelector('.fp-balance-tile strong.danger')?.textContent).toContain('40.00');
 
     act(() => {
-      (document.querySelector('[aria-label="Me devem"]') as HTMLButtonElement).click();
+      (document.querySelector('[aria-label="Ver valores que me devem"]') as HTMLButtonElement).click();
     });
     act(() => {
-      (document.querySelector('[aria-label="Recebi"]') as HTMLButtonElement).click();
+      (document.querySelector('[aria-label="Ver pagamentos recebidos"]') as HTMLButtonElement).click();
     });
     act(() => {
       (document.querySelector('[aria-label="Em atraso"]') as HTMLButtonElement).click();

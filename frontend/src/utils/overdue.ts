@@ -78,15 +78,19 @@ export function summarizeOverdue(
 ): OverdueResult {
   const openIds = new Set(customers.filter((c) => c.rawBalance > 0).map((c) => c.id));
   const customerIds = new Set<string>();
+  const overdueByCustomer = new Map<string, number>();
   let count = 0;
-  let amount = 0;
   for (const tx of transactions) {
     if (!openIds.has(tx.customerId)) continue;
     const customer = customers.find((c) => c.id === tx.customerId);
     if (!customer || !isOverdueDebt(tx, customer.rawBalance, now)) continue;
     count += 1;
-    amount += tx.amount;
     customerIds.add(tx.customerId);
+    overdueByCustomer.set(tx.customerId, (overdueByCustomer.get(tx.customerId) || 0) + tx.amount);
   }
+  const amount = [...overdueByCustomer].reduce((sum, [id, overdueDebt]) => {
+    const customer = customers.find((entry) => entry.id === id);
+    return sum + Math.min(overdueDebt, customer?.rawBalance ?? 0);
+  }, 0);
   return { count, amount, customerIds: [...customerIds] };
 }

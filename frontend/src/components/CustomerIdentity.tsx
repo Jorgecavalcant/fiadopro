@@ -49,7 +49,7 @@ export function CustomerIdentity({
         <strong aria-label={`${score} ${scoreLabel}`}>{score}</strong>
         <span className="fp-score-label">{scoreLabel}</span>
         {onToggleTrusted ? (
-          <button type="button" className="fp-text-link" onClick={onToggleTrusted} title="Marcar cliente como confiável">
+          <button type="button" className="fp-text-link min-h-11 px-2" onClick={onToggleTrusted} title="Marcar cliente como confiável">
             {trusted ? 'Confiável' : 'Marcar confiável'}
           </button>
         ) : null}

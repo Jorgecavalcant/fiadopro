@@ -172,6 +172,13 @@ describe('campos de lançamento', () => {
     view.cleanup();
   });
 
+  it('digitação rápida 4500 conserva R$ 45,00 no rateio', async () => {
+    const view = await renderHarness();
+    await typeCash(view.host, '4500');
+    expect(field(view.host, 'Valor').value).toBe('R$ 45,00');
+    view.cleanup();
+  });
+
   it('colar 1.234,56 envia o número 1234.56', async () => {
     const view = await renderHarness();
     await act(async () => {

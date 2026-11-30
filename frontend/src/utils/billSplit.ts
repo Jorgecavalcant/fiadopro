@@ -4,6 +4,26 @@ import type { BillItem } from '../types';
 
 export const round2 = (n: number): number => Math.round(n * 100) / 100;
 
+const normalizeParticipantName = (name: string): string =>
+  name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
+
+/** Participantes precisam vir da lista de clientes e não podem se repetir no rateio. */
+export function canSelectSplitParticipant(name: string, otherNames: string[]): boolean {
+  const normalized = normalizeParticipantName(name);
+  return Boolean(normalized) && !otherNames.some((other) => normalizeParticipantName(other) === normalized);
+}
+
+export function hasValidSplitParticipants(
+  participants: Array<{ name: string; isOwner?: boolean }>,
+  customerNames: string[],
+): boolean {
+  const names = participants.filter((participant) => !participant.isOwner).map((participant) => participant.name);
+  return names.every((name, index) =>
+    customerNames.some((customerName) => normalizeParticipantName(customerName) === normalizeParticipantName(name)) &&
+    canSelectSplitParticipant(name, names.filter((_, otherIndex) => otherIndex !== index)),
+  );
+}
+
 /** Divide o total dos itens em centavos entre quem participa, sem perder centavos. */
 export function splitItemsEvenly(totalCents: number, participantCount: number): number[] {
   if (!Number.isInteger(totalCents) || totalCents < 0) throw new Error('O total deve estar em centavos inteiros.');

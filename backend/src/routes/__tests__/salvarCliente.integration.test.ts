@@ -176,6 +176,15 @@ afterAll(async () => {
 });
 
 describe('medição do POST /api/customers com 20 clientes', () => {
+  it('GET /api/customers/:id inválido responde 400 sem consultar o banco', async () => {
+    const res = await fetch(`${baseUrl}/api/customers/id-invalido`, {
+      headers: { Cookie: `fiado_token=${token}` },
+    });
+    const body = await res.json() as { error?: { code?: string } };
+    expect(res.status).toBe(400);
+    expect(body.error?.code).toBe('VALIDATION_ERROR');
+  });
+
   it('mede o tempo do POST e o plano das consultas', async () => {
     const before = await query(
       `SELECT COUNT(*)::int AS total FROM customers WHERE owner_user_id = $1 AND deleted_at IS NULL`,

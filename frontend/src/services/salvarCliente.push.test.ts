@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Customer, Transaction } from '../types';
 import { bootstrapSync, resetSyncState, saveCustomerToServer, schedulePush } from './syncService';
+import { STORAGE_KEY } from './localBusinessCache';
+import { persistCache } from '../utils/persistCache';
 
 const store = new Map<string, string>();
 vi.stubGlobal('localStorage', {
@@ -161,6 +163,53 @@ beforeEach(() => {
 });
 
 describe('pushDiffs depois de salvar um cliente', () => {
+  it('envia lançamento imediatamente ao agendar o push', async () => {
+    const known = await knownShadow();
+    const pending: Transaction = { ...known.transactions[0], id: txId(99), description: 'Confirmação agora' };
+    calls.length = 0;
+    mockFetch.mockClear();
+    vi.useFakeTimers();
+    schedulePush(true, known.customers, [...known.transactions, pending], () => {});
+    await Promise.resolve();
+    await Promise.resolve();
+    vi.useRealTimers();
+    expect(mockFetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/transactions$/),
+      expect.objectContaining({ method: 'POST' }),
+    );
+  });
+
+  it('mantém lançamento no estado local offline e envia quando a conexão volta', async () => {
+    const known = await knownShadow();
+    const pending: Transaction = { ...known.transactions[0], id: txId(98), description: 'Fila offline' };
+    calls.length = 0;
+    mockFetch.mockClear();
+    persistCache(STORAGE_KEY, {
+      customers: known.customers,
+      transactions: [...known.transactions, pending],
+      events: [], language: 'pt-BR', isPro: false, user: { id: 'offline-user' }, debts: [],
+      auditLog: [], plan: null, ownerExpenses: [], credentials: null,
+    }, (key, value) => store.set(key, value));
+    mockFetch.mockRejectedValueOnce(new Error('offline'));
+    vi.useFakeTimers();
+    schedulePush(true, known.customers, [...known.transactions, pending], () => {});
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+    expect(mockFetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/transactions$/),
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(JSON.parse(store.get(STORAGE_KEY)!).transactions).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: pending.id, description: 'Fila offline' })]),
+    );
+
+    calls.length = 0;
+    schedulePush(true, known.customers, [...known.transactions, pending], () => {});
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+    expect(calls.some((call) => call.method === 'POST' && call.url.endsWith('/transactions'))).toBe(true);
+    resetSyncState();
+    vi.useRealTimers();
+  });
+
   it('conta as chamadas quando o shadow já conhece 20 clientes e 40 lançamentos', async () => {
     const known = await knownShadow();
     const draft = draftCustomer();

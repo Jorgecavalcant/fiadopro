@@ -39,6 +39,19 @@ beforeEach(() => {
 });
 
 describe('Lembretes', () => {
+  it('traduz tipos de lançamento e mostra o motivo de recusa ao autor', async () => {
+    fetchInboxMock.mockResolvedValue([]);
+    fetchSentMock.mockResolvedValue([
+      { id: 'rejected-1', type: 'PAYMENT', status: 'REJECTED', amount: 5, description: 'Parcela', occurred_at: '2026-11-28T12:00:00Z', due_date: null, attachment: null, created_at: '', customer_name: 'Ana', counterpart_name: 'Ana', counterpart_id: '', counterpart_phone: null, linked: true, rejection_reason: 'Valor não confere' },
+      { id: 'rejected-2', type: 'ABATIMENTO', status: 'REJECTED', amount: 5, description: 'Troca', occurred_at: '2026-11-28T12:00:00Z', due_date: null, attachment: null, created_at: '', customer_name: 'Ana', counterpart_name: 'Ana', counterpart_id: '', counterpart_phone: null, linked: true },
+    ]);
+    const host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+    await act(async () => { root?.render(<InboxAprovacoes formatCurrency={(amount) => `R$ ${amount}`} onChanged={() => undefined} />); });
+    expect(host.textContent).toContain('Pagamento');
+    expect(host.textContent).toContain('Abatimento');
+    expect(host.textContent).toContain('Motivo da recusa: Valor não confere');
+  });
+
   it('shows decision actions only for items returned by the approval inbox', async () => {
     fetchInboxMock.mockResolvedValue([
       {
