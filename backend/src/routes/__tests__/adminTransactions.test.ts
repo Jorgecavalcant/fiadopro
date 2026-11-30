@@ -134,6 +134,7 @@ describe('GET /api/admin/transactions', () => {
     );
     expect(String(filtered?.[0])).toContain('t.owner_user_id');
     expect(String(filtered?.[0])).toContain('t.created_at >=');
+    expect(String(filtered?.[0])).toContain("AT TIME ZONE 'America/Sao_Paulo'");
     expect(filtered?.[1]).toEqual([USER_ID, '2026-01-01', '2026-01-31']);
   });
 

@@ -655,11 +655,15 @@ function transactionsWhere(filters: { ownerId?: string; from?: string; to?: stri
   }
   if (filters.from) {
     params.push(filters.from);
-    clauses.push(`t.created_at >= $${params.length}::date`);
+    clauses.push(
+      `t.created_at >= ($${params.length}::date::timestamp AT TIME ZONE 'America/Sao_Paulo')`,
+    );
   }
   if (filters.to) {
     params.push(filters.to);
-    clauses.push(`t.created_at < ($${params.length}::date + INTERVAL '1 day')`);
+    clauses.push(
+      `t.created_at < (($${params.length}::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo')`,
+    );
   }
   return { where: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '', params };
 }
