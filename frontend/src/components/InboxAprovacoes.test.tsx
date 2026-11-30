@@ -1,20 +1,25 @@
 /** @vitest-environment happy-dom */
 import React, { act } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRoot, type Root } from 'react-dom/client';
 
-const { fetchInboxMock, fetchSentMock } = vi.hoisted(() => ({
+const { fetchInboxMock, fetchSentMock, readsMock, markReadMock } = vi.hoisted(() => ({
   fetchInboxMock: vi.fn(),
   fetchSentMock: vi.fn(),
+  readsMock: vi.fn(),
+  markReadMock: vi.fn(),
 }));
 vi.mock('../services/syncService', () => ({
   fetchInbox: fetchInboxMock,
   fetchSentPending: fetchSentMock,
-  markNotificationRead: vi.fn().mockResolvedValue(true),
+  markNotificationRead: markReadMock,
+  fetchNotificationReads: readsMock,
   approveTransaction: vi.fn(),
   rejectTransaction: vi.fn(),
   resendTransaction: vi.fn(),
 }));
+const { toastMock } = vi.hoisted(() => ({ toastMock: vi.fn() }));
+vi.mock('../utils/toast', () => ({ showToast: toastMock }));
 
 import InboxAprovacoes from './InboxAprovacoes';
 
@@ -24,6 +29,13 @@ afterEach(() => {
   root = undefined;
   document.body.innerHTML = '';
   vi.clearAllMocks();
+  readsMock.mockResolvedValue([]);
+  markReadMock.mockResolvedValue(true);
+});
+
+beforeEach(() => {
+  readsMock.mockResolvedValue([]);
+  markReadMock.mockResolvedValue(true);
 });
 
 describe('Lembretes', () => {
@@ -105,6 +117,26 @@ describe('Lembretes', () => {
       [...document.querySelectorAll('button')].map((button) => button.textContent),
     ).not.toContain('Recusar');
     expect(document.body.textContent).toContain('Pendente de aprovação de Cliente');
+  });
+
+  it('restores read state for sent notifications from the server', async () => {
+    fetchInboxMock.mockResolvedValue([]);
+    fetchSentMock.mockResolvedValue([{ id: 'sent-read', type: 'DEBT', status: 'PENDING', amount: 20, description: '', occurred_at: '2026-11-28T12:00:00Z', due_date: null, attachment: null, created_at: '', customer_name: 'Ana', counterpart_name: 'Ana', counterpart_id: '', counterpart_phone: null, linked: true, is_read: true }]);
+    readsMock.mockResolvedValue(['sent-read']);
+    const host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host);
+    await act(async () => { root?.render(<InboxAprovacoes formatCurrency={(amount) => `R$ ${amount}`} onChanged={() => undefined} />); });
+    expect([...document.querySelectorAll('button')].some((button) => button.textContent?.includes('Marcar como vista'))).toBe(false);
+  });
+
+  it('keeps sent item unread and shows a notice when marking it fails', async () => {
+    fetchInboxMock.mockResolvedValue([]);
+    fetchSentMock.mockResolvedValue([{ id: 'sent-fail', type: 'DEBT', status: 'PENDING', amount: 20, description: '', occurred_at: '2026-11-28T12:00:00Z', due_date: null, attachment: null, created_at: '', customer_name: 'Ana', counterpart_name: 'Ana', counterpart_id: '', counterpart_phone: null, linked: true }]);
+    markReadMock.mockResolvedValue(false);
+    const host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host);
+    await act(async () => { root?.render(<InboxAprovacoes formatCurrency={(amount) => `R$ ${amount}`} onChanged={() => undefined} />); });
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.includes('Marcar como vista'))?.click(); });
+    expect(toastMock).toHaveBeenCalledWith('Não foi possível marcar como vista. Tente novamente.');
+    expect([...document.querySelectorAll('button')].some((button) => button.textContent?.includes('Marcar como vista'))).toBe(true);
   });
 
   it('shows a clear note when the customer has no linked account', async () => {

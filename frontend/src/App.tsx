@@ -3657,6 +3657,16 @@ const App: React.FC = () => {
     setAIAdvice(null);
   };
 
+  const openQuickTransactionForCustomer = (customerId: string, type: 'DEBT' | 'PAYMENT') => {
+    setSelectedCustomerId(customerId);
+    setTransactionType(type);
+    setEditTransactionData(null);
+    setInstallmentInterestRate(user?.defaultInterestRate ?? 2.5);
+    pendingQuickTransactionOpen.current = true;
+    setActiveView(AppView.CUSTOMER_DETAIL);
+    window.setTimeout(() => setIsTransactionModalOpen(true), 0);
+  };
+
   const formatCurrency = useCallback(
     (val: number) =>
       `R$ ${val.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
@@ -4968,7 +4978,7 @@ const App: React.FC = () => {
               </div>
             </div>
           )}
-          {activeView === AppView.CUSTOMER_DETAIL && (
+          {(activeView === AppView.CUSTOMER_DETAIL || (isTransactionModalOpen && pendingQuickTransactionOpen.current)) && (
             <CustomerDetailView
               selectedCustomer={selectedCustomer}
               transactions={transactions}
@@ -5255,7 +5265,7 @@ const App: React.FC = () => {
             <AdminPanel currentUserId={user.id} />
           )}
         </Layout>
-        {showQuickFab(activeView) && (
+        {showQuickFab(activeView) && !isQuickAddOpen && !isTransactionModalOpen && !isCustomerModalOpen && !isEditCustomerModalOpen && (
           <button
             onClick={() => setIsQuickAddOpen(true)}
             className="fp-fab"
@@ -5412,13 +5422,7 @@ const App: React.FC = () => {
                                   showToast(`${c.name} encerrou a conta. Não é possível criar um lançamento.`);
                                   return;
                                 }
-                                setSelectedCustomerId(c.id);
-                                setTransactionType(quickAddType);
-                                setEditTransactionData(null);
-                                setInstallmentInterestRate(user?.defaultInterestRate ?? 2.5);
-                                pendingQuickTransactionOpen.current = true;
-                                setActiveView(AppView.CUSTOMER_DETAIL);
-                                setIsTransactionModalOpen(true);
+                                openQuickTransactionForCustomer(c.id, quickAddType);
                               }}
                               style={{
                                 display: 'flex',
@@ -6012,12 +6016,7 @@ const App: React.FC = () => {
                             `${user?.name} cadastrou cliente: ${cData.name}`,
                           );
                           if (pendingTransactionAfterCreate) {
-                            setSelectedCustomerId(newId);
-                            setActiveView(AppView.CUSTOMER_DETAIL);
-                            setTransactionType(quickAddType);
-                            setEditTransactionData(null);
-                            setInstallmentInterestRate(user?.defaultInterestRate ?? 2.5);
-                            setTimeout(() => setIsTransactionModalOpen(true), 100);
+                            openQuickTransactionForCustomer(newId, quickAddType);
                             setPendingTransactionAfterCreate(false);
                             setPendingNewCustomerName('');
                           }

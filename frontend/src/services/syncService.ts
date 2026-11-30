@@ -79,6 +79,11 @@ export async function fetchSentPending(): Promise<SentPendingItem[]> {
   return data ? (data.items as SentPendingItem[]) : [];
 }
 
+export async function fetchNotificationReads(): Promise<string[]> {
+  const data = await jsonFetch('/notifications/reads');
+  return data ? ((data.reads as Array<{ notification_key: string }> | undefined) ?? []).map((read) => read.notification_key) : [];
+}
+
 export interface Counterpart {
   owner_id: string;
   owner_name: string;

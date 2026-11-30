@@ -64,6 +64,26 @@ describe('ações Me deve / Me pagaram na ficha e no Acesso Rápido', () => {
     expect(quickBlock).not.toContain('#F0FDF4');
   });
 
+  it.each([
+    ['home FAB', 'setIsQuickAddOpen(true)'],
+    ['home Me devem', "setQuickAddType('DEBT')"],
+    ['home Recebi', "setQuickAddType('PAYMENT')"],
+  ])('atalho de %s mantém um fluxo de seleção de cliente antes do lançamento', (_path, marker) => {
+    expect(appSource).toContain(marker);
+    expect(appSource).toContain('openQuickTransactionForCustomer(c.id, quickAddType)');
+    expect(appSource).toContain('setSelectedCustomerId(customerId)');
+    expect(appSource).toContain('pendingQuickTransactionOpen.current = true');
+    expect(appSource).toContain('setActiveView(AppView.CUSTOMER_DETAIL)');
+    expect(appSource).toContain('window.setTimeout(() => setIsTransactionModalOpen(true), 0)');
+  });
+
+  it('seleção do cliente vinculado usa o cliente como destino e mantém a decisão PENDING no envio', () => {
+    expect(appSource).toContain('openQuickTransactionForCustomer(c.id, quickAddType)');
+    expect(appSource).toContain('setSelectedCustomerId(customerId)');
+    const transactionRoute = readFileSync(resolve(__dirname, '../../../backend/src/routes/transactions.ts'), 'utf8');
+    expect(transactionRoute).toContain("const status = c.linked_user_id ? 'PENDING' : 'CONFIRMED'");
+  });
+
   it('render da ficha: Me deve com --debt e Me pagaram com --paid', () => {
     render(
       <div className="fp-shortcuts fp-detail-actions">
