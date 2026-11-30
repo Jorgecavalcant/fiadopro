@@ -1,5 +1,6 @@
 const CACHE_NAME = 'fiado-pro-static-v1';
 const OFFLINE_URL = '/offline.html';
+importScripts('/pwa-cache.js');
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -53,7 +54,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Only fingerprinted build assets are cached. API, HTML, and user data stay network-only.
-  if (url.pathname.startsWith('/assets/') && /\.[a-f0-9]{8,}\./i.test(url.pathname)) {
+  if (FiadoProPwaCache.isFingerprintAsset(url.pathname)) {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
         const cached = await cache.match(request);
