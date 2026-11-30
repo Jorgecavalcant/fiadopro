@@ -263,8 +263,8 @@ export const adminAiConfigRouter = Router();
 adminAiConfigRouter.use(requireAuth, requireAdmin);
 
 const AiConfigUpdateSchema = z.object({
-  chatModel: z.string().min(1).max(200).optional(),
-  visionModel: z.string().min(1).max(200).optional(),
+  chatModel: z.string().trim().min(1).max(200).optional(),
+  visionModel: z.string().trim().min(1).max(200).optional(),
   enabled: z.boolean().optional(),
   chatFallbacks: z.array(z.string().min(1).max(200)).max(5).optional(),
   visionFallbacks: z.array(z.string().min(1).max(200)).max(5).optional(),
@@ -274,10 +274,16 @@ const AiConfigUpdateSchema = z.object({
 adminAiConfigRouter.get('/ai-config', async (_req, res, next) => {
   try {
     const config = await getAiConfig();
-    res.json({ success: true, config: {
-      chat_model: config.chatModel, vision_model: config.visionModel, enabled: config.enabled,
-      chat_fallbacks: config.chatFallbacks, vision_fallbacks: config.visionFallbacks,
-    } });
+    res.json({
+      success: true,
+      config: {
+        chat_model: config.chatModel,
+        vision_model: config.visionModel,
+        enabled: config.enabled,
+        chat_fallbacks: config.chatFallbacks,
+        vision_fallbacks: config.visionFallbacks,
+      },
+    });
   } catch (err) {
     next(err);
   }
@@ -299,18 +305,57 @@ adminAiConfigRouter.put('/ai-config', async (req, res, next) => {
       return next(new ApiError(400, 'Nenhum campo para atualizar', 'EMPTY_UPDATE'));
     }
 
-    const setClause = fields.map(([k], i) => `${columnMap[k]} = $${i + 1}`).join(', ');
-    const values = fields.map(([, v]) => v);
+    const updateValues: Record<string, string> = {
+      chatModel: 'CASE WHEN $6 THEN EXCLUDED.chat_model ELSE ai_config.chat_model END',
+      visionModel: 'CASE WHEN $7 THEN EXCLUDED.vision_model ELSE ai_config.vision_model END',
+      enabled: 'CASE WHEN $8 THEN EXCLUDED.enabled ELSE ai_config.enabled END',
+      chatFallbacks: 'CASE WHEN $9 THEN EXCLUDED.chat_fallbacks ELSE ai_config.chat_fallbacks END',
+      visionFallbacks:
+        'CASE WHEN $10 THEN EXCLUDED.vision_fallbacks ELSE ai_config.vision_fallbacks END',
+    };
+    const setClause = Object.entries(columnMap)
+      .filter(([key]) => body[key as keyof typeof body] !== undefined)
+      .map(([key, column]) => `${column} = ${updateValues[key]}`)
+      .join(', ');
 
     const result = await query(
-      `UPDATE ai_config SET ${setClause}, updated_at = NOW() WHERE id = 1 RETURNING *`,
-      values,
+      `INSERT INTO ai_config (id, chat_model, vision_model, enabled, chat_fallbacks, vision_fallbacks)
+       VALUES (1, $1, $2, $3, $4, $5)
+       ON CONFLICT (id) DO UPDATE SET ${setClause}, updated_at = NOW()
+       RETURNING chat_model, vision_model, enabled, chat_fallbacks, vision_fallbacks`,
+      [
+        body.chatModel ?? 'nvidia/nemotron-3-ultra-550b-a55b:free',
+        body.visionModel ?? 'google/gemma-4-31b-it:free',
+        body.enabled ?? true,
+        body.chatFallbacks ?? ['google/gemma-4-31b-it:free'],
+        body.visionFallbacks ?? ['nvidia/nemotron-3.5-super-vl:free'],
+        body.chatModel !== undefined,
+        body.visionModel !== undefined,
+        body.enabled !== undefined,
+        body.chatFallbacks !== undefined,
+        body.visionFallbacks !== undefined,
+      ],
     );
     const row = result.rows[0];
-    res.json({ success: true, config: {
-      chat_model: row.chat_model, vision_model: row.vision_model, enabled: row.enabled,
-      chat_fallbacks: row.chat_fallbacks || [], vision_fallbacks: row.vision_fallbacks || [],
-    } });
+    if (!row) {
+      return next(
+        new ApiError(
+          500,
+          'Não foi possível confirmar a configuração salva.',
+          'AI_CONFIG_SAVE_FAILED',
+        ),
+      );
+    }
+    res.json({
+      success: true,
+      config: {
+        chat_model: row.chat_model,
+        vision_model: row.vision_model,
+        enabled: row.enabled,
+        chat_fallbacks: row.chat_fallbacks || [],
+        vision_fallbacks: row.vision_fallbacks || [],
+      },
+    });
   } catch (err) {
     if (err instanceof z.ZodError) {
       return next(

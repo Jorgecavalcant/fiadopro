@@ -1,8 +1,6 @@
-// Painel de configuração da IA (frente ADMIN monta este componente dentro de
-// AdminPanel.tsx — ver docs/SPEC-PRODUCAO-V2.md, seção "Frente IA"). Chama
-// GET/PUT /api/admin/ai-config (requireAuth + requireAdmin no backend).
 import React, { useEffect, useState } from 'react';
 import { Bot, Loader2, Save } from 'lucide-react';
+import './admin-ai-config.css';
 
 interface AiConfigState {
   chat_model: string;
@@ -28,7 +26,9 @@ async function requestJson<T>(method: 'GET' | 'PUT', body?: unknown): Promise<T>
 
   if (!response.ok) {
     const errorBody = (await response.json().catch(() => null)) as ApiErrorBody | null;
-    throw new Error(errorBody?.error?.message || 'Falha ao falar com o servidor');
+    throw new Error(
+      errorBody?.error?.message || 'Não foi possível falar com o servidor. Tente novamente.',
+    );
   }
 
   return response.json() as Promise<T>;
@@ -39,7 +39,7 @@ const AdminAIConfig: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -49,7 +49,7 @@ const AdminAIConfig: React.FC = () => {
         if (!cancelled) setConfig(result.config);
       } catch (err) {
         if (!cancelled)
-          setError(err instanceof Error ? err.message : 'Erro ao carregar configuração');
+          setError(err instanceof Error ? err.message : 'Erro ao carregar configuração.');
       } finally {
         if (!cancelled) setIsLoading(false);
       }
@@ -59,23 +59,32 @@ const AdminAIConfig: React.FC = () => {
     };
   }, []);
 
+  const updateConfig = <K extends keyof AiConfigState>(key: K, value: AiConfigState[K]) => {
+    if (!config) return;
+    setConfig({ ...config, [key]: value });
+    setSaved(false);
+    setError(null);
+  };
+
   const handleSave = async () => {
     if (!config) return;
     setIsSaving(true);
+    setSaved(false);
     setError(null);
-    setSavedAt(null);
     try {
       const result = await requestJson<{ success: boolean; config: AiConfigState }>('PUT', {
-        chatModel: config.chat_model,
-        visionModel: config.vision_model,
+        chatModel: config.chat_model.trim(),
+        visionModel: config.vision_model.trim(),
         enabled: config.enabled,
         chatFallbacks: config.chat_fallbacks,
         visionFallbacks: config.vision_fallbacks,
       });
       setConfig(result.config);
-      setSavedAt(Date.now());
+      setSaved(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao salvar configuração');
+      setError(
+        err instanceof Error ? err.message : 'Erro ao salvar configuração. Tente novamente.',
+      );
     } finally {
       setIsSaving(false);
     }
@@ -83,10 +92,8 @@ const AdminAIConfig: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div
-        style={{ display: 'flex', alignItems: 'center', gap: 10, padding: 24, color: '#64748B' }}
-      >
-        <Loader2 style={{ width: 18, height: 18 }} className="animate-spin" />
+      <div className="fp-ai-config-status" role="status">
+        <Loader2 aria-hidden="true" className="fp-ai-config-spinner" />
         Carregando configuração de IA...
       </div>
     );
@@ -94,147 +101,129 @@ const AdminAIConfig: React.FC = () => {
 
   if (!config) {
     return (
-      <div style={{ padding: 24, color: '#B91C1C' }}>
+      <div className="fp-ai-config-message is-error" role="alert">
         {error || 'Não foi possível carregar a configuração de IA.'}
       </div>
     );
   }
 
   return (
-    <div style={{ background: 'white', borderRadius: 16, padding: 24, maxWidth: 560 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 18 }}>
-        <div
-          style={{
-            width: 36,
-            height: 36,
-            borderRadius: 12,
-            background: 'linear-gradient(135deg,var(--fp-navy),var(--fp-green))',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Bot style={{ width: 18, height: 18, color: 'white' }} />
-        </div>
+    <section className="fp-ai-config" aria-labelledby="fp-ai-config-title">
+      <header className="fp-ai-config__header">
+        <span className="fp-ai-config__icon" aria-hidden="true">
+          <Bot />
+        </span>
         <div>
-          <h2 style={{ fontSize: 16, fontWeight: 900, color: '#0F172A', margin: 0 }}>
-            Configuração de IA
-          </h2>
-          <p style={{ fontSize: 12, color: '#64748B', margin: 0 }}>
-            Modelos via OpenRouter (gratuitos por padrão)
-          </p>
+          <h2 id="fp-ai-config-title">Configuração da IA</h2>
+          <p>Escolha os modelos usados nas funções de IA do Fiado Pro.</p>
+        </div>
+      </header>
+
+      <div className="fp-ai-config__fields">
+        <div className="fp-ai-config__field">
+          <label htmlFor="fp-ai-chat-model">Análise e dicas de negócio</label>
+          <p id="fp-ai-chat-help">Analisa o histórico de clientes e sugere ações para o negócio.</p>
+          <input
+            id="fp-ai-chat-model"
+            aria-describedby="fp-ai-chat-help"
+            autoComplete="off"
+            spellCheck={false}
+            value={config.chat_model}
+            onChange={(event) => updateConfig('chat_model', event.target.value)}
+          />
+        </div>
+
+        <div className="fp-ai-config__field">
+          <label htmlFor="fp-ai-vision-model">Leitura de documentos e imagens</label>
+          <p id="fp-ai-vision-help">Lê recibos e notas para preencher os dados do lançamento.</p>
+          <input
+            id="fp-ai-vision-model"
+            aria-describedby="fp-ai-vision-help"
+            autoComplete="off"
+            spellCheck={false}
+            value={config.vision_model}
+            onChange={(event) => updateConfig('vision_model', event.target.value)}
+          />
+        </div>
+
+        <div className="fp-ai-config__field">
+          <label htmlFor="fp-ai-chat-fallbacks">Modelos reserva para análise (um por linha)</label>
+          <p id="fp-ai-chat-fallback-help">Usados se o modelo principal estiver indisponível.</p>
+          <textarea
+            id="fp-ai-chat-fallbacks"
+            aria-describedby="fp-ai-chat-fallback-help"
+            rows={2}
+            value={config.chat_fallbacks.join('\n')}
+            onChange={(event) =>
+              updateConfig(
+                'chat_fallbacks',
+                event.target.value
+                  .split('\n')
+                  .map((value) => value.trim())
+                  .filter(Boolean),
+              )
+            }
+          />
+        </div>
+
+        <div className="fp-ai-config__field">
+          <label htmlFor="fp-ai-vision-fallbacks">
+            Modelos reserva para leitura (um por linha)
+          </label>
+          <p id="fp-ai-vision-fallback-help">Usados se o modelo principal estiver indisponível.</p>
+          <textarea
+            id="fp-ai-vision-fallbacks"
+            aria-describedby="fp-ai-vision-fallback-help"
+            rows={2}
+            value={config.vision_fallbacks.join('\n')}
+            onChange={(event) =>
+              updateConfig(
+                'vision_fallbacks',
+                event.target.value
+                  .split('\n')
+                  .map((value) => value.trim())
+                  .filter(Boolean),
+              )
+            }
+          />
         </div>
       </div>
 
-      <label
-        style={{
-          display: 'block',
-          fontSize: 12,
-          fontWeight: 700,
-          color: '#334155',
-          marginBottom: 6,
-        }}
-      >
-        Modelo de chat (análise de cliente / dicas de negócio)
-      </label>
-      <input
-        type="text"
-        value={config.chat_model}
-        onChange={(e) => setConfig({ ...config, chat_model: e.target.value })}
-        style={{
-          width: '100%',
-          padding: '10px 12px',
-          borderRadius: 10,
-          border: '1px solid #E2E8F0',
-          fontSize: 13,
-          marginBottom: 16,
-        }}
-      />
-
-      <label
-        style={{
-          display: 'block',
-          fontSize: 12,
-          fontWeight: 700,
-          color: '#334155',
-          marginBottom: 6,
-        }}
-      >
-        Modelo de visão (leitura de documento/imagem)
-      </label>
-      <input
-        type="text"
-        value={config.vision_model}
-        onChange={(e) => setConfig({ ...config, vision_model: e.target.value })}
-        style={{
-          width: '100%',
-          padding: '10px 12px',
-          borderRadius: 10,
-          border: '1px solid #E2E8F0',
-          fontSize: 13,
-          marginBottom: 16,
-        }}
-      />
-
-      <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
-        Reservas de chat (uma por linha)
-      </label>
-      <textarea aria-label="Reservas de chat" rows={2} value={config.chat_fallbacks.join('\n')} onChange={(e) => setConfig({ ...config, chat_fallbacks: e.target.value.split('\n').map((v) => v.trim()).filter(Boolean) })} style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid #E2E8F0', fontSize: 13, marginBottom: 16 }} />
-      <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
-        Reservas de visão (uma por linha)
-      </label>
-      <textarea aria-label="Reservas de visão" rows={2} value={config.vision_fallbacks.join('\n')} onChange={(e) => setConfig({ ...config, vision_fallbacks: e.target.value.split('\n').map((v) => v.trim()).filter(Boolean) })} style={{ width: '100%', padding: '10px 12px', borderRadius: 10, border: '1px solid #E2E8F0', fontSize: 13, marginBottom: 16 }} />
-
-      <label
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          fontSize: 13,
-          fontWeight: 700,
-          color: '#334155',
-          marginBottom: 20,
-        }}
-      >
+      <label className="fp-ai-config__toggle">
         <input
           type="checkbox"
           checked={config.enabled}
-          onChange={(e) => setConfig({ ...config, enabled: e.target.checked })}
+          onChange={(event) => updateConfig('enabled', event.target.checked)}
         />
-        IA ativada
+        <span>Ativar recursos de IA</span>
       </label>
 
-      {error && <p role="alert" style={{ color: '#9B3024', fontSize: 14, marginBottom: 12 }}>{error}</p>}
-      {savedAt && !error && (
-        <p style={{ color: '#15803D', fontSize: 12, marginBottom: 12 }}>Configuração salva.</p>
-      )}
-
-      <button
-        onClick={handleSave}
-        disabled={isSaving}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          padding: '10px 18px',
-          borderRadius: 12,
-          border: 'none',
-          background: 'linear-gradient(135deg,var(--fp-navy),var(--fp-green))',
-          color: 'white',
-          fontWeight: 800,
-          fontSize: 13,
-          cursor: isSaving ? 'default' : 'pointer',
-          opacity: isSaving ? 0.7 : 1,
-        }}
-      >
-        {isSaving ? (
-          <Loader2 style={{ width: 15, height: 15 }} className="animate-spin" />
-        ) : (
-          <Save style={{ width: 15, height: 15 }} />
-        )}
-        {isSaving ? 'Salvando...' : 'Salvar'}
-      </button>
-    </div>
+      <div className="fp-ai-config__actions">
+        <div className="fp-ai-config__feedback" aria-live="polite" aria-atomic="true">
+          {error && (
+            <p className="fp-ai-config-message is-error" role="alert">
+              {error}
+            </p>
+          )}
+          {saved && !error && (
+            <p className="fp-ai-config-message is-success">Configuração salva.</p>
+          )}
+        </div>
+        <button
+          className="fp-ai-config__save"
+          type="button"
+          onClick={handleSave}
+          disabled={isSaving}
+        >
+          {isSaving ? (
+            <Loader2 aria-hidden="true" className="fp-ai-config-spinner" />
+          ) : (
+            <Save aria-hidden="true" />
+          )}
+          {isSaving ? 'Salvando…' : 'Salvar configuração'}
+        </button>
+      </div>
+    </section>
   );
 };
 
