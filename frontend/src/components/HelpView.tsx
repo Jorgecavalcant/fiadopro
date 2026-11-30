@@ -3,6 +3,8 @@ import { isAndroidApp } from '../utils/androidStore';
 
 const HelpView = () => {
   const [activeSection, setActiveSection] = React.useState<'manual' | 'faq' | 'support'>('manual');
+  const [helpSearch, setHelpSearch] = React.useState('');
+  const [helpTopic, setHelpTopic] = React.useState('Todos');
 
   const manualItems = [
     {
@@ -124,6 +126,25 @@ const HelpView = () => {
     },
   ];
 
+  const taggedItems = manualItems.map((item) => ({
+    ...item,
+    topic: /Dividir|rateio|evento|item/i.test(`${item.title} ${item.content}`)
+      ? 'Dividir'
+      : /Plano|PRO|Pro|IA|Insights/i.test(`${item.title} ${item.content}`)
+        ? 'Plano'
+        : /Recebi|pagamento|devolução|abatimento/i.test(`${item.title} ${item.content}`)
+          ? 'Receber'
+          : 'Lançar',
+  }));
+  const filteredManualItems = taggedItems.filter((item) => {
+    const matchesTopic = helpTopic === 'Todos' || item.topic === helpTopic;
+    const term = helpSearch.trim().toLocaleLowerCase('pt-BR');
+    return (
+      matchesTopic &&
+      (!term || `${item.title} ${item.content}`.toLocaleLowerCase('pt-BR').includes(term))
+    );
+  });
+
   const sectionStyle = (id: 'manual' | 'faq' | 'support') => ({
     padding: '9px 20px',
     borderRadius: 12,
@@ -143,13 +164,28 @@ const HelpView = () => {
         className="fp-card"
         style={{ padding: '10px 12px', display: 'flex', gap: 6, flexWrap: 'wrap' }}
       >
-        <button style={sectionStyle('manual')} onClick={() => setActiveSection('manual')}>
+        <button
+          role="tab"
+          aria-selected={activeSection === 'manual'}
+          style={sectionStyle('manual')}
+          onClick={() => setActiveSection('manual')}
+        >
           Manual de Uso
         </button>
-        <button style={sectionStyle('faq')} onClick={() => setActiveSection('faq')}>
+        <button
+          role="tab"
+          aria-selected={activeSection === 'faq'}
+          style={sectionStyle('faq')}
+          onClick={() => setActiveSection('faq')}
+        >
           Perguntas Frequentes
         </button>
-        <button style={sectionStyle('support')} onClick={() => setActiveSection('support')}>
+        <button
+          role="tab"
+          aria-selected={activeSection === 'support'}
+          style={sectionStyle('support')}
+          onClick={() => setActiveSection('support')}
+        >
           Suporte
         </button>
       </div>
@@ -163,8 +199,64 @@ const HelpView = () => {
           <p style={{ fontSize: 13, color: 'var(--fp-muted)', marginBottom: 24 }}>
             Guia completo de todas as funcionalidades do FiadoPro.
           </p>
+          <label
+            style={{
+              display: 'block',
+              marginBottom: 14,
+              color: 'var(--fp-text)',
+              fontSize: 14,
+              fontWeight: 700,
+            }}
+          >
+            Buscar na ajuda
+            <input
+              value={helpSearch}
+              onChange={(event) => setHelpSearch(event.target.value)}
+              placeholder="Digite uma dúvida"
+              style={{
+                display: 'block',
+                width: '100%',
+                minHeight: 44,
+                marginTop: 6,
+                padding: '10px 12px',
+                border: '1px solid var(--fp-border)',
+                borderRadius: 10,
+              }}
+            />
+          </label>
+          <div
+            role="tablist"
+            aria-label="Temas da ajuda"
+            style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}
+          >
+            {['Todos', 'Lançar', 'Receber', 'Dividir', 'Plano'].map((topic) => (
+              <button
+                key={topic}
+                type="button"
+                role="tab"
+                aria-selected={helpTopic === topic}
+                onClick={() => setHelpTopic(topic)}
+                style={{
+                  minHeight: 44,
+                  padding: '8px 14px',
+                  borderRadius: 10,
+                  border: '1px solid var(--fp-border)',
+                  background: helpTopic === topic ? 'var(--fp-navy)' : 'white',
+                  color: helpTopic === topic ? 'white' : 'var(--fp-text)',
+                  fontWeight: 700,
+                }}
+              >
+                {topic}
+              </button>
+            ))}
+          </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
-            {manualItems.map((item, i) => (
+            {filteredManualItems.length === 0 && (
+              <p role="status" style={{ padding: '18px 0', color: 'var(--fp-muted)' }}>
+                Nada encontrado.
+              </p>
+            )}
+            {filteredManualItems.map((item, i) => (
               <div
                 key={i}
                 style={{

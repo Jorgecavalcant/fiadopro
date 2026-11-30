@@ -16,13 +16,17 @@ beforeEach(() => {
 describe('linkCustomer', () => {
   it('links a customer by email', async () => {
     mockQuery
-      .mockResolvedValueOnce(rows([{
-        id: 'c1',
-        owner_user_id: 'owner',
-        email: 'a@example.com',
-        phone: null,
-        linked_user_id: null,
-      }]) as never)
+      .mockResolvedValueOnce(
+        rows([
+          {
+            id: 'c1',
+            owner_user_id: 'owner',
+            email: 'a@example.com',
+            phone: null,
+            linked_user_id: null,
+          },
+        ]) as never,
+      )
       .mockResolvedValueOnce(rows([{ id: 'user-1' }]) as never)
       .mockResolvedValueOnce(rows([]) as never);
 
@@ -31,19 +35,25 @@ describe('linkCustomer', () => {
 
   it('includes an owner guard when updating the customer link', async () => {
     mockQuery
-      .mockResolvedValueOnce(rows([{
-        id: 'c1',
-        owner_user_id: 'owner',
-        email: 'a@example.com',
-        phone: null,
-        linked_user_id: null,
-      }]) as never)
+      .mockResolvedValueOnce(
+        rows([
+          {
+            id: 'c1',
+            owner_user_id: 'owner',
+            email: 'a@example.com',
+            phone: null,
+            linked_user_id: null,
+          },
+        ]) as never,
+      )
       .mockResolvedValueOnce(rows([{ id: 'user-1' }]) as never)
       .mockResolvedValueOnce(rows([]) as never);
 
     await linkCustomer('c1');
 
-    expect(mockQuery.mock.calls.some(([sql]) => /owner_user_id|id <> \$2/i.test(String(sql)))).toBe(true);
+    expect(mockQuery.mock.calls.some(([sql]) => /owner_user_id|id <> \$2/i.test(String(sql)))).toBe(
+      true,
+    );
   });
 });
 
@@ -52,13 +62,17 @@ describe('relinkCustomersForUser', () => {
     mockQuery
       .mockResolvedValueOnce(rows([{ email: 'a@example.com', phone: null }]) as never)
       .mockResolvedValueOnce(rows([{ id: 'c9' }]) as never)
-      .mockResolvedValueOnce(rows([{
-        id: 'c9',
-        owner_user_id: 'owner',
-        email: 'a@example.com',
-        phone: null,
-        linked_user_id: null,
-      }]) as never)
+      .mockResolvedValueOnce(
+        rows([
+          {
+            id: 'c9',
+            owner_user_id: 'owner',
+            email: 'a@example.com',
+            phone: null,
+            linked_user_id: null,
+          },
+        ]) as never,
+      )
       .mockResolvedValueOnce(rows([{ id: 'user-1' }]) as never)
       .mockResolvedValueOnce(rows([]) as never);
 
@@ -74,16 +88,17 @@ describe('ensureAdminRole', () => {
     expect(mockQuery).not.toHaveBeenCalled();
   });
 
-  it('demotes the matching user role before promoting the admin role', async () => {
+  it('only promotes the configured active admin email and never demotes other admins', async () => {
     process.env.ADMIN_EMAIL = 'admin@example.com';
-    mockQuery
-      .mockResolvedValueOnce(rows([]) as never)
-      .mockResolvedValueOnce(rows([]) as never);
+    mockQuery.mockResolvedValueOnce(rows([]) as never);
 
     await ensureAdminRole();
 
-    expect(mockQuery).toHaveBeenCalledTimes(2);
-    expect(String(mockQuery.mock.calls[0][0])).toMatch(/role\s*=\s*\$1/i);
-    expect(String(mockQuery.mock.calls[1][0])).toMatch(/role\s*=\s*\$1/i);
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+    expect(String(mockQuery.mock.calls[0][0])).toMatch(
+      /lower\(email\).*deleted_at IS NULL AND is_active = TRUE/i,
+    );
+    expect(String(mockQuery.mock.calls[0][0])).not.toMatch(/role\s*=\s*'user'/i);
+    expect(mockQuery.mock.calls[0][1]).toEqual(['admin', 'admin@example.com']);
   });
 });

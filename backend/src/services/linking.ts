@@ -11,11 +11,7 @@ export async function ensureAdminRole(): Promise<void> {
 
   try {
     await query(
-      'UPDATE users SET role = $1 WHERE role = $2 AND lower(email) <> lower($3)',
-      ['user', 'admin', adminEmail],
-    );
-    await query(
-      'UPDATE users SET role = $1 WHERE lower(email) = lower($2) AND deleted_at IS NULL',
+      'UPDATE users SET role = $1 WHERE lower(email) = lower($2) AND deleted_at IS NULL AND is_active = TRUE',
       ['admin', adminEmail],
     );
   } catch (error) {

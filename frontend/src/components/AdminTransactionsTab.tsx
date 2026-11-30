@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { adminFetch } from './adminApi';
+import { adminDownload, adminFetch } from './adminApi';
 import { adminStatusLabel, adminTypeLabel } from './adminLabels';
 
 type Transaction = {
@@ -51,6 +51,11 @@ function formatDate(value: string | null | undefined): string {
 
 export function AdminTransactionsTab() {
   const [page, setPage] = useState(1);
+  const [ownerId, setOwnerId] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [owners, setOwners] = useState<{ id: string; full_name: string | null }[]>([]);
+  const [ownerSearch, setOwnerSearch] = useState('');
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [meta, setMeta] = useState<TransactionsResponse['meta']>({
     total: 0,
@@ -62,6 +67,23 @@ export function AdminTransactionsTab() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    void adminFetch<{ owners: { id: string; name: string | null }[] }>(
+      `/transaction-owners?search=${encodeURIComponent(ownerSearch)}`,
+    )
+      .then((response) =>
+        setOwners(
+          (response.owners ?? []).map((owner) => ({ id: owner.id, full_name: owner.name })),
+        ),
+      )
+      .catch(() => setOwners([]));
+  }, [ownerSearch]);
+
+  const filterParams = new URLSearchParams();
+  if (ownerId) filterParams.set('ownerId', ownerId);
+  if (from) filterParams.set('from', from);
+  if (to) filterParams.set('to', to);
+
+  useEffect(() => {
     let cancelled = false;
 
     async function loadTransactions() {
@@ -70,7 +92,7 @@ export function AdminTransactionsTab() {
 
       try {
         const response = await adminFetch<TransactionsResponse>(
-          `/transactions?page=${page}&limit=20`,
+          `/transactions?page=${page}&limit=20&${filterParams.toString()}`,
         );
 
         if (cancelled) return;
@@ -102,7 +124,7 @@ export function AdminTransactionsTab() {
     return () => {
       cancelled = true;
     };
-  }, [page]);
+  }, [page, ownerId, from, to]);
 
   const totalPages = meta.totalPages || 0;
 
@@ -111,6 +133,81 @@ export function AdminTransactionsTab() {
       <div className="fp-card-header">
         <h2>Atividade recente</h2>
         <span>{meta.total} transações</span>
+      </div>
+
+      <div
+        style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'end', marginBottom: 16 }}
+      >
+        <label>
+          Dono
+          <input
+            value={ownerSearch}
+            onChange={(event) => setOwnerSearch(event.target.value)}
+            placeholder="Buscar dono"
+            style={{ display: 'block', minHeight: 44, minWidth: 180 }}
+          />
+          <select
+            aria-label="Filtrar por dono"
+            value={ownerId}
+            onChange={(event) => {
+              setOwnerId(event.target.value);
+              setPage(1);
+            }}
+            style={{ display: 'block', minHeight: 44, minWidth: 180 }}
+          >
+            <option value="">Todos</option>
+            {owners.map((owner) => (
+              <option key={owner.id} value={owner.id}>
+                {owner.full_name || 'Sem nome'}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          De
+          <input
+            type="date"
+            value={from}
+            onChange={(event) => {
+              setFrom(event.target.value);
+              setPage(1);
+            }}
+            style={{ display: 'block', minHeight: 44 }}
+          />
+        </label>
+        <label>
+          Até
+          <input
+            type="date"
+            value={to}
+            onChange={(event) => {
+              setTo(event.target.value);
+              setPage(1);
+            }}
+            style={{ display: 'block', minHeight: 44 }}
+          />
+        </label>
+        <button
+          type="button"
+          className="fp-btn"
+          onClick={async () => {
+            try {
+              const blob = await adminDownload(
+                `/transactions/export.csv?${filterParams.toString()}`,
+              );
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement('a');
+              link.href = url;
+              link.download = 'lancamentos.csv';
+              link.click();
+              URL.revokeObjectURL(url);
+            } catch (err) {
+              setError(err instanceof Error ? err.message : 'Não foi possível exportar.');
+            }
+          }}
+        >
+          Exportar CSV
+        </button>
       </div>
 
       {error && (

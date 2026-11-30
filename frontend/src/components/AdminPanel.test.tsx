@@ -142,6 +142,10 @@ describe('painel admin — abas', () => {
                       volumeConfirmado: 0,
                       contasBloqueadas: 0,
                       contasEncerradas: 0,
+                      mrr: 0,
+                      assinantesAtivos: 0,
+                      cancelamentosPeriodo: 0,
+                      falhasPagamentoPeriodo: 0,
                     }
                   : {
                       success: true,
@@ -167,7 +171,7 @@ describe('painel admin — abas', () => {
     await act(async () => {
       operations.click();
     });
-    expect(document.querySelectorAll('.fp-admin-tabs [role="tab"]')).toHaveLength(4);
+    expect(document.querySelectorAll('.fp-admin-tabs [role="tab"]')).toHaveLength(5);
     const audit = document.getElementById('admin-tab-audit') as HTMLButtonElement;
     await act(async () => {
       audit.click();
