@@ -2,6 +2,7 @@ import { query } from '../config/database.js';
 import { ApiError } from '../middleware/errorHandler.js';
 import { insertAuditEntry, withTransaction } from './adminAudit.js';
 import {
+  assertPublicHttps,
   planRenewal,
   saoPauloToday,
   transitionContract,
@@ -71,7 +72,13 @@ export async function createSponsor(
       [input.nome, input.categoria, input.cidade, input.contato_nome],
     );
     const row = result.rows[0];
-    await audit(sql, adminId, 'SPONSOR_CREATE', {}, { id: row.id, resumo: 'dados do patrocinador alterados' });
+    await audit(
+      sql,
+      adminId,
+      'SPONSOR_CREATE',
+      {},
+      { id: row.id, resumo: 'dados do patrocinador alterados' },
+    );
     return row;
   });
 }
@@ -79,7 +86,13 @@ export async function createSponsor(
 export async function updateSponsor(
   adminId: string,
   id: string,
-  input: { nome: string; categoria: string; cidade: string; contato_nome: string | null; ativo: boolean },
+  input: {
+    nome: string;
+    categoria: string;
+    cidade: string;
+    contato_nome: string | null;
+    ativo: boolean;
+  },
 ) {
   return withTransaction(async (sql) => {
     const before = await sql(`SELECT ${SPONSOR_FIELDS} FROM sponsors WHERE id = $1`, [id]);
@@ -91,15 +104,19 @@ export async function updateSponsor(
         RETURNING ${SPONSOR_FIELDS}`,
       [id, input.nome, input.categoria, input.cidade, input.contato_nome, input.ativo],
     );
-    await audit(sql, adminId, 'SPONSOR_UPDATE', { id }, { id, resumo: 'dados do patrocinador alterados' });
+    await audit(
+      sql,
+      adminId,
+      'SPONSOR_UPDATE',
+      { id },
+      { id, resumo: 'dados do patrocinador alterados' },
+    );
     return result.rows[0];
   });
 }
 
 export async function listSponsors() {
-  const result = await query(
-    `SELECT ${SPONSOR_FIELDS} FROM sponsors ORDER BY nome`,
-  );
+  const result = await query(`SELECT ${SPONSOR_FIELDS} FROM sponsors ORDER BY nome`);
   return result.rows;
 }
 
@@ -188,7 +205,11 @@ async function loadContract(sql: Sql, id: string) {
   return result.rows[0];
 }
 
-async function applyAction(adminId: string, id: string, action: 'ativar' | 'pausar' | 'retomar' | 'cancelar') {
+async function applyAction(
+  adminId: string,
+  id: string,
+  action: 'ativar' | 'pausar' | 'retomar' | 'cancelar',
+) {
   return withTransaction(async (sql) => {
     await expireDue(sql);
     const before = await loadContract(sql, id);
@@ -197,14 +218,24 @@ async function applyAction(adminId: string, id: string, action: 'ativar' | 'paus
     try {
       next = transitionContract(before.status as ContractStatus, action, String(before.fim), today);
     } catch (error) {
-      throw new ApiError(409, error instanceof Error ? error.message : 'Ação inválida.', 'CONFLICT');
+      throw new ApiError(
+        409,
+        error instanceof Error ? error.message : 'Ação inválida.',
+        'CONFLICT',
+      );
     }
     const result = await sql(
       `UPDATE sponsor_contracts SET status = $2, updated_at = NOW() WHERE id = $1
        RETURNING id, status, fim::text AS fim`,
       [id, next],
     );
-    await audit(sql, adminId, `SPONSOR_CONTRACT_${action.toUpperCase()}`, withoutContact(before), result.rows[0]);
+    await audit(
+      sql,
+      adminId,
+      `SPONSOR_CONTRACT_${action.toUpperCase()}`,
+      withoutContact(before),
+      result.rows[0],
+    );
     return result.rows[0];
   });
 }
@@ -227,7 +258,11 @@ export async function renewContract(adminId: string, id: string, input: Contract
     try {
       status = planRenewal(before.status as ContractStatus, input.inicio, input.fim, today);
     } catch (error) {
-      throw new ApiError(409, error instanceof Error ? error.message : 'Não foi possível renovar.', 'CONFLICT');
+      throw new ApiError(
+        409,
+        error instanceof Error ? error.message : 'Não foi possível renovar.',
+        'CONFLICT',
+      );
     }
     const created = await sql(
       `INSERT INTO sponsor_contracts
@@ -257,7 +292,13 @@ export async function renewContract(adminId: string, id: string, input: Contract
         WHERE contract_id = $2 AND ativo = TRUE`,
       [created.rows[0].id, id],
     );
-    await audit(sql, adminId, 'SPONSOR_CONTRACT_RENEW', { id, status: before.status }, withoutContact(created.rows[0]));
+    await audit(
+      sql,
+      adminId,
+      'SPONSOR_CONTRACT_RENEW',
+      { id, status: before.status },
+      withoutContact(created.rows[0]),
+    );
     return created.rows[0];
   });
 }
@@ -279,7 +320,9 @@ export async function createCreative(
   },
 ) {
   return withTransaction(async (sql) => {
-    const contract = await sql(`SELECT id, slots FROM sponsor_contracts WHERE id = $1`, [contractId]);
+    const contract = await sql(`SELECT id, slots FROM sponsor_contracts WHERE id = $1`, [
+      contractId,
+    ]);
     if (!contract.rows[0]) throw new ApiError(404, 'Contrato não encontrado.', 'NOT_FOUND');
     const slots = contract.rows[0].slots as string[];
     if (!slots.includes(input.slot)) {
@@ -327,7 +370,8 @@ export async function updateCreative(
 ) {
   return withTransaction(async (sql) => {
     const current = await sql(
-      `SELECT c.id, c.tipo, c.slot, c.titulo, k.status, k.slots
+      `SELECT c.id, c.tipo, c.slot, c.titulo, c.media_url, c.media_origem, c.media_id,
+              k.status, k.slots
          FROM sponsor_creatives c
          JOIN sponsor_contracts k ON k.id = c.contract_id
         WHERE c.id = $1`,
@@ -342,9 +386,15 @@ export async function updateCreative(
     if (!slots.includes(input.slot)) {
       throw new ApiError(400, 'O criativo precisa usar um espaço do contrato.', 'VALIDATION');
     }
+    const keepExistingMedia = input.media_url === row.media_url;
+    const safeMediaUrl = keepExistingMedia
+      ? String(row.media_url)
+      : assertPublicHttps(input.media_url);
     const result = await sql(
       `UPDATE sponsor_creatives
-          SET tipo = $2, slot = $3, media_url = $4, media_origem = 'link', media_id = NULL, link_destino = $5,
+          SET tipo = $2, slot = $3, media_url = $4,
+              media_origem = CASE WHEN $11 THEN media_origem ELSE 'link' END,
+              media_id = CASE WHEN $11 THEN media_id ELSE NULL END, link_destino = $5,
               titulo = $6, texto_alt = $7, enquadramento_zoom = $8, enquadramento_x = $9,
               enquadramento_y = $10, updated_at = NOW()
         WHERE id = $1
@@ -353,13 +403,14 @@ export async function updateCreative(
         id,
         input.tipo,
         input.slot,
-        input.media_url,
+        safeMediaUrl,
         input.link_destino,
         input.titulo,
         input.texto_alt,
         input.zoom ?? 1,
         input.x ?? 50,
         input.y ?? 50,
+        keepExistingMedia,
       ],
     );
     const safe = { id: row.id, tipo: row.tipo, slot: row.slot, titulo: row.titulo };
