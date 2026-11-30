@@ -52,6 +52,7 @@ import {
   UserCredentials,
 } from './types';
 import Layout from './components/Layout';
+import TransactionDetailView from './components/TransactionDetailView';
 import AdminPanel from './components/AdminPanel';
 import { adminPanelFor } from './utils/adminAccess';
 import FullScreenModal from './components/FullScreenModal';
@@ -2459,6 +2460,7 @@ const CustomerDetailView = ({
   editingNoteText,
   setEditingNoteText,
   onPayInstallment,
+  navigateToTransaction,
 }: any) => {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -2798,7 +2800,9 @@ const CustomerDetailView = ({
                         />
                         <div>
                           <div className="flex items-center gap-2 flex-wrap">
-                            <LedgerTitle text={tx.description || 'Lançamento'} />
+                            <button type="button" className="fp-ledger-detail-link" onClick={() => navigateToTransaction(tx.id)}>
+                              <LedgerTitle text={tx.description || 'Lançamento'} />
+                            </button>
                             {overdue ? <span className="fp-chip danger">Vencido</span> : null}
                             {tx.status !== 'CONFIRMED' && (
                               <span
@@ -3300,6 +3304,7 @@ const App: React.FC = () => {
   const [language, setLanguage] = useState<Language>('pt-BR');
   const [user, setUser] = useState<User | null>(null);
   const [activeView, setActiveViewState] = useState<AppView>(AppView.DASHBOARD);
+  const [selectedTransactionId, setSelectedTransactionId] = useState<string | null>(null);
   const profileLeaveGuard = useRef<(next: AppView) => boolean>(() => true);
   const setActiveView = useCallback((next: AppView) => {
     if (activeView === AppView.PROFILE && next !== AppView.PROFILE && !profileLeaveGuard.current(next)) return;
@@ -3681,6 +3686,11 @@ const App: React.FC = () => {
     setSelectedCustomerId(id);
     setActiveView(AppView.CUSTOMER_DETAIL);
     setAIAdvice(null);
+  };
+
+  const navigateToTransaction = (id: string) => {
+    setSelectedTransactionId(id);
+    setActiveView(AppView.TRANSACTION_DETAIL);
   };
 
   const openQuickTransactionForCustomer = (customerId: string, type: 'DEBT' | 'PAYMENT') => {
@@ -4312,6 +4322,7 @@ const App: React.FC = () => {
           const installments: Transaction[] = Array.from({ length: installmentCount }, (_, i) => ({
             id: generateId(),
             customerId: selectedCustomerId,
+            ownerUserId: user?.id,
             amount: installmentValue,
             type: 'DEBT' as TransactionType,
             description: `${desc} — Parcela ${i + 1}/${installmentCount}`,
@@ -4344,6 +4355,7 @@ const App: React.FC = () => {
             {
               id: newId,
               customerId: selectedCustomerId,
+              ownerUserId: user?.id,
               amount,
               type: transactionType,
               description: desc,
@@ -4853,6 +4865,7 @@ const App: React.FC = () => {
   }
 
   const selectedCustomer = customersWithBalance.find((c) => c.id === selectedCustomerId);
+  const selectedTransaction = transactions.find((tx) => tx.id === selectedTransactionId);
 
   return (
     <div className="flex flex-col h-screen overflow-hidden">
@@ -4908,6 +4921,32 @@ const App: React.FC = () => {
           ownerExpensesCount={ownerExpenses.filter((e) => !e.isPaid).length}
           isAdmin={user?.role === 'admin'}
         >
+          {activeView === AppView.TRANSACTION_DETAIL && selectedTransaction && (
+            <TransactionDetailView
+              transaction={selectedTransaction}
+              customer={customers.find((item) => item.id === selectedTransaction.customerId)}
+              user={user}
+              formatCurrency={formatCurrency}
+              onBack={() => setActiveView(AppView.CUSTOMER_DETAIL)}
+              onEdit={() => {
+                setEditTransactionData(selectedTransaction);
+                setTransactionType(selectedTransaction.type);
+                setIsTransactionModalOpen(true);
+                setActiveView(AppView.CUSTOMER_DETAIL);
+              }}
+              canCancel={
+                selectedTransaction.ownerUserId === user?.id ||
+                customers.find((item) => item.id === selectedTransaction.customerId)?.counterpartClosed === true
+              }
+              onCancel={async () => {
+                if (await cancelTransaction(selectedTransaction.id)) {
+                  setTransactions((prev) => prev.map((tx) => tx.id === selectedTransaction.id ? { ...tx, status: 'CANCELLED' } : tx));
+                } else {
+                  showToast('Não foi possível cancelar este lançamento. Ele pode já ter sido atualizado.');
+                }
+              }}
+            />
+          )}
         <CompleteSignupGate
           open={needsPhoneCompletion(user)}
           onSaved={(phone) => {
@@ -4982,6 +5021,7 @@ const App: React.FC = () => {
           {(activeView === AppView.CUSTOMER_DETAIL || (isTransactionModalOpen && pendingQuickTransactionOpen.current)) && (
             <CustomerDetailView
               selectedCustomer={selectedCustomer}
+              navigateToTransaction={navigateToTransaction}
               transactions={transactions}
               setTransactions={setTransactions}
               setActiveView={setActiveView}

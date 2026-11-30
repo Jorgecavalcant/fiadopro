@@ -5,7 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 describe('customer invite migration', () => {
   it('adds the invite table without deleting or rewriting existing customer links', () => {
     const migration = readFileSync(
-      new URL('../../migrations/024_customer_invites.sql', import.meta.url),
+      new URL('../../migrations/025_customer_invites.sql', import.meta.url),
       'utf8',
     );
     expect(migration).toMatch(/CREATE TABLE IF NOT EXISTS customer_invites/i);
@@ -33,7 +33,7 @@ describe('customer invite migration', () => {
         VALUES ('00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002');
       `);
       await db.exec(
-        readFileSync(new URL('../../migrations/024_customer_invites.sql', import.meta.url), 'utf8'),
+        readFileSync(new URL('../../migrations/025_customer_invites.sql', import.meta.url), 'utf8'),
       );
       const table = await db.query<{ name: string | null }>(
         `SELECT to_regclass('customer_invites') AS name`,

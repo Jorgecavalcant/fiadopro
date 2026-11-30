@@ -95,7 +95,7 @@ async function createCustomersSchema() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
-  `)
+  `);
 
   await query(`
     CREATE TABLE IF NOT EXISTS link_review_queue (
@@ -136,6 +136,7 @@ async function createTransactionsTable() {
       event_id UUID,
       created_at TIMESTAMPTZ DEFAULT NOW(),
       updated_at TIMESTAMPTZ DEFAULT NOW()
+      ,deleted_at TIMESTAMPTZ
     )
   `);
 }
