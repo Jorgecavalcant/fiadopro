@@ -58,7 +58,17 @@ export default function CustomersListView({ customers, search, onSearch, onOpen,
       {visible.length ? <div className="fp-customers-scroll"><div className="fp-customers-rows">
         {visible.map((customer) => {
           const tone = customer.rawBalance > 0 ? 'receivable' : customer.rawBalance < 0 ? 'payable' : 'settled';
-          const amount = customer.rawBalance > 0 ? `te deve ${formatCurrency(customer.rawBalance)}` : customer.rawBalance < 0 ? `você deve ${formatCurrency(Math.abs(customer.rawBalance))}` : 'em dia';
+          const amount = customer.isCounterpart
+            ? customer.rawBalance > 0
+              ? `você tem crédito ${formatCurrency(customer.rawBalance)}`
+              : customer.rawBalance < 0
+                ? `você deve ${formatCurrency(Math.abs(customer.rawBalance))}`
+                : 'em dia'
+            : customer.rawBalance > 0
+              ? `te deve ${formatCurrency(customer.rawBalance)}`
+              : customer.rawBalance < 0
+                ? `você deve ${formatCurrency(Math.abs(customer.rawBalance))}`
+                : 'em dia';
           return <button key={customer.id} type="button" className="fp-customer-row" onClick={() => onOpen(customer.id)}>
             <span className="fp-customer-row-avatar" aria-hidden="true">{initials(customer.name)}</span>
             <span className="fp-customer-row-name">{customer.name}{customer.counterpartClosed && <small>conta encerrada</small>}</span>

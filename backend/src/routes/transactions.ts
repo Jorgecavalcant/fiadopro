@@ -72,14 +72,17 @@ async function logEvent(transactionId: string, actorUserId: string, action: stri
   );
 }
 
-// GET /api/transactions?customer_id= — lançamentos do dono
+// GET /api/transactions?customer_id= — launches owned by or shared with the caller.
 router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const params: unknown[] = [req.user!.sub];
-    let where = 'owner_user_id = $1';
+    let where = `(t.owner_user_id = $1 OR EXISTS (
+      SELECT 1 FROM customers c
+       WHERE c.id = t.customer_id AND c.linked_user_id = $1 AND c.deleted_at IS NULL
+    ))`;
     if (req.query.customer_id) {
       params.push(String(req.query.customer_id));
-      where += ` AND customer_id = $${params.length}`;
+      where += ` AND t.customer_id = $${params.length}`;
     }
     if (req.query.months !== undefined) {
       const months = Number(req.query.months);
@@ -96,10 +99,10 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
         );
       }
       params.push(months);
-      where += ` AND occurred_at >= NOW() - ($${params.length}::int * INTERVAL '1 month')`;
+      where += ` AND t.occurred_at >= NOW() - ($${params.length}::int * INTERVAL '1 month')`;
     }
     const result = await query(
-      `SELECT t.* FROM transactions t WHERE ${where} ORDER BY occurred_at DESC LIMIT 2000`,
+      `SELECT t.* FROM transactions t WHERE ${where} ORDER BY t.occurred_at DESC LIMIT 2000`,
       params,
     );
     res.json({ success: true, transactions: result.rows, total: result.rowCount });
@@ -146,7 +149,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
     if (c.owner_closed === true || c.linked_closed === true) {
       return next(new ApiError(409, ACCOUNT_CLOSED_TX_MESSAGE, 'ACCOUNT_CLOSED'));
     }
-    if (isLinkedCounterpart && body.type === 'DEBT') {
+    if (isLinkedCounterpart && body.type !== 'PAYMENT') {
       return next(
         new ApiError(
           400,
@@ -310,7 +313,7 @@ function decision(action: 'APPROVED' | 'REJECTED', newStatus: 'CONFIRMED' | 'REJ
            FROM customers c
           WHERE t.id = $1 AND c.id = t.customer_id AND t.status = 'PENDING'
             AND (
-                  (t.created_by_user_id = t.owner_user_id AND c.linked_user_id = $2)
+                  (t.created_by_user_id = t.owner_user_id AND c.linked_user_id = $2 AND c.deleted_at IS NULL)
                OR (t.created_by_user_id = c.linked_user_id AND t.owner_user_id = $2)
             )
           RETURNING t.id`,
@@ -431,7 +434,7 @@ router.get('/:id/events', async (req: AuthRequest, res: Response, next: NextFunc
          JOIN transactions t ON t.id = e.transaction_id
          JOIN customers c ON c.id = t.customer_id
          JOIN users u ON u.id = e.actor_user_id
-        WHERE e.transaction_id = $1 AND (t.owner_user_id = $2 OR c.linked_user_id = $2)
+        WHERE e.transaction_id = $1 AND (t.owner_user_id = $2 OR (c.linked_user_id = $2 AND c.deleted_at IS NULL))
         ORDER BY e.created_at ASC`,
       [req.params.id, req.user!.sub],
     );

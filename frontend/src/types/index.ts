@@ -105,6 +105,8 @@ export interface Customer {
   donations?: Donation[];
   /** Vínculo com conta encerrada: consulta segue, lançamento novo não. */
   counterpartClosed?: boolean;
+  /** Relação compartilhada em que o usuário atual é a contraparte. */
+  isCounterpart?: boolean;
 }
 
 export interface CustomerWithBalance extends Customer {

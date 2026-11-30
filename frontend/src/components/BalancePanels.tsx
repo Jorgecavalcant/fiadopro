@@ -15,6 +15,19 @@ export function balanceDirection(
   return { text: 'Em dia', color: '#3A4250' };
 }
 
+export function counterpartBalanceDirection(
+  rawBalance: number,
+  formatCurrency: (value: number) => string,
+): { text: string; color: string } {
+  if (rawBalance > 0) {
+    return { text: `Você deve ${formatCurrency(rawBalance)}`, color: '#8E1414' };
+  }
+  if (rawBalance < 0) {
+    return { text: `Você tem crédito ${formatCurrency(Math.abs(rawBalance))}`, color: '#0B5C38' };
+  }
+  return { text: 'Em dia', color: '#3A4250' };
+}
+
 /** O mesmo cartão das quatro abas de lançamento. */
 export function CurrentBalanceBanner({
   rawBalance,

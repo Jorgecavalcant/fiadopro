@@ -30,6 +30,72 @@ const LINKED_ID = 'linked-1';
 const STRANGER_ID = 'stranger-1';
 const CUSTOMER_ID = '11111111-1111-1111-1111-111111111111';
 
+describe('transactions — GET / (dono e contraparte vinculada)', () => {
+  const getHandler = getRouteHandler('get', '/');
+
+  beforeEach(() => queryMock.mockReset());
+
+  it('returns transactions for the linked counterpart customer only', async () => {
+    queryMock.mockResolvedValueOnce({ rows: [{ id: 'tx-1' }], rowCount: 1 });
+    const req: any = { user: { sub: LINKED_ID }, query: { customer_id: CUSTOMER_ID } };
+    const res = fakeRes();
+
+    await getHandler(req, res, vi.fn());
+
+    const [sql, params] = queryMock.mock.calls[0];
+    expect(sql).toContain('c.linked_user_id = $1');
+    expect(sql).toContain('c.deleted_at IS NULL');
+    expect(sql).toContain('t.customer_id = $2');
+    expect(params).toEqual([LINKED_ID, CUSTOMER_ID]);
+    expect(res.json).toHaveBeenCalledWith({
+      success: true,
+      transactions: [{ id: 'tx-1' }],
+      total: 1,
+    });
+  });
+});
+
+describe('transactions — GET /:id/events', () => {
+  const eventsHandler = getRouteHandler('get', '/:id/events');
+
+  beforeEach(() => queryMock.mockReset());
+
+  it('hides events from counterpart after the customer relationship is deleted', async () => {
+    queryMock.mockResolvedValueOnce({ rows: [], rowCount: 0 });
+    const res = fakeRes();
+
+    await eventsHandler({ params: { id: 'tx-1' }, user: { sub: LINKED_ID } }, res, vi.fn());
+
+    expect(queryMock.mock.calls[0][0]).toContain('c.deleted_at IS NULL');
+  });
+});
+
+describe('transactions — linked counterpart cannot edit or delete merchant entries', () => {
+  beforeEach(() => queryMock.mockReset());
+
+  it('keeps PATCH and DELETE scoped to owner_user_id', async () => {
+    const patch = getRouteHandler('patch', '/:id');
+    const del = getRouteHandler('delete', '/:id');
+    const res = fakeRes();
+    const patchNext = vi.fn();
+    queryMock.mockResolvedValueOnce({ rows: [], rowCount: 0 });
+    await patch(
+      { params: { id: 'tx-1' }, user: { sub: LINKED_ID }, body: { description: 'alterado' } },
+      res,
+      patchNext,
+    );
+    expect(queryMock.mock.calls[0][0]).toContain('t.owner_user_id = $2');
+    expect(patchNext.mock.calls[0][0].statusCode).toBe(404);
+
+    queryMock.mockReset();
+    const deleteNext = vi.fn();
+    queryMock.mockResolvedValueOnce({ rows: [], rowCount: 0 });
+    await del({ params: { id: 'tx-1' }, user: { sub: LINKED_ID } }, res, deleteNext);
+    expect(queryMock.mock.calls[0][0]).toContain('owner_user_id = $2');
+    expect(deleteNext.mock.calls[0][0].statusCode).toBe(404);
+  });
+});
+
 describe('transactions — POST / (criação por dono e por contraparte vinculada)', () => {
   const postHandler = getRouteHandler('post', '/');
 
@@ -100,6 +166,23 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
     const req: any = {
       user: { sub: LINKED_ID },
       body: { customer_id: CUSTOMER_ID, type: 'DEBT', amount: 10, description: 'x' },
+    };
+    const res = fakeRes();
+    const next = vi.fn();
+
+    await postHandler(req, res, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(next.mock.calls[0][0].code).toBe('INVALID_TYPE_FOR_COUNTERPART');
+  });
+
+  it('contraparte vinculada só pode registrar pagamentos', async () => {
+    queryMock.mockResolvedValueOnce({
+      rows: [{ id: CUSTOMER_ID, owner_user_id: OWNER_ID, linked_user_id: LINKED_ID }],
+    });
+    const req: any = {
+      user: { sub: LINKED_ID },
+      body: { customer_id: CUSTOMER_ID, type: 'REFUND', amount: 10, description: 'x' },
     };
     const res = fakeRes();
     const next = vi.fn();

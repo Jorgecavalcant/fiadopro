@@ -11,6 +11,8 @@ export function CustomerIdentity({
   scoreLabel,
   trusted,
   onToggleTrusted,
+  balanceLabel = 'Dívida atual',
+  showScore = true,
   children,
 }: {
   name: string;
@@ -21,6 +23,8 @@ export function CustomerIdentity({
   scoreLabel: string;
   trusted?: boolean;
   onToggleTrusted?: () => void;
+  balanceLabel?: string;
+  showScore?: boolean;
   children?: ReactNode;
 }) {
   return (
@@ -37,11 +41,11 @@ export function CustomerIdentity({
           )}
         </div>
       </div>
-      <p className="fp-kicker">Dívida atual</p>
+      <p className="fp-kicker">{balanceLabel}</p>
       <p className="fp-identity-balance" style={{ color: balanceColor }}>
         {balanceText}
       </p>
-      <div className="fp-score">
+      {showScore && <div className="fp-score">
         <span className="fp-score-title">Pontualidade</span>
         <div className="fp-score-track" aria-hidden="true">
           <span style={{ width: `${Math.min(100, score / 10)}%` }} />
@@ -53,8 +57,8 @@ export function CustomerIdentity({
             {trusted ? 'Confiável' : 'Marcar confiável'}
           </button>
         ) : null}
-      </div>
-      <p className="fp-score-help">A marcação é manual e não altera a pontuação.</p>
+      </div>}
+      {showScore && <p className="fp-score-help">A marcação é manual e não altera a pontuação.</p>}
       {children}
     </article>
   );
