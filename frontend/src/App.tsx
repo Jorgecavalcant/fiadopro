@@ -4894,7 +4894,10 @@ const App: React.FC = () => {
                 setIsTransactionModalOpen(true);
                 setActiveView(AppView.CUSTOMER_DETAIL);
               }}
-              canCancel={customers.find((item) => item.id === selectedTransaction.customerId)?.counterpartClosed === true}
+              canCancel={
+                selectedTransaction.ownerUserId === user?.id ||
+                customers.find((item) => item.id === selectedTransaction.customerId)?.counterpartClosed === true
+              }
               onCancel={async () => {
                 if (await cancelTransaction(selectedTransaction.id)) {
                   setTransactions((prev) => prev.map((tx) => tx.id === selectedTransaction.id ? { ...tx, status: 'CANCELLED' } : tx));

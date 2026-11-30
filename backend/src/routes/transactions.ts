@@ -366,9 +366,8 @@ router.post('/:id/resend', async (req: AuthRequest, res: Response, next: NextFun
   }
 });
 
-// POST /api/transactions/:id/cancel — só PENDING preso porque uma ponta encerrou.
-// Quem criou cancela se a outra conta está encerrada. Se quem criou encerrou,
-// a outra ponta que ainda entra cancela. Não aprova e não apaga a linha.
+// POST /api/transactions/:id/cancel — o dono pode cancelar um lançamento pendente.
+// Também permite encerrar pendências presas quando uma das contas foi encerrada.
 router.post('/:id/cancel', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const found = await query(
@@ -401,12 +400,14 @@ router.post('/:id/cancel', async (req: AuthRequest, res: Response, next: NextFun
       return next(new ApiError(404, 'Lançamento pendente não encontrado', 'NOT_FOUND'));
     }
     const callerIsCreator = row.created_by_user_id === req.user!.sub;
-    const allowed = callerIsCreator ? row.other_closed === true : row.creator_closed === true;
+    const callerIsOwner = row.owner_user_id === req.user!.sub;
+    const allowed =
+      callerIsOwner || (callerIsCreator ? row.other_closed === true : row.creator_closed === true);
     if (!allowed) {
       return next(
         new ApiError(
           403,
-          'Este lançamento pendente só pode ser cancelado quando a outra conta está encerrada.',
+          'Este lançamento pendente não pode ser cancelado por esta conta.',
           'CANCEL_NOT_ALLOWED',
         ),
       );

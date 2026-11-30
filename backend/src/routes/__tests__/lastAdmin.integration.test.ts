@@ -765,6 +765,34 @@ describe('conta encerrada pode voltar na mesma conta', () => {
     expect(events.rows).toEqual([{ action: 'CANCELLED' }]);
   });
 
+  it('dono consegue cancelar lançamento pendente enquanto ambas as contas estão ativas', async () => {
+    await insertUser(MERCHANT, 'loja@example.test', 'user');
+    await insertUser(CLOSED, 'cliente@example.test', 'user');
+    await query(
+      `INSERT INTO customers (id, owner_user_id, linked_user_id, name, phone)
+       VALUES ($1, $2, $3, 'Cliente', '11911110000')`,
+      [CUST, MERCHANT, CLOSED],
+    );
+    await query(
+      `INSERT INTO transactions (id, customer_id, owner_user_id, created_by_user_id, type, status, amount, description)
+       VALUES ($1, $2, $3, $4, 'DEBT', 'PENDING', 15, 'lançamento pendente')`,
+      [TX, CUST, MERCHANT, MERCHANT],
+    );
+
+    const res = await fetch(`${baseUrl}/api/transactions/${TX}/cancel`, {
+      method: 'POST',
+      headers: cookieFor(MERCHANT, 'loja@example.test'),
+    });
+
+    expect(res.status).toBe(200);
+    const tx = await query('SELECT status FROM transactions WHERE id = $1', [TX]);
+    expect(tx.rows[0].status).toBe('CANCELLED');
+    const events = await query('SELECT action FROM transaction_events WHERE transaction_id = $1', [
+      TX,
+    ]);
+    expect(events.rows).toEqual([{ action: 'CANCELLED' }]);
+  });
+
   it('cadastrar a si mesmo pelo mesmo telefone é recusado', async () => {
     await query(
       `INSERT INTO users (id, email, full_name, role, is_active, phone)
