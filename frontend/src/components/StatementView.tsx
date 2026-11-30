@@ -35,7 +35,9 @@ function typeIcon(type: string): LucideIcon {
 }
 
 function amountColor(type: string): string {
-  if (type === 'PAYMENT' || type === 'ABATIMENTO') return 'var(--fp-in)';
+  if (type === 'PAYMENT') return 'var(--fp-received)';
+  if (type === 'DEBT') return 'var(--fp-debt)';
+  if (type === 'ABATIMENTO') return 'var(--fp-in)';
   return 'var(--fp-danger)';
 }
 
@@ -133,9 +135,9 @@ export function StatementView({
         {cards.map((card) => {
           const valueColor =
             'tone' in card && card.tone === 'debt'
-              ? '#ef4444'
+              ? 'var(--fp-debt)'
               : 'tone' in card && card.tone === 'paid'
-                ? '#22c55e'
+                ? 'var(--fp-received)'
                 : 'var(--fp-text)';
           return (
             <article key={card.label} className="fp-card" style={{ padding: 14, minWidth: 0 }}>

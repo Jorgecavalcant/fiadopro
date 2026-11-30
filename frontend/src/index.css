@@ -27,6 +27,8 @@
   --fp-success: #0b5c38;
   --fp-in: #0b5c38;
   --fp-danger: #8e1414;
+  --fp-debt: #c62828;
+  --fp-received: #187a3f;
   --fp-warning: #6b3400;
   --fp-warn-bg: #fff1d6;
   --fp-warn-text: #6b3400;
@@ -741,8 +743,8 @@ button.fp-kpi-card {
 .fp-person-avatar { width: 52px; height: 52px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--fp-navy); color: #fff; font-size: 20px; font-weight: 600; }
 .fp-person-name { margin: 0; color: var(--fp-text); font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
 .fp-person-balance { margin: 0; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
-.fp-person-balance.debt { color: var(--fp-danger); }
-.fp-person-balance.credit { color: var(--fp-success); }
+.fp-person-balance.debt { color: var(--fp-debt); }
+.fp-person-balance.credit { color: var(--fp-received); }
 .fp-person-balance.zero { color: var(--fp-muted); }
 .fp-customers-list { display: flex; flex-direction: column; min-height: 0; height: calc(100dvh - var(--header-h) - 172px); color: var(--fp-text); }
 .fp-customers-top { flex: none; padding: 0 0 14px; }
@@ -778,8 +780,8 @@ button.fp-kpi-card {
 .fp-customer-row-name { display: block; min-width: 0; overflow-wrap: anywhere; font-size: 16px; line-height: 1.25; font-weight: 600; }
 .fp-customer-row-name small { display: block; margin-top: 3px; color: var(--fp-warning); font-size: 12px; font-weight: 600; }
 .fp-customer-row-balance { min-width: 0; overflow-wrap: anywhere; text-align: right; font-size: 14px; line-height: 1.3; font-weight: 600; font-variant-numeric: tabular-nums; }
-.fp-customer-row-balance.receivable { color: var(--fp-danger); }
-.fp-customer-row-balance.payable { color: var(--fp-success); }
+.fp-customer-row-balance.receivable { color: var(--fp-debt); }
+.fp-customer-row-balance.payable { color: var(--fp-received); }
 .fp-customer-row-balance.settled { color: var(--fp-muted); }
 .fp-customer-row-chevron { color: var(--fp-subtle); }
 .fp-customers-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 26px 4px; color: var(--fp-muted); font-size: 14px; }
@@ -815,8 +817,8 @@ button.fp-kpi-card {
 .fp-customer-detail-layout .fp-ledger { padding: 12px; }
 .fp-customer-detail-layout .fp-detail-actions { padding: 16px; border: 1px solid var(--fp-line); border-radius: var(--fp-radius); background: white; }
 .fp-customer-detail-layout .fp-quick-pill { background: var(--fp-navy); }
-.fp-customer-detail-layout .fp-quick-pill--debt { background: var(--fp-danger); }
-.fp-customer-detail-layout .fp-quick-pill--paid { background: var(--fp-success); }
+.fp-customer-detail-layout .fp-quick-pill--debt { background: var(--fp-debt); }
+.fp-customer-detail-layout .fp-quick-pill--paid { background: var(--fp-received); }
 .fp-customer-detail-layout .fp-quick-label { white-space: normal; }
 .fp-customer-detail-layout .fp-list-row { min-height: 72px; }
 .fp-customer-detail-layout .fp-day { color: var(--fp-muted); font-size: 13px; font-weight: 600; }

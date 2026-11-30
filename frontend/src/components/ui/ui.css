@@ -61,12 +61,25 @@
 }
 
 .fp-quick-pill--debt {
-  background: var(--fp-danger);
+  background: var(--fp-debt);
 }
 
 .fp-quick-pill--paid {
-  background: var(--fp-success);
+  background: var(--fp-received);
 }
+
+.fp-received-accent { color: var(--fp-received); }
+.fp-received-surface { background: var(--fp-received); }
+.fp-debt-accent { color: var(--fp-debt); }
+.fp-debt-surface { background: var(--fp-debt); }
+.fp-received-list-card { transition: border-color var(--t-fast), box-shadow var(--t-fast); }
+.fp-received-list-card:hover { border-color: var(--fp-received); }
+.fp-received-list-icon { transition: background-color var(--t-fast), color var(--t-fast); }
+.fp-received-list-card:hover .fp-received-list-icon { background: var(--fp-received); color: #fff; }
+.fp-received-list-name { transition: color var(--t-fast); }
+.fp-received-list-card:hover .fp-received-list-name { color: var(--fp-received); }
+.fp-received-list-chevron { transition: color var(--t-fast), transform var(--t-fast); }
+.fp-received-list-card:hover .fp-received-list-chevron { color: var(--fp-received); transform: translateX(0.5rem); }
 
 .fp-quick-label {
   font-size: 16px;
@@ -225,8 +238,8 @@
   max-width: 100%;
 }
 .fp-balance-grid strong.danger { color: var(--fp-danger); }
-.fp-balance-grid strong.fp-amt-debt { color: #ef4444; }
-.fp-balance-grid strong.fp-amt-paid { color: #22c55e; }
+.fp-balance-grid strong.fp-amt-debt { color: var(--fp-debt); }
+.fp-balance-grid strong.fp-amt-paid { color: var(--fp-received); }
 .fp-balance-grid strong.in, .fp-month-nums strong.in { color: var(--fp-in); }
 .fp-balance-grid span { display: block; margin-top: 2px; font-size: 13px; color: var(--fp-muted); }
 .fp-balance-grid span.fp-debtors { display: none; }
@@ -491,8 +504,8 @@ body:has(.fp-fab) .fp-scroll { padding-bottom: calc(148px + env(safe-area-inset-
   text-overflow: ellipsis;
   max-width: 100%;
 }
-.fp-month-nums strong.fp-amt-debt { color: #ef4444; }
-.fp-month-nums strong.fp-amt-paid { color: #22c55e; }
+.fp-month-nums strong.fp-amt-debt { color: var(--fp-debt); }
+.fp-month-nums strong.fp-amt-paid { color: var(--fp-received); }
 .fp-chart { height: clamp(140px, 28vw, 160px); min-width: 0; }
 .fp-chart-desk { display: none; padding: 14px; }
 .fp-only-desk { display: none; }
