@@ -39,7 +39,7 @@ describe('linked customer visibility', () => {
     const [sql, params] = queryMock.mock.calls[0];
     expect(sql).toContain('(c.owner_user_id = $1 OR c.linked_user_id = $1)');
     expect(sql).toContain("CASE WHEN c.owner_user_id = $1 THEN c.notes ELSE '[]'::jsonb END AS notes");
-    expect(sql).toContain("FILTER (WHERE t.status = 'CONFIRMED' AND t.deleted_at IS NULL)");
+    expect(sql).toContain("FILTER (WHERE t.status IN ('CONFIRMED', 'PENDING') AND t.deleted_at IS NULL)");
     expect(sql).toContain('GROUP BY c.id');
     expect(sql).toContain('AS is_counterpart');
     expect(params).toEqual(['invitee-1']);

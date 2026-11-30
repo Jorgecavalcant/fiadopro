@@ -23,10 +23,11 @@ const rows: LedgerTx[] = [
 ];
 
 describe('período do extrato', () => {
-  it('soma só o confirmado e bate com o acumulado do gráfico', () => {
+  it('soma confirmado e pendente e bate com o acumulado do gráfico', () => {
     const until = day('2026-10-05', 23);
     const sums = sumConfirmed(rows, { to: until });
     const chart = cumulativeThrough(rows, until);
+    expect(sums.debt).toBe(150);
     expect(chart.Offered).toBe(sums.debt);
     expect(chart.Received).toBe(sums.payment);
     expect(sums).toEqual({ debt: 150, payment: 40, refund: 10, abatement: 15 });
@@ -43,8 +44,8 @@ describe('período do extrato', () => {
     const range = periodRange('month', now);
     const month = sumConfirmed(rows, range);
     const all = sumConfirmed(rows, { to: now });
-    expect(month.debt).toBe(100);
-    expect(all.debt).toBe(150);
+    expect(month.debt).toBe(1099);
+    expect(all.debt).toBe(1149);
     expect(cumulativeThrough(rows, now).Offered).toBe(all.debt);
   });
 
@@ -63,9 +64,9 @@ describe('período do extrato', () => {
       { customerId: 'a', type: 'PAYMENT', amount: 999, status: 'PENDING', timestamp: now },
       { customerId: 'b', type: 'DEBT', amount: 200, status: 'CONFIRMED', timestamp: now },
     ];
-    expect(sumConfirmed(txs).payment).toBe(170);
+    expect(sumConfirmed(txs).payment).toBe(1169);
     expect(sumConfirmedPaymentsByCustomer(txs)).toEqual([
-      { customerId: 'a', total: 120 },
+      { customerId: 'a', total: 1119 },
       { customerId: 'b', total: 50 },
     ]);
   });

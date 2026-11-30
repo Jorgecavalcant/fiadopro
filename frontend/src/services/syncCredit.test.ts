@@ -54,12 +54,13 @@ describe('fila quando o pagamento vira crédito', () => {
           success: true,
           transaction: { id: debt.id, status: 'CONFIRMED' },
         }),
-      );
+      )
+      .mockReturnValueOnce(jsonResponse(200, { success: true, customers: [] }));
 
     await pushLocalChanges([], [payment, debt], () => undefined, (id) => asked.push(id));
 
     expect(asked).toEqual([payment.id]);
-    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(mockFetch).toHaveBeenCalledTimes(3);
     const firstBody = JSON.parse(String(mockFetch.mock.calls[0][1].body)) as {
       confirmCredit?: boolean;
     };
@@ -79,7 +80,7 @@ describe('fila quando o pagamento vira crédito', () => {
         success: true,
         transaction: { id: payment.id, status: 'CONFIRMED' },
       }),
-    );
+    ).mockReturnValueOnce(jsonResponse(200, { success: true, customers: [] }));
     const asked: string[] = [];
     await pushLocalChanges([], [payment], () => undefined, (id) => asked.push(id));
     expect(asked).toEqual([]);

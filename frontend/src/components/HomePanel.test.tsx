@@ -144,7 +144,7 @@ describe('início', () => {
     expect(onOverdue).toHaveBeenCalledTimes(1);
   });
 
-  it('Recebi usa a soma de pagamentos confirmados (ignora pendente e dívida)', () => {
+  it('Recebi usa pagamentos confirmados e pendentes (ignora somente outros tipos)', () => {
     const now = Date.now();
     const receivedTotal = sumConfirmed([
       { type: 'PAYMENT', amount: 100, status: 'CONFIRMED', timestamp: now },
@@ -152,7 +152,7 @@ describe('início', () => {
       { type: 'PAYMENT', amount: 999, status: 'PENDING', timestamp: now },
       { type: 'DEBT', amount: 200, status: 'CONFIRMED', timestamp: now },
     ]).payment;
-    expect(receivedTotal).toBe(150);
+    expect(receivedTotal).toBe(1149);
   });
 
   it('resumo do mês usa Recebi e mantém Me devem / Falta receber', async () => {

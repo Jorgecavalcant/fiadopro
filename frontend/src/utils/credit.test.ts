@@ -108,6 +108,27 @@ describe('computeRawBalance', () => {
     ])).toBe(-20);
   });
 
+  it('inclui pendentes e exclui recusados e cancelados do saldo', () => {
+    expect(computeRawBalance([
+      tx({ type: 'DEBT', amount: 100, status: 'PENDING' }),
+      tx({ type: 'PAYMENT', amount: 25, status: 'CONFIRMED' }),
+      tx({ type: 'DEBT', amount: 300, status: 'REJECTED' }),
+      tx({ type: 'DEBT', amount: 400, status: 'CANCELLED' }),
+    ])).toBe(75);
+  });
+
+  it('agrega mais de 500 lançamentos em centavos com os dois status ativos', () => {
+    const ledger = Array.from({ length: 600 }, (_, index) =>
+      tx({
+        id: `bulk-${index}`,
+        type: index % 2 === 0 ? 'DEBT' : 'PAYMENT',
+        amount: 0.1,
+        status: index % 3 === 0 ? 'PENDING' : 'CONFIRMED',
+      }),
+    );
+    expect(computeRawBalance(ledger)).toBe(0);
+  });
+
   it('retorna 0 para lista vazia', () => {
     expect(computeRawBalance([])).toBe(0);
   });

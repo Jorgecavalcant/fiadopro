@@ -380,6 +380,7 @@ export async function bootstrapSync(
 }
 
 export type StatusPatch = { id: string; status: Transaction['status'] };
+export type BalancePatch = { id: string; balance: number };
 
 /**
  * Push por diff imediato, com execuções serializadas. Cria/atualiza no servidor o que mudou
@@ -393,6 +394,7 @@ export function schedulePush(
   onStatusFromServer: (patches: StatusPatch[]) => void,
   onCreditNeeded?: (transactionId: string) => void,
   onDuplicatePhone?: (notice: { id: string; message: string }) => void,
+  onBalancesFromServer?: (patches: BalancePatch[]) => void,
 ): void {
   if (!loggedIn) return;
   if (pushTimer) clearTimeout(pushTimer);
@@ -405,6 +407,7 @@ export function schedulePush(
         onStatusFromServer,
         onCreditNeeded,
         onDuplicatePhone,
+        onBalancesFromServer,
         generation,
       );
     pushQueue = pushQueue
@@ -481,9 +484,11 @@ export async function pushLocalChanges(
   onStatusFromServer: (patches: StatusPatch[]) => void,
   onCreditNeeded?: (transactionId: string) => void,
   onDuplicatePhone?: (notice: { id: string; message: string }) => void,
+  onBalancesFromServer?: (patches: BalancePatch[]) => void,
   generation = syncGeneration,
 ): Promise<void> {
   const patches: StatusPatch[] = [];
+  let transactionsChanged = false;
 
   for (const c of customers) {
     if (generation !== syncGeneration) return;
@@ -520,7 +525,9 @@ export async function pushLocalChanges(
     if (generation !== syncGeneration) return;
     if (!liveCustomerIds.has(id)) {
       const result = await jsonFetch(`/customers/${id}`, { method: 'DELETE' });
-      if (result) shadowCustomers.delete(id);
+      if (result) {
+        shadowCustomers.delete(id);
+      }
     }
   }
 
@@ -543,6 +550,7 @@ export async function pushLocalChanges(
         continue;
       }
       if (!sent.ok || !sent.data) continue;
+      transactionsChanged = true;
       waitingCredit.delete(t.id);
       shadowTransactions.set(t.id, fp);
       const serverTx = sent.data.transaction as ServerTransaction | undefined;
@@ -558,6 +566,7 @@ export async function pushLocalChanges(
     });
     if (generation !== syncGeneration) return;
     if (result) {
+      transactionsChanged = true;
       waitingCredit.delete(t.id);
       shadowTransactions.set(t.id, fp);
       const serverTx = result.transaction as ServerTransaction | undefined;
@@ -573,11 +582,24 @@ export async function pushLocalChanges(
     if (generation !== syncGeneration) return;
     if (!liveTransactionIds.has(id)) {
       const result = await jsonFetch(`/transactions/${id}`, { method: 'DELETE' });
-      if (result) shadowTransactions.delete(id);
+      if (result) {
+        transactionsChanged = true;
+        shadowTransactions.delete(id);
+      }
     }
   }
 
   if (generation === syncGeneration && patches.length > 0) onStatusFromServer(patches);
+  if (generation === syncGeneration && transactionsChanged) {
+    const data = await jsonFetch('/customers');
+    if (generation !== syncGeneration || !data || !Array.isArray(data.customers)) return;
+    onBalancesFromServer?.(
+      (data.customers as ServerCustomer[]).map((customer) => ({
+        id: customer.id,
+        balance: Number(customer.balance ?? 0),
+      })),
+    );
+  }
 }
 
 /** Zera o estado de sync (logout). */

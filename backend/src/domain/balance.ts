@@ -18,6 +18,9 @@
 export interface LedgerEntry {
   type: string;
   amount: number;
+  status?: string;
+  deletedAt?: unknown;
+  deleted_at?: unknown;
 }
 
 /** 1 aumenta o saldo. -1 diminui. Tipo desconhecido não mexe no saldo. */
@@ -29,7 +32,13 @@ export function balanceSign(type: string): number {
 
 export function computeRawBalance(entries: LedgerEntry[]): number {
   const cents = entries.reduce(
-    (total, entry) => total + balanceSign(entry.type) * Math.round(entry.amount * 100),
+    (total, entry) => {
+      const deleted = entry.deletedAt != null || entry.deleted_at != null;
+      if (deleted || (entry.status && !['CONFIRMED', 'PENDING'].includes(entry.status))) {
+        return total;
+      }
+      return total + balanceSign(entry.type) * Math.round(entry.amount * 100);
+    },
     0,
   );
   return cents / 100;
@@ -41,14 +50,17 @@ export function paymentLeavesCredit(balance: number, amount: number): boolean {
 }
 
 /**
- * Expressão SQL do saldo confirmado. O prefixo é o alias da tabela, com ponto.
- * Exemplo: confirmedBalanceExpr('t.')
+ * Expressão SQL do saldo canônico. O prefixo é o alias da tabela, com ponto.
+ * Exemplo: canonicalBalanceExpr('t.')
  */
-export function confirmedBalanceExpr(prefix = ''): string {
+export function canonicalBalanceExpr(prefix = ''): string {
   return `COALESCE(SUM(CASE
     WHEN ${prefix}type = 'DEBT' THEN ${prefix}amount
     WHEN ${prefix}type = 'REFUND' THEN ${prefix}amount
     WHEN ${prefix}type IN ('PAYMENT', 'ABATIMENTO') THEN -${prefix}amount
     ELSE 0
-  END) FILTER (WHERE ${prefix}status = 'CONFIRMED' AND ${prefix}deleted_at IS NULL), 0)`;
+  END) FILTER (WHERE ${prefix}status IN ('CONFIRMED', 'PENDING') AND ${prefix}deleted_at IS NULL), 0)`;
 }
+
+/** @deprecated Use canonicalBalanceExpr for the confirmed + pending ledger. */
+export const confirmedBalanceExpr = canonicalBalanceExpr;

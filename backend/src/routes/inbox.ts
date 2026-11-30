@@ -109,7 +109,7 @@ router.get('/inbox/sent', async (req: AuthRequest, res: Response, next: NextFunc
 
 /**
  * GET /api/counterpart — minha visão como CLIENTE: saldo a pagar/receber
- * por comerciante, calculado só com lançamentos CONFIRMED.
+ * por comerciante, calculado com lançamentos CONFIRMED e PENDING.
  */
 router.get('/counterpart', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
@@ -121,7 +121,7 @@ router.get('/counterpart', async (req: AuthRequest, res: Response, next: NextFun
               c.id AS customer_id,
               ${confirmedBalanceExpr('t.')} AS balance,
               COUNT(*) FILTER (WHERE t.status = 'PENDING' AND t.deleted_at IS NULL)  AS pending_count,
-              COUNT(*) FILTER (WHERE t.status = 'CONFIRMED' AND t.deleted_at IS NULL) AS confirmed_count,
+              COUNT(*) FILTER (WHERE t.status IN ('CONFIRMED', 'PENDING') AND t.deleted_at IS NULL) AS confirmed_count,
               MAX(t.occurred_at) FILTER (WHERE t.deleted_at IS NULL) AS last_activity,
               BOOL_OR(o.deleted_at IS NOT NULL AND o.purge_completed_at IS NULL) AS owner_closed
          FROM customers c
