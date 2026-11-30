@@ -3,7 +3,6 @@ import {
   computeItemPrice,
   canSelectSplitParticipant,
   hasValidSplitParticipants,
-  getNewSplitCustomerNames,
   findSplitCustomerId,
   getItemQuantity,
   getItemUnitPrice,
@@ -33,15 +32,15 @@ describe('participantes do rateio', () => {
     expect(canSelectSplitParticipant('José Silva', ['Ana'])).toBe(true);
     expect(canSelectSplitParticipant('JOSE SILVA', ['José Silva'])).toBe(false);
     expect(canSelectSplitParticipant('   ', [])).toBe(false);
-    expect(hasValidSplitParticipants([{ name: 'Ana' }])).toBe(true);
-    expect(hasValidSplitParticipants([{ name: 'Nome livre' }])).toBe(true);
-    expect(hasValidSplitParticipants([{ name: 'Ana' }, { name: 'ANA' }])).toBe(false);
+    expect(hasValidSplitParticipants([{ name: 'Ana' }], ['Ana'])).toBe(true);
+    expect(hasValidSplitParticipants([{ name: 'Nome livre' }], ['Ana'])).toBe(false);
+    expect(hasValidSplitParticipants([{ name: 'Ana' }, { name: 'ANA' }], ['Ana'])).toBe(false);
   });
 
-  it('permite nome livre e prepara só clientes novos, sem duplicar nomes existentes', () => {
-    const participants = [{ name: ' José Silva ' }, { name: 'ANA' }, { name: 'Pessoa Nova' }];
-    expect(hasValidSplitParticipants(participants)).toBe(true);
-    expect(getNewSplitCustomerNames(participants, ['Ana', 'José Silva'])).toEqual(['Pessoa Nova']);
+  it('só confirma participantes selecionados da lista de clientes', () => {
+    const participants = [{ name: 'José Silva' }, { name: 'Ana' }];
+    expect(hasValidSplitParticipants(participants, ['José Silva', 'Ana'])).toBe(true);
+    expect(hasValidSplitParticipants([{ name: 'Pessoa Nova' }], ['Ana'])).toBe(false);
     expect(findSplitCustomerId('ana', [{ id: 'ana-id', name: 'Ana' }])).toBe('ana-id');
     expect(findSplitCustomerId('ana', [{ id: 'ana-id', name: 'Ana', isActive: false }])).toBeUndefined();
   });

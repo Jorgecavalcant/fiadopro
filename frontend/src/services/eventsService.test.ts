@@ -8,6 +8,7 @@ import {
   pendingEventsKey,
   reconcileServerEvents,
   savePendingEvents,
+  shouldCreateEvent,
 } from './eventsService';
 import type { BillEvent } from '../types';
 
@@ -36,17 +37,40 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('fila de eventos', () => {
-  it('preserva rascunho inválido para edição e não tenta enviá-lo', async () => {
-    savePendingEvents('u1', [{ ...event(), items: [{ id: 'i1', name: '', price: 1 }] }]);
+  it('descarta rascunho inválido da fila sem tentar enviá-lo', async () => {
+    storage.set(pendingEventsKey('u1'), JSON.stringify([{ ...event(), items: [{ id: 'i1', name: '', price: 1 }] }]));
     const fetchMock = vi.fn().mockResolvedValue(response(200, { success: true, events: [] }));
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(migrateUserEvents('u1', [])).resolves.toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][1]?.method).toBeUndefined();
-    expect(JSON.parse(storage.get(pendingEventsKey('u1'))!)).toHaveLength(1);
+    expect(storage.has(pendingEventsKey('u1'))).toBe(false);
     expect(storage.get(migratedEventsKey('u1'))).toBe('1');
-    expect(reconcileServerEvents(JSON.parse(storage.get(pendingEventsKey('u1'))!), [event('versão nova')])[0].name).toBe('versão nova');
+    expect(reconcileServerEvents([], [event('versão nova')])[0].name).toBe('versão nova');
+  });
+
+  it('remove rascunhos inválidos antigos da fila quando a versão mais nova existe no servidor', async () => {
+    const invalid = { ...event('rascunho antigo'), items: [{ id: 'i1', name: '', price: 1 }] };
+    storage.set(pendingEventsKey('u1'), JSON.stringify([invalid]));
+    storage.set(migratedEventsKey('u1'), '1');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(200, { success: true, events: [event('versão do servidor')] })));
+
+    await expect(loadUserEvents('u1', [])).resolves.toEqual([event('versão do servidor')]);
+    expect(storage.has(pendingEventsKey('u1'))).toBe(false);
+  });
+
+  it('não grava eventos inválidos na fila de sincronização', () => {
+    const invalid = { ...event(), items: [{ id: 'i1', name: '', price: 1 }] };
+    savePendingEvents('u1', [invalid]);
+    expect(storage.has(pendingEventsKey('u1'))).toBe(false);
+  });
+
+  it('atualiza evento salvo depois de uma edição inválida; cria só rascunho novo', () => {
+    const invalidNewEvents = new Set(['new-event']);
+    expect(shouldCreateEvent('existing-event', false, invalidNewEvents)).toBe(false);
+    expect(shouldCreateEvent('new-event', false, invalidNewEvents)).toBe(true);
+    expect(shouldCreateEvent('new-event', true, new Set())).toBe(true);
   });
 
   it('remove da fila um erro 4xx definitivo, sem reenvio em aberturas futuras', async () => {

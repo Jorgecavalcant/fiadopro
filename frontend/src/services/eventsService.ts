@@ -53,6 +53,14 @@ export function isValidBillEvent(event: BillEvent): boolean {
     (event.splitDirty === undefined || typeof event.splitDirty === 'boolean');
 }
 
+export function shouldCreateEvent(
+  eventId: string,
+  isNew: boolean,
+  invalidNewEventIds: ReadonlySet<string>,
+): boolean {
+  return isNew || invalidNewEventIds.has(eventId);
+}
+
 export const listEvents = async (): Promise<BillEvent[]> => {
   const data = await request<{ events: BillEvent[] }>('/events');
   return data.events;
@@ -61,10 +69,10 @@ export async function loadUserEvents(userId: string, localEvents: BillEvent[]): 
   const migrated = await migrateUserEvents(userId, localEvents);
   await flushPendingEventDeletes(userId);
   const serverEvents = await listEvents();
-  const pending = readPendingEvents(userId);
+  const pending = readPendingEvents(userId).filter(isValidBillEvent);
   return migrated
-    ? reconcileServerEvents(pending.filter((event) => !isValidBillEvent(event)), serverEvents)
-    : reconcileServerEvents([...localEvents, ...pending], serverEvents);
+    ? reconcileServerEvents([], serverEvents)
+    : reconcileServerEvents([...localEvents.filter(isValidBillEvent), ...pending], serverEvents);
 }
 export const createEvent = (event: BillEvent) => request<{ event: BillEvent }>('/events', { method: 'POST', body: JSON.stringify(event) });
 export const updateEvent = (event: BillEvent) => request<{ event: BillEvent }>(`/events/${encodeURIComponent(event.id)}`, { method: 'PUT', body: JSON.stringify(event) });
@@ -78,7 +86,12 @@ export function readPendingEvents(userId: string): BillEvent[] {
   } catch { return []; }
 }
 export function savePendingEvents(userId: string, events: BillEvent[]): void {
-  localStorage.setItem(pendingEventsKey(userId), JSON.stringify(events));
+  const valid = events.filter(isValidBillEvent);
+  if (valid.length === 0) {
+    localStorage.removeItem(pendingEventsKey(userId));
+    return;
+  }
+  localStorage.setItem(pendingEventsKey(userId), JSON.stringify(valid));
 }
 export async function flushPendingEventDeletes(userId: string): Promise<void> {
   let ids: string[] = [];
@@ -101,16 +114,12 @@ export async function migrateUserEvents(userId: string, localEvents: BillEvent[]
   const shouldImport = !alreadyMigrated || pending.length > 0;
   if (!shouldImport) return true;
   const pendingById = new Map(pending.filter(isValidBillEvent).map((event) => [event.id, event]));
-  const invalidDrafts = [...localEvents, ...pending].filter((event) => !isValidBillEvent(event));
   const initialImport = alreadyMigrated
     ? []
     : [...new Map(localEvents.filter(isValidBillEvent).filter((event) => !pendingById.has(event.id)).map((event) => [event.id, event])).values()];
   const serverEvents = await listEvents().catch(() => null);
-  const invalidDraftsToKeep = invalidDrafts.filter(
-    (event) => !serverEvents?.some((server) => server.id === event.id),
-  );
   if (!serverEvents) {
-    savePendingEvents(userId, [...pendingById.values(), ...initialImport, ...invalidDraftsToKeep]);
+    savePendingEvents(userId, [...pendingById.values(), ...initialImport]);
     return false;
   }
 
@@ -140,8 +149,8 @@ export async function migrateUserEvents(userId: string, localEvents: BillEvent[]
   }
 
   localStorage.setItem(flag, '1');
-  if (retry.length > 0 || invalidDraftsToKeep.length > 0) {
-    savePendingEvents(userId, [...retry, ...invalidDraftsToKeep]);
+  if (retry.length > 0) {
+    savePendingEvents(userId, retry);
   }
   else localStorage.removeItem(pendingEventsKey(userId));
   return retry.length === 0;

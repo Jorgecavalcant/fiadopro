@@ -85,6 +85,7 @@ import { cumulativeThrough, periodRange, periodToReceive, sumConfirmed, sumConfi
 import { showQuickFab } from './utils/quickFab';
 import { persistCache } from './utils/persistCache';
 import { formatPhoneDisplay } from './utils/formatPhoneDisplay';
+import { SplitItemNameInput, SplitItemPriceInput, SplitItemQuantityInput } from './components/SplitItemFields';
 import { attentionItems } from './utils/attention';
 import CurrencyInput from './components/CurrencyInput';
 import BrDateField from './components/BrDateField';
@@ -114,7 +115,7 @@ import { matchesCustomerSearch, normalizeCustomerSearch } from './utils/customer
 import { customerNameError as validateCustomerName, customerPhoneError } from './utils/customerFormValidation';
 import { initialInvoiceReviewState, invoiceReviewReducer } from './utils/invoiceReview';
 import { mapAuthUser } from './services/sessionUser';
-import { createEvent, updateEvent, deleteEvent, loadUserEvents, migrateUserEvents, readPendingEvents, savePendingEvents } from './services/eventsService';
+import { createEvent, updateEvent, deleteEvent, isDefinitiveEventError, isValidBillEvent, loadUserEvents, migrateUserEvents, readPendingEvents, savePendingEvents, shouldCreateEvent } from './services/eventsService';
 import { canShowCheckout } from './utils/androidStore';
 import {
   DuplicateCustomerNotice,
@@ -133,7 +134,6 @@ import {
   resendTransaction,
   cancelTransaction,
   saveCustomerToServer,
-  resolveSplitParticipants,
   updateCustomerActiveStatus,
   confirmSplitAtomically,
 } from './services/syncService';
@@ -1420,17 +1420,17 @@ const EventDetailView = ({
     if (confirmSplitInFlight.current) return;
     confirmSplitInFlight.current = true;
     setConfirmSplitBusy(true);
-    const finalParticipants = event.participants.map((participant: Participant) => ({
-      ...participant,
-      name: participant.isOwner
-        ? participant.name
-        : (participantSearch[participant.id] ?? participant.name).trim(),
-    }));
-    if (!hasValidSplitParticipants(finalParticipants)) {
+    const finalParticipants = event.participants;
+    const hasUnselectedParticipantSearch = finalParticipants.some((participant: Participant) => {
+      if (participant.isOwner || participantSearch[participant.id] === undefined) return false;
+      return findSplitCustomerId(participantSearch[participant.id], customers) !== findSplitCustomerId(participant.name, customers);
+    });
+    const activeCustomers = customers.filter((customer: Customer) => customer.isActive !== false);
+    if (hasUnselectedParticipantSearch || !hasValidSplitParticipants(finalParticipants, activeCustomers.map((customer: Customer) => customer.name))) {
       setConfirmSplit(false);
       confirmSplitInFlight.current = false;
       setConfirmSplitBusy(false);
-      showToast('Informe um nome diferente para cada participante.');
+      showToast('Escolha cada participante na lista de clientes e use nomes diferentes.');
       return;
     }
     const participantCeiling = Number(maxParticipantsPerEvent);
@@ -1441,22 +1441,11 @@ const EventDetailView = ({
       onParticipantsLimit?.();
       return;
     }
-    const namesToResolve: string[] = [...new Set<string>(finalParticipants.filter((participant: Participant) => !participant.isOwner).map((participant: Participant) => participant.name.trim().replace(/\s+/g, ' ')))];
-    const namesToCreate = namesToResolve.filter((name) => !findSplitCustomerId(name, customers));
-    const result = namesToCreate.length > 0 ? await resolveSplitParticipants(namesToCreate, event.id) : { customers: [] };
-    if (!result.customers) {
-      setConfirmSplit(false);
-      confirmSplitInFlight.current = false;
-      setConfirmSplitBusy(false);
-      showToast(result.error || 'Não foi possível salvar os participantes.');
-      return;
-    }
-    const resolvedCustomers = [...customers];
-    for (const { customer } of result.customers) {
-      if (!resolvedCustomers.some((current: Customer) => current.id === customer.id)) resolvedCustomers.push(customer);
-    }
-    const newCustomers = resolvedCustomers.filter((customer) => !customers.some((current: Customer) => current.id === customer.id));
+    const resolvedCustomers = customers;
     const resolvedEvent = { ...event, participants: finalParticipants };
+    setParticipantSearch({});
+    setEvents((previous: BillEvent[]) => previous.map((current) => current.id === event.id ? resolvedEvent : current));
+    setConfirmSplit(false);
     const chosenDue = brDateInputToTimestamp(splitDueDate);
     const wasAlreadyConfirmed = event.isCompleted;
     // Um item por participante com valor a pagar — usado por planEventSplitRecords para
@@ -1523,7 +1512,7 @@ const EventDetailView = ({
     const syncError = await confirmSplitAtomically({
       eventId: event.id,
       event: { ...resolvedEvent, isCompleted: true, splitDirty: false },
-      customers: newCustomers,
+      customers: [],
       creates: createdTransactions.map((transaction) => ({
         id: transaction.id,
         customerName: resolvedCustomers.find((customer: Customer) => customer.id === transaction.customerId)?.name ?? '',
@@ -1548,7 +1537,6 @@ const EventDetailView = ({
       return;
     }
     setParticipantSearch({});
-    setCustomers((previous: Customer[]) => [...previous, ...newCustomers.filter((customer) => !previous.some((current) => findSplitCustomerId(customer.name, [current])))]);
     setEvents((previous: BillEvent[]) => previous.map((current) => current.id === event.id ? { ...resolvedEvent, isCompleted: true, splitDirty: false } : current));
     setConfirmSplit(false);
 
@@ -1771,17 +1759,17 @@ const EventDetailView = ({
                 return (
                   <div key={item.id} className="fp-item-row">
                     <div className="flex gap-3">
-                      <input
+                      <SplitItemNameInput
                         ref={(el) => {
                           if (el) itemRefs.current.set(item.id, el);
                           else itemRefs.current.delete(item.id);
                         }}
                         value={item.name}
-                        onChange={(e) =>
+                        onCommit={(name) =>
                           updateEventContent((ev: BillEvent) => ({
                             ...ev,
                             items: ev.items.map((i: any) =>
-                              i.id === item.id ? { ...i, name: e.target.value } : i,
+                              i.id === item.id ? { ...i, name } : i,
                             ),
                           }))
                         }
@@ -1805,13 +1793,12 @@ const EventDetailView = ({
                         <label className="fp-label">
                           {t.quantity}
                         </label>
-                        <input
+                        <SplitItemQuantityInput
                           type="number"
                           step="1"
                           min="0"
-                          value={quantity === 0 ? '' : quantity}
-                          onChange={(e) => {
-                            const newQuantity = parseFloat(e.target.value) || 0;
+                          value={quantity}
+                          onCommit={(newQuantity) => {
                             updateEventContent((ev: BillEvent) => ({
                               ...ev,
                               items: ev.items.map((i: any) =>
@@ -1838,11 +1825,10 @@ const EventDetailView = ({
                         <label className="fp-label">
                           {t.unitPrice}
                         </label>
-                        <CurrencyInput
+                        <SplitItemPriceInput
                           aria-label={t.unitPrice}
-                          value={unitPrice === 0 ? null : unitPrice}
-                          onChange={(next) => {
-                            const newUnitPrice = next ?? 0;
+                          value={unitPrice}
+                          onCommit={(newUnitPrice) => {
                             updateEventContent((ev: BillEvent) => ({
                               ...ev,
                               items: ev.items.map((i: any) =>
@@ -1938,13 +1924,14 @@ const EventDetailView = ({
                       aria-label="Buscar cliente para adicionar"
                       value={addingParticipantSearch}
                       onChange={(e) => setAddingParticipantSearch(e.target.value)}
-                      placeholder="Buscar cliente ou digitar nome"
+                      placeholder="Buscar cliente por nome, telefone ou e-mail"
                       className="w-full min-h-11 px-3 rounded-xl border border-slate-300"
                     />
                     <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white">
                       {customers
+                        .filter((customer: Customer) => customer.isActive !== false)
                         .filter((customer: Customer) =>
-                          normalizeCustomerSearch(customer.name).includes(normalizeCustomerSearch(addingParticipantSearch)) &&
+                          matchesCustomerSearch(customer, addingParticipantSearch) &&
                           canSelectSplitParticipant(customer.name, event.participants.map((participant: Participant) => participant.name),
                           ),
                         )
@@ -1966,16 +1953,8 @@ const EventDetailView = ({
                             {customer.name}
                           </button>
                         ))}
-                      {addingParticipantSearch.trim() && canSelectSplitParticipant(addingParticipantSearch, event.participants.map((participant: Participant) => participant.name)) && !customers.some((customer: Customer) => findSplitCustomerId(addingParticipantSearch, [customer])) && (
-                        <button type="button" className="block min-h-11 w-full px-4 py-2 text-left text-slate-700 hover:bg-slate-50" onClick={() => {
-                          const newParticipantId = generateId();
-                          const name = addingParticipantSearch.trim().replace(/\s+/g, ' ');
-                          updateEventContent((ev: BillEvent) => ({ ...ev, participants: [...ev.participants, { id: newParticipantId, name, itemIds: [] }] }));
-                          setAddingParticipantSearch(null);
-                          setLastAddedParticipantId(newParticipantId);
-                        }}>Adicionar “{addingParticipantSearch.trim()}”</button>
-                      )}
-                      {!addingParticipantSearch.trim() && customers.length === 0 && <p className="px-4 py-3 text-sm text-slate-600">Digite o nome da pessoa para adicionar.</p>}
+                      {addingParticipantSearch.trim() && customers.filter((customer: Customer) => customer.isActive !== false && matchesCustomerSearch(customer, addingParticipantSearch)).length === 0 && <p className="px-4 py-3 text-sm text-slate-600">Nenhum cliente encontrado. Cadastre ou reative a pessoa em Clientes antes de adicioná-la.</p>}
+                      {!addingParticipantSearch.trim() && customers.length === 0 && <p className="px-4 py-3 text-sm text-slate-600">Cadastre um cliente antes de adicioná-lo à divisão.</p>}
                     </div>
                   </div>
                 )}
@@ -2049,10 +2028,10 @@ const EventDetailView = ({
                           const query = normalizeCustomerSearch(participantSearch[p.id] || '');
                           const filtered = customers.filter(
                             (c: any) =>
-                              normalizeCustomerSearch(c.name).includes(query) &&
+                              c.isActive !== false &&
+                              matchesCustomerSearch(c, query) &&
                               canSelectSplitParticipant(c.name, event.participants.filter((par: any) => par.id !== p.id).map((par: any) => par.name)),
                           );
-                          if (filtered.length === 0) return null;
                           return (
                             <div
                               style={{
@@ -2076,18 +2055,12 @@ const EventDetailView = ({
                                   type="button"
                                   onMouseDown={(e) => e.preventDefault()}
                                   onClick={() => {
-                                    setEvents((prev: any) =>
-                                      prev.map((ev: any) =>
-                                        ev.id === event.id
-                                          ? {
-                                              ...ev,
-                                              participants: ev.participants.map((par: any) =>
-                                                par.id === p.id ? { ...par, name: c.name } : par,
-                                              ),
-                                            }
-                                          : ev,
+                                    updateEventContent((ev: BillEvent) => ({
+                                      ...ev,
+                                      participants: ev.participants.map((participant) =>
+                                        participant.id === p.id ? { ...participant, name: c.name } : participant,
                                       ),
-                                    );
+                                    }));
                                     setParticipantSearch((prev) => ({ ...prev, [p.id]: c.name }));
                                     setParticipantDropdown(null);
                                   }}
@@ -2117,13 +2090,11 @@ const EventDetailView = ({
                                   )}
                                 </button>
                               ))}
-                              {participantSearch[p.id]?.trim() && !customers.some((c: Customer) => findSplitCustomerId(participantSearch[p.id], [c])) && (
-                                <button type="button" className="block min-h-11 w-full px-4 py-2 text-left hover:bg-slate-50" onMouseDown={(e) => e.preventDefault()} onClick={() => {
-                                  const name = participantSearch[p.id].trim().replace(/\s+/g, ' ');
-                                  setEvents((previous: BillEvent[]) => previous.map((current) => current.id === event.id ? { ...current, participants: current.participants.map((person) => person.id === p.id ? { ...person, name } : person) } : current));
-                                  setParticipantSearch((previous) => ({ ...previous, [p.id]: name }));
-                                  setParticipantDropdown(null);
-                                }}>Usar “{participantSearch[p.id].trim()}”</button>
+                              {query.trim() && filtered.length === 0 && (
+                                <p className="px-4 py-3 text-sm text-slate-600">Nenhum cliente ativo encontrado. Reative o cliente em Clientes para adicioná-lo.</p>
+                              )}
+                              {participantSearch[p.id]?.trim() && filtered.length === 0 && (
+                                <p className="px-4 py-3 text-sm text-slate-600">Nenhum cliente encontrado. Escolha uma pessoa cadastrada.</p>
                               )}
                             </div>
                           );
@@ -3413,6 +3384,7 @@ const App: React.FC = () => {
   const eventWritesRef = useRef<Promise<unknown>[]>([]);
   const eventsWriterRef = useRef<(event: BillEvent, isNew?: boolean) => Promise<void>>();
   const eventWriteByIdRef = useRef(new Map<string, Promise<unknown>>());
+  const invalidNewEventIdsRef = useRef(new Set<string>());
   const eventsUserRef = useRef<string | null>(null);
   const suppressEventWritesRef = useRef(false);
   const setEvents = useCallback<React.Dispatch<React.SetStateAction<BillEvent[]>>>((action) => {
@@ -3572,11 +3544,22 @@ const App: React.FC = () => {
 
   const persistEvent = useCallback(async (event: BillEvent, isNew = false) => {
     if (!user) return;
+    if (!isValidBillEvent(event)) {
+      if (isNew) invalidNewEventIdsRef.current.add(event.id);
+      savePendingEvents(user.id, readPendingEvents(user.id).filter((item) => item.id !== event.id));
+      return;
+    }
     try {
-      const saved = isNew ? await createEvent(event) : await updateEvent(event);
+      const createNewEvent = shouldCreateEvent(event.id, isNew, invalidNewEventIdsRef.current);
+      const saved = createNewEvent ? await createEvent(event) : await updateEvent(event);
+      invalidNewEventIdsRef.current.delete(event.id);
       setEventsState((current) => current.map((item) => item.id === event.id ? saved.event : item));
       eventsRef.current = eventsRef.current.map((item) => item.id === event.id ? saved.event : item);
-    } catch {
+    } catch (error) {
+      if (isDefinitiveEventError(error)) {
+        savePendingEvents(user.id, readPendingEvents(user.id).filter((item) => item.id !== event.id));
+        return;
+      }
       savePendingEvents(user.id, [...readPendingEvents(user.id).filter((item) => item.id !== event.id), event]);
       showToast('Não foi possível salvar o evento. Tente de novo.');
     }
@@ -4296,7 +4279,6 @@ const App: React.FC = () => {
       }
     }
     savingTransactionRef.current = true;
-    setSavingTransaction(true);
     try {
       let creditConfirmed = false;
       if (transactionType === 'PAYMENT') {
@@ -4317,6 +4299,7 @@ const App: React.FC = () => {
           }
         }
       }
+      setSavingTransaction(true);
       const method = formData.get('paymentMethod') as PaymentMethod;
       const dueDate = dueDateInput;
       const eventId = formData.get('eventId') as string;
