@@ -7,10 +7,10 @@ export function balanceDirection(
   formatCurrency: (value: number) => string,
 ): { text: string; color: string } {
   if (rawBalance > 0) {
-    return { text: `Me devem ${formatCurrency(rawBalance)}`, color: '#8E1414' };
+    return { text: `Me devem ${formatCurrency(rawBalance)}`, color: 'var(--fp-debt)' };
   }
   if (rawBalance < 0) {
-    return { text: `Você deve ${formatCurrency(Math.abs(rawBalance))}`, color: '#0B5C38' };
+    return { text: `Você deve ${formatCurrency(Math.abs(rawBalance))}`, color: 'var(--fp-received)' };
   }
   return { text: 'Em dia', color: '#3A4250' };
 }
@@ -20,10 +20,10 @@ export function counterpartBalanceDirection(
   formatCurrency: (value: number) => string,
 ): { text: string; color: string } {
   if (rawBalance > 0) {
-    return { text: `Você deve ${formatCurrency(rawBalance)}`, color: '#8E1414' };
+    return { text: `Você deve ${formatCurrency(rawBalance)}`, color: 'var(--fp-debt)' };
   }
   if (rawBalance < 0) {
-    return { text: `Você tem crédito ${formatCurrency(Math.abs(rawBalance))}`, color: '#0B5C38' };
+    return { text: `Você tem crédito ${formatCurrency(Math.abs(rawBalance))}`, color: 'var(--fp-received)' };
   }
   return { text: 'Em dia', color: '#3A4250' };
 }

@@ -2596,8 +2596,8 @@ const CustomerDetailView = ({
 
   const handlePrintStatement = () => {
     const typeLabel = (type: string) => {
-      if (type === 'DEBT') return { label: 'Débito', color: '#DC2626', sign: '+' };
-      if (type === 'PAYMENT') return { label: 'Pagamento', color: '#059669', sign: '-' };
+      if (type === 'DEBT') return { label: 'Débito', color: 'var(--fp-debt)', sign: '+' };
+      if (type === 'PAYMENT') return { label: 'Pagamento', color: 'var(--fp-received)', sign: '-' };
       if (type === 'ABATIMENTO') return { label: 'Abatimento', color: '#7C3AED', sign: '-' };
       if (type === 'REFUND') return { label: 'Devolução', color: '#2563EB', sign: '+' };
       return { label: type, color: '#334155', sign: '' };
@@ -2608,7 +2608,7 @@ const CustomerDetailView = ({
         return `<tr>
         <td style="padding:10px 14px;border-bottom:1px solid #f1f5f9;font-size:13px;color:#64748b">${formatBrDate(tx.timestamp)}</td>
         <td style="padding:10px 14px;border-bottom:1px solid #f1f5f9;font-size:13px;color:#0f172a;font-weight:600">${esc(tx.description)}</td>
-        <td style="padding:10px 14px;border-bottom:1px solid #f1f5f9;font-size:11px;font-weight:700;text-align:center"><span style="background:${color}18;color:${color};padding:2px 8px;border-radius:99px">${label}</span></td>
+        <td style="padding:10px 14px;border-bottom:1px solid #f1f5f9;font-size:11px;font-weight:700;text-align:center"><span style="background:color-mix(in srgb, ${color} 10%, transparent);color:${color};padding:2px 8px;border-radius:99px">${label}</span></td>
         <td style="padding:10px 14px;border-bottom:1px solid #f1f5f9;font-size:14px;font-weight:800;text-align:right;color:${color}">${sign}${formatCurrency(tx.amount)}</td>
       </tr>`;
       })
@@ -2622,6 +2622,7 @@ const CustomerDetailView = ({
     const html = `<!DOCTYPE html><html lang="pt-BR">
 <head><meta charset="utf-8"><title>Extrato — ${esc(selectedCustomer.name)}</title>
 <style>
+  :root { --fp-debt: #C62828; --fp-received: #187A3F; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #fff; color: #0f172a; padding: 40px; }
   .logo { font-size: 20px; font-weight: 900; color: #2B2F77; margin-bottom: 28px; }

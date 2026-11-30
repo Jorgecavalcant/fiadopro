@@ -20,12 +20,12 @@ export function ReceivedPaymentsListView({
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <div className="flex items-center gap-4 bg-emerald-50 border border-emerald-200 p-8 rounded-t42lg">
-        <div className="bg-emerald-600 p-4 rounded-3xl text-white shadow-lg">
+        <div className="fp-received-surface p-4 rounded-3xl text-white shadow-lg">
           <ArrowDownLeft className="w-10 h-10" />
         </div>
         <div>
-          <h2 className="text-2xl font-bold text-emerald-900">Recebi</h2>
-          <p className="text-emerald-700 font-medium leading-relaxed">
+          <h2 className="text-2xl font-bold fp-received-accent">Recebi</h2>
+          <p className="fp-received-accent font-medium leading-relaxed">
             Clientes que pagaram, com o total recebido de cada um.
           </p>
         </div>
@@ -45,14 +45,14 @@ export function ReceivedPaymentsListView({
               key={row.id}
               type="button"
               onClick={() => navigateToCustomer(row.id)}
-              className="bg-white p-8 rounded-t42xl border border-slate-200 hover:border-emerald-400 hover:shadow-xl transition-all cursor-pointer group text-left"
+              className="fp-received-list-card bg-white p-8 rounded-t42xl border border-slate-200 hover:shadow-xl transition-all cursor-pointer group text-left"
             >
               <div className="flex items-center gap-5 mb-8">
-                <div className="w-14 h-14 bg-emerald-50 rounded-2xl flex items-center justify-center text-emerald-600 font-bold text-2xl group-hover:bg-emerald-600 group-hover:text-white transition-all">
+                <div className="fp-received-list-icon w-14 h-14 bg-emerald-50 rounded-2xl flex items-center justify-center fp-received-accent font-bold text-2xl transition-all">
                   {row.name.charAt(0)}
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-lg group-hover:text-emerald-600 transition-colors">
+                  <h3 className="fp-received-list-name font-bold text-slate-900 text-lg transition-colors">
                     {row.name}
                   </h3>
                   {row.phone ? (
@@ -67,9 +67,9 @@ export function ReceivedPaymentsListView({
                   <p className="text-xs text-fp-small font-bold uppercase tracking-[0.2em] mb-1">
                     Total recebido
                   </p>
-                  <p className="text-2xl font-bold text-emerald-700">{formatCurrency(row.totalReceived)}</p>
+                  <p className="text-2xl font-bold fp-received-accent">{formatCurrency(row.totalReceived)}</p>
                 </div>
-                <ChevronRight className="w-6 h-6 text-slate-200 group-hover:text-emerald-400 group-hover:translate-x-2 transition-all" />
+                <ChevronRight className="fp-received-list-chevron w-6 h-6 text-slate-200 transition-all" />
               </div>
             </button>
           ))

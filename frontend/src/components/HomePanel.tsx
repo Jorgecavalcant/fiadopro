@@ -20,8 +20,8 @@ function Chart({ data }: { data: Point[] }) {
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--fp-line)" />
           <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: 'var(--fp-muted)', fontSize: 12 }} tickFormatter={(value: string) => value.slice(0, 5)} interval={2} />
           <Tooltip formatter={(value: number) => value} />
-          <Bar dataKey="Offered" name="Me devem" fill="#ef4444" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="Received" name="Recebi" fill="#0B5C38" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="Offered" name="Me devem" fill="var(--fp-debt)" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="Received" name="Recebi" fill="var(--fp-received)" radius={[4, 4, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </div>

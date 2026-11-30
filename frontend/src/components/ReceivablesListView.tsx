@@ -19,12 +19,12 @@ const ReceivablesListView = ({
 }: ReceivablesListViewProps) => (
   <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
     <div className="flex items-center gap-4 bg-slate-50 border border-slate-200 p-8 rounded-t42lg">
-      <div className="bg-[var(--fp-navy)] p-4 rounded-3xl text-white shadow-lg">
+      <div className="fp-debt-surface p-4 rounded-3xl text-white shadow-lg">
         <ArrowUpRight className="w-10 h-10" />
       </div>
       <div>
-        <h2 className="text-2xl font-bold text-[var(--fp-navy)]">{t.receivablesList}</h2>
-        <p className="text-[var(--fp-navy)] font-medium leading-relaxed">
+        <h2 className="text-2xl font-bold fp-debt-accent">{t.receivablesList}</h2>
+        <p className="fp-debt-accent font-medium leading-relaxed">
           Clientes que Me devem, ordenados pelos maiores valores.
         </p>
       </div>
@@ -65,7 +65,7 @@ const ReceivablesListView = ({
                 <p className="text-xs text-fp-small font-bold uppercase tracking-[0.2em] mb-1">
                   {t.pendingBalance}
                 </p>
-                <p className="text-2xl font-bold text-slate-900">{formatCurrency(c.balance)}</p>
+                <p className="text-2xl font-bold fp-debt-accent">{formatCurrency(c.balance)}</p>
               </div>
               <ChevronRight className="w-6 h-6 text-slate-200 group-hover:text-slate-400 group-hover:translate-x-2 transition-all" />
             </div>
