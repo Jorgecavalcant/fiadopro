@@ -19,6 +19,7 @@ const rows: LedgerTx[] = [
   { type: 'ABATIMENTO', amount: 15, status: 'CONFIRMED', timestamp: day('2026-10-05') },
   { type: 'DEBT', amount: 999, status: 'PENDING', timestamp: day('2026-10-06') },
   { type: 'DEBT', amount: 50, status: 'CONFIRMED', timestamp: day('2026-09-20') },
+  { type: 'DEBT', amount: 500, status: 'CONFIRMED', timestamp: day('2026-10-06'), deletedAt: Date.now() },
 ];
 
 describe('período do extrato', () => {

@@ -72,7 +72,7 @@ export default function CounterpartDetail({
     return transactions.filter((t) => t.description.toLowerCase().includes(term));
   }, [transactions, search]);
 
-  const openDebts = transactions.filter((t) => t.type === 'DEBT' && t.status !== 'REJECTED');
+  const openDebts = transactions.filter((t) => t.type === 'DEBT' && t.status !== 'REJECTED' && !t.deleted_at);
   const rawBalance = Number(counterpart.balance);
   // Esta tela só aparece em Minhas dívidas. O histórico mantém a direção da
   // transação mesmo quando o saldo agregado chega a zero ou muda de sinal.

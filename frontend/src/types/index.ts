@@ -82,6 +82,7 @@ export interface Transaction {
   eventId?: string;
   attachment?: TransactionAttachment;
   status: TransactionStatus;
+  deletedAt?: number | null;
   fromUserId?: string;
   installmentNumber?: number;
   totalInstallments?: number;
@@ -112,6 +113,8 @@ export interface Customer {
   counterpartClosed?: boolean;
   /** Relação compartilhada em que o usuário atual é a contraparte. */
   isCounterpart?: boolean;
+  /** Saldo confirmado agregado no servidor; ausente em dados offline antigos. */
+  serverBalance?: number;
 }
 
 export interface CustomerWithBalance extends Customer {

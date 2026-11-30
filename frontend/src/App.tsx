@@ -173,7 +173,7 @@ import { pastZeroPrompt } from './utils/launchBalance';
 import { captureTransactionFormData } from './utils/transactionForm';
 
 function balanceBeforeEdit(rawBalance: number, edited: Transaction | null): number {
-  if (!edited || edited.status !== 'CONFIRMED') return rawBalance;
+  if (!edited || edited.status !== 'CONFIRMED' || edited.deletedAt) return rawBalance;
   const cents = Math.round(rawBalance * 100);
   const amount = Math.round(edited.amount * 100);
   return (cents - balanceSign(edited.type) * amount) / 100;
@@ -443,7 +443,7 @@ const CustomerManagementView = ({
     const txCount: Record<string, number> = {};
     const oldestDueDates: Record<string, number> = {};
     transactions.forEach((tx: any) => {
-      if (tx.status !== 'CONFIRMED') return;
+      if (tx.status !== 'CONFIRMED' || tx.deletedAt) return;
       txCount[tx.customerId] = (txCount[tx.customerId] || 0) + 1;
       if (tx.type === 'PAYMENT')
         paidTotals[tx.customerId] = (paidTotals[tx.customerId] || 0) + tx.amount;
@@ -2508,7 +2508,7 @@ const CustomerDetailView = ({
   // depois deles (react-hooks/rules-of-hooks); por isso o acesso a
   // selectedCustomer aqui dentro é feito com optional chaining.
   const filteredTransactions = useMemo(() => {
-    let list = transactions.filter((tx: Transaction) => tx.customerId === selectedCustomer?.id);
+    let list = transactions.filter((tx: Transaction) => tx.customerId === selectedCustomer?.id && !tx.deletedAt);
     if (ledgerPreset === 'custom') {
       if (startDate) {
         const start = new Date(startDate).setHours(0, 0, 0, 0);
@@ -2549,6 +2549,7 @@ const CustomerDetailView = ({
             t.customerId === selectedCustomer?.id &&
             t.type === 'PAYMENT' &&
             t.status === 'CONFIRMED' &&
+            !t.deletedAt &&
             (t as { installmentGroupId?: string }).installmentGroupId === groupId,
         )
         .reduce((s: number, t: Transaction) => s + t.amount, 0);
@@ -3700,7 +3701,7 @@ const App: React.FC = () => {
         const customer = customers.find((item) => item.id === tx.customerId);
         const others = transactions.filter(
           (item) =>
-            item.customerId === tx.customerId && item.status === 'CONFIRMED' && item.id !== tx.id,
+            item.customerId === tx.customerId && item.status === 'CONFIRMED' && !item.deletedAt && item.id !== tx.id,
         );
         const balance = computeRawBalance(others);
         const owed = Math.max(0, balance);
@@ -3944,7 +3945,7 @@ const App: React.FC = () => {
   const customersWithBalance: CustomerWithBalance[] = useMemo(() => {
     const rows = customers.map((c) => {
       const customerTransactions = transactions.filter(
-        (tData) => tData.customerId === c.id && tData.status === 'CONFIRMED',
+        (tData) => tData.customerId === c.id && tData.status === 'CONFIRMED' && !tData.deletedAt,
       );
       // DEBT e REFUND aumentam. PAYMENT e ABATIMENTO diminuem.
       const rawBalance = computeRawBalance(customerTransactions);
@@ -4029,11 +4030,11 @@ const App: React.FC = () => {
     const totalOverdue = overdueSummary.amount;
     const totalFuture = Math.max(0, totalReceivable - totalOverdue);
     const totalPaid = merchantTransactions
-      .filter((t) => t.type === 'PAYMENT' && t.status === 'CONFIRMED')
+      .filter((t) => t.type === 'PAYMENT' && t.status === 'CONFIRMED' && !t.deletedAt)
       .reduce((acc, t) => acc + t.amount, 0);
 
     const recentTransactions = merchantTransactions
-      .filter((t) => t.status === 'CONFIRMED')
+      .filter((t) => t.status === 'CONFIRMED' && !t.deletedAt)
       .sort((a, b) => b.timestamp - a.timestamp)
       .slice(0, 5)
       .map((t) => ({
@@ -4070,7 +4071,7 @@ const App: React.FC = () => {
     if (!selected) return;
 
     const confirmedTx = transactions.filter(
-      (t) => t.customerId === selected.id && t.status === 'CONFIRMED',
+      (t) => t.customerId === selected.id && t.status === 'CONFIRMED' && !t.deletedAt,
     );
     // Usar rawBalance já calculado no useMemo — evita divergência de lógica
     const balance = selected.rawBalance;
@@ -4225,6 +4226,7 @@ const App: React.FC = () => {
           );
           if (valid) {
             const sanitized = data.transactions.map((t: any) => {
+              if (t.deletedAt) return { ...t, deletedAt: undefined };
               if (t.attachment?.data) {
                 const ok = /^data:(image\/(jpeg|png|gif|webp)|application\/pdf);base64,/.test(
                   t.attachment.data,

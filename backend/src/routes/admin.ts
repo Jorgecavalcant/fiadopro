@@ -456,6 +456,7 @@ router.get('/metrics', async (_req: AuthRequest, res: Response, next: NextFuncti
         FROM transactions
         WHERE occurred_at >= date_trunc('month', NOW()) - INTERVAL '11 months'
           AND status = 'CONFIRMED'
+          AND deleted_at IS NULL
         GROUP BY 1
         ORDER BY 1
       `),

@@ -136,8 +136,11 @@ async function createSchema() {
     CREATE TABLE transactions (
       id UUID PRIMARY KEY,
       customer_id UUID,
-      status TEXT
-      ,event_id UUID
+      status TEXT,
+      type TEXT,
+      amount NUMERIC,
+      deleted_at TIMESTAMPTZ,
+      event_id UUID
     )
   `);
 }
