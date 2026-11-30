@@ -1,13 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  BadgeDollarSign,
-  Receipt,
-  ShieldOff,
-  Sparkles,
-  UserRound,
-  UserX,
-  Users,
-} from 'lucide-react';
+import { BadgeDollarSign, Receipt, ShieldOff, UserRound, UserX, Users } from 'lucide-react';
+import { adminTypeLabel } from './adminLabels';
 import { adminDownload, adminFetch } from './adminApi';
 import BrDateField from './BrDateField';
 
@@ -18,13 +11,10 @@ const PRESETS = [
   { id: '365', label: '12 meses' },
 ] as const;
 
-const TYPES = [
+const TYPES: { id: string; label: string }[] = [
   { id: '', label: 'Todos os tipos' },
-  { id: 'DEBT', label: 'Fiado' },
-  { id: 'PAYMENT', label: 'Pagamento' },
-  { id: 'REFUND', label: 'Estorno' },
-  { id: 'ABATIMENTO', label: 'Abatimento' },
-] as const;
+  ...['DEBT', 'PAYMENT', 'REFUND', 'ABATIMENTO'].map((id) => ({ id, label: adminTypeLabel(id) })),
+];
 
 type Preset = (typeof PRESETS)[number]['id'];
 type TxType = (typeof TYPES)[number]['id'];
@@ -170,14 +160,33 @@ export const AdminOverviewTab: React.FC = () => {
           sub: 'Encerramento no período',
           accent: 'warning',
           icon: <UserX className="w-4 h-4" />,
-          iconBg: '#F3E8FF',
-          iconColor: '#6B21A8',
+          iconBg: '#eef0f7',
+          iconColor: '#1b2450',
         },
       ]
     : [];
 
   return (
     <div className="space-y-4 min-w-0 w-full">
+      <div className="fp-kpi-grid">
+        {cards.map((card) => (
+          <div key={card.label} className={`fp-stat-card fp-kpi-card ${card.accent}`}>
+            <div className="fp-kpi-head">
+              <div
+                className="fp-kpi-icon"
+                style={{ background: card.iconBg, color: card.iconColor }}
+              >
+                {card.icon}
+              </div>
+              <span className="fp-kpi-label">{card.label}</span>
+            </div>
+            <div className="fp-kpi-value" title={card.value}>
+              {card.value}
+            </div>
+            <div className="fp-kpi-sub">{card.sub}</div>
+          </div>
+        ))}
+      </div>
       <div className="fp-overview-filters" role="group" aria-label="Período">
         {PRESETS.map((item) => (
           <button
@@ -239,7 +248,7 @@ export const AdminOverviewTab: React.FC = () => {
         </select>
       </div>
 
-      <div className="fp-overview-filters">
+      <div className="fp-overview-filters fp-overview-export">
         <button
           type="button"
           className="fp-btn fp-btn-primary"
@@ -256,40 +265,20 @@ export const AdminOverviewTab: React.FC = () => {
         >
           {exporting === 'xlsx' ? 'Exportando...' : 'Exportar planilha'}
         </button>
-        <button type="button" className="fp-btn fp-btn-ghost" disabled title="Em breve">
-          <Sparkles className="w-4 h-4" aria-hidden="true" />
-          Analisar com IA
-        </button>
       </div>
 
-      {error && <p role="alert" className="fp-admin-error">{error}</p>}
+      {error && (
+        <p role="alert" className="fp-admin-error">
+          {error}
+        </p>
+      )}
       {loading && <p className="text-slate-400 font-semibold text-sm">Carregando...</p>}
       {report && (
         <p className="text-slate-400 font-semibold text-sm">
           {report.from} a {report.to}
-          {report.type ? ` · ${report.type}` : ' · todos os tipos'}
+          {report.type ? ` · ${adminTypeLabel(report.type)}` : ' · todos os tipos'}
         </p>
       )}
-
-      <div className="fp-kpi-grid">
-        {cards.map((card) => (
-          <div key={card.label} className={`fp-stat-card fp-kpi-card ${card.accent}`}>
-            <div className="fp-kpi-head">
-              <div
-                className="fp-kpi-icon"
-                style={{ background: card.iconBg, color: card.iconColor }}
-              >
-                {card.icon}
-              </div>
-              <span className="fp-kpi-label">{card.label}</span>
-            </div>
-            <div className="fp-kpi-value" title={card.value}>
-              {card.value}
-            </div>
-            <div className="fp-kpi-sub">{card.sub}</div>
-          </div>
-        ))}
-      </div>
     </div>
   );
 };

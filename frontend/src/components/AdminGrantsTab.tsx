@@ -5,6 +5,12 @@ import { adminFetch } from './adminApi';
 type GrantKind = 'cortesia' | 'trial' | 'cupom';
 type GrantPlan = 'PRO' | 'ENTERPRISE';
 type Audience = 'all' | 'selected';
+interface GrantUserOption {
+  id: string;
+  full_name: string | null;
+  email: string | null;
+  phone: string | null;
+}
 
 interface ListedGrant {
   id: string;
@@ -49,13 +55,6 @@ function toIso(value: string) {
   return date.toISOString();
 }
 
-function parseIds(raw: string) {
-  return raw
-    .split(/[\s,;]+/)
-    .map((item) => item.trim())
-    .filter(Boolean);
-}
-
 export const AdminGrantsTab: React.FC = () => {
   const [grants, setGrants] = useState<ListedGrant[]>([]);
   const [promotions, setPromotions] = useState<ListedPromotion[]>([]);
@@ -64,7 +63,11 @@ export const AdminGrantsTab: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [confirmation, setConfirmation] = useState('');
 
-  const [userId, setUserId] = useState('');
+  const [accountQuery, setAccountQuery] = useState('');
+  const [accountResults, setAccountResults] = useState<GrantUserOption[]>([]);
+  const [selectedAccount, setSelectedAccount] = useState<GrantUserOption | null>(null);
+  const [selectedPromoAccounts, setSelectedPromoAccounts] = useState<GrantUserOption[]>([]);
+  const [searchingAccounts, setSearchingAccounts] = useState(false);
   const [kind, setKind] = useState<GrantKind>('cortesia');
   const [plan, setPlan] = useState<GrantPlan>('PRO');
   const [expiresAt, setExpiresAt] = useState('');
@@ -72,7 +75,6 @@ export const AdminGrantsTab: React.FC = () => {
 
   const [promoPlan, setPromoPlan] = useState<GrantPlan>('PRO');
   const [audience, setAudience] = useState<Audience>('all');
-  const [userIds, setUserIds] = useState('');
   const [promoExpires, setPromoExpires] = useState('');
   const [promoNote, setPromoNote] = useState('');
   const [promoSource, setPromoSource] = useState<'promocao' | 'cupom'>('promocao');
@@ -97,9 +99,36 @@ export const AdminGrantsTab: React.FC = () => {
     void load();
   }, [load]);
 
+  const searchAccounts = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const query = accountQuery.trim();
+    if (query.length < 2) {
+      setError('Digite pelo menos 2 caracteres do nome da conta.');
+      setAccountResults([]);
+      return;
+    }
+    setSearchingAccounts(true);
+    setError('');
+    try {
+      const result = await adminFetch<{ users: GrantUserOption[] }>(
+        `/users?search=${encodeURIComponent(query)}&page=1&limit=8`,
+      );
+      setAccountResults(result.users ?? []);
+      setSelectedAccount(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível buscar as contas.');
+    } finally {
+      setSearchingAccounts(false);
+    }
+  };
+
   const grant = async (event: React.FormEvent) => {
     event.preventDefault();
     if (saving) return;
+    if (!selectedAccount) {
+      setError('Busque e selecione uma conta antes de conceder.');
+      return;
+    }
     setSaving(true);
     setError('');
     setConfirmation('');
@@ -110,7 +139,7 @@ export const AdminGrantsTab: React.FC = () => {
       }>('/grants', {
         method: 'POST',
         body: JSON.stringify({
-          userId: userId.trim(),
+          userId: selectedAccount.id,
           kind,
           plan: kind === 'trial' ? undefined : plan,
           expiresAt: kind === 'trial' ? undefined : toIso(expiresAt),
@@ -133,6 +162,10 @@ export const AdminGrantsTab: React.FC = () => {
   const promote = async (event: React.FormEvent) => {
     event.preventDefault();
     if (saving) return;
+    if (audience === 'selected' && selectedPromoAccounts.length === 0) {
+      setError('Busque e selecione ao menos uma conta para a promoção.');
+      return;
+    }
     setSaving(true);
     setError('');
     const when = toIso(promoExpires);
@@ -142,20 +175,21 @@ export const AdminGrantsTab: React.FC = () => {
       return;
     }
     try {
-      const ids = parseIds(userIds);
       await adminFetch('/promotions', {
         method: 'POST',
         body: JSON.stringify({
           plan: promoPlan,
           expiresAt: when,
           audience,
-          userIds: audience === 'selected' ? ids : undefined,
+          userIds:
+            audience === 'selected'
+              ? selectedPromoAccounts.map((account) => account.id)
+              : undefined,
           note: promoNote.trim(),
           source: promoSource,
         }),
       });
       setPromoNote('');
-      setUserIds('');
       setPromoExpires('');
       await load();
     } catch (err) {
@@ -166,38 +200,95 @@ export const AdminGrantsTab: React.FC = () => {
   };
 
   return (
-    <div className="space-y-4">
-      <p className="text-sm text-slate-500 font-medium">
-        Cortesia, teste de 14 dias, cupom e promoção saem daqui. Vencido o prazo, a conta volta ao
-        plano pago ou ao Free. A lista mostra o nome só com a inicial.
+    <div className="fp-admin-grants">
+      <p className="fp-admin-help">
+        Cortesia, teste, cupom e promoção ficam nesta seção. Contatos aparecem protegidos na busca.
       </p>
-      {error && <p role="alert" className="fp-admin-error">{error}</p>}
-      {confirmation && <p role="status" className="fp-admin-confirmation">{confirmation}</p>}
+      {error && (
+        <p role="alert" className="fp-admin-error">
+          {error}
+        </p>
+      )}
+      {confirmation && (
+        <p role="status" className="fp-admin-confirmation">
+          {confirmation}
+        </p>
+      )}
 
-      <form className="fp-card p-5 space-y-4" onSubmit={(event) => void grant(event)}>
+      <section className="fp-admin-account-picker fp-card">
+        <div>
+          <h3>Buscar conta</h3>
+          <p>Encontre a pessoa pelo nome. O contato fica oculto nesta lista.</p>
+        </div>
+        <form className="fp-admin-search" onSubmit={(event) => void searchAccounts(event)}>
+          <label className="fp-admin-label" htmlFor="grant-account-search">
+            Nome da conta
+          </label>
+          <input
+            id="grant-account-search"
+            className="fp-input"
+            value={accountQuery}
+            onChange={(event) => setAccountQuery(event.target.value)}
+            placeholder="Digite um nome"
+            autoComplete="off"
+          />
+          <button type="submit" className="fp-btn fp-btn-ghost" disabled={searchingAccounts}>
+            {searchingAccounts ? 'Buscando…' : 'Buscar conta'}
+          </button>
+        </form>
+        {accountResults.length > 0 && (
+          <ul className="fp-admin-account-results" aria-label="Resultados da busca">
+            {accountResults.map((account) => (
+              <li key={account.id}>
+                <span className="fp-admin-avatar" aria-hidden="true">
+                  {(account.full_name || 'U')
+                    .split(/\s+/)
+                    .slice(0, 2)
+                    .map((part) => part[0])
+                    .join('')
+                    .toLocaleUpperCase('pt-BR')}
+                </span>
+                <span>
+                  <strong>{account.full_name || 'Conta sem nome'}</strong>
+                  <small>
+                    {[account.email, account.phone].filter(Boolean).join(' · ') ||
+                      'Contato protegido'}
+                  </small>
+                </span>
+                <button
+                  type="button"
+                  className="fp-admin-text-action"
+                  aria-pressed={selectedPromoAccounts.some((item) => item.id === account.id)}
+                  onClick={() => {
+                    setSelectedAccount(account);
+                    setSelectedPromoAccounts((current) =>
+                      current.some((item) => item.id === account.id)
+                        ? current.filter((item) => item.id !== account.id)
+                        : [...current, account],
+                    );
+                  }}
+                >
+                  {selectedPromoAccounts.some((item) => item.id === account.id)
+                    ? 'Remover da lista'
+                    : 'Adicionar à lista'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {accountResults.length === 0 && accountQuery.length >= 2 && !searchingAccounts && (
+          <p className="fp-admin-empty">Nenhuma conta encontrada.</p>
+        )}
+      </section>
+
+      <form
+        className="fp-card fp-admin-grant-form p-5 space-y-4"
+        onSubmit={(event) => void grant(event)}
+      >
         <h3 className="text-lg font-semibold text-slate-900">Conceder plano</h3>
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1 sm:col-span-2">
-            <label
-              className="fp-admin-label"
-              htmlFor="grant-user"
-            >
-              Identificador da conta
-            </label>
-            <input
-              id="grant-user"
-              value={userId}
-              onChange={(event) => setUserId(event.target.value)}
-              className="fp-input"
-              required
-              autoComplete="off"
-            />
-          </div>
           <div className="space-y-1">
-            <label
-              className="fp-admin-label"
-              htmlFor="grant-kind"
-            >
+            <label className="fp-admin-label" htmlFor="grant-kind">
               Tipo
             </label>
             <select
@@ -212,10 +303,7 @@ export const AdminGrantsTab: React.FC = () => {
             </select>
           </div>
           <div className="space-y-1">
-            <label
-              className="fp-admin-label"
-              htmlFor="grant-plan"
-            >
+            <label className="fp-admin-label" htmlFor="grant-plan">
               Plano
             </label>
             <select
@@ -230,10 +318,7 @@ export const AdminGrantsTab: React.FC = () => {
             </select>
           </div>
           <div className="space-y-1 sm:col-span-2">
-            <label
-              className="fp-admin-label"
-              htmlFor="grant-until"
-            >
+            <label className="fp-admin-label" htmlFor="grant-until">
               Prazo
             </label>
             <input
@@ -254,10 +339,7 @@ export const AdminGrantsTab: React.FC = () => {
             </p>
           </div>
           <div className="space-y-1 sm:col-span-2">
-            <label
-              className="fp-admin-label"
-              htmlFor="grant-note"
-            >
+            <label className="fp-admin-label" htmlFor="grant-note">
               Observação
             </label>
             <textarea
@@ -274,6 +356,12 @@ export const AdminGrantsTab: React.FC = () => {
             </p>
           </div>
         </div>
+        <div className="fp-admin-summary" aria-live="polite">
+          <strong>Confira antes de conceder</strong>
+          <span>Conta: {selectedAccount?.full_name || 'Selecione uma conta'}</span>
+          <span>Plano: {kind === 'trial' ? 'Pro — teste de 14 dias' : PLAN_LABEL[plan]}</span>
+          <span>Início: após confirmar</span>
+        </div>
         <button
           type="submit"
           disabled={saving || note.trim().length < 8}
@@ -283,14 +371,14 @@ export const AdminGrantsTab: React.FC = () => {
         </button>
       </form>
 
-      <form className="fp-card p-5 space-y-4" onSubmit={(event) => void promote(event)}>
+      <form
+        className="fp-card fp-admin-grant-form p-5 space-y-4"
+        onSubmit={(event) => void promote(event)}
+      >
         <h3 className="text-lg font-semibold text-slate-900">Promoção</h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1">
-            <label
-              className="fp-admin-label"
-              htmlFor="promo-plan"
-            >
+            <label className="fp-admin-label" htmlFor="promo-plan">
               Plano
             </label>
             <select
@@ -304,10 +392,7 @@ export const AdminGrantsTab: React.FC = () => {
             </select>
           </div>
           <div className="space-y-1">
-            <label
-              className="fp-admin-label"
-              htmlFor="promo-audience"
-            >
+            <label className="fp-admin-label" htmlFor="promo-audience">
               Audiência
             </label>
             <select
@@ -322,27 +407,37 @@ export const AdminGrantsTab: React.FC = () => {
           </div>
           {audience === 'selected' && (
             <div className="space-y-1 sm:col-span-2">
-              <label
-                className="fp-admin-label"
-                htmlFor="promo-ids"
-              >
-                Identificadores
-              </label>
-              <textarea
-                id="promo-ids"
-                value={userIds}
-                onChange={(event) => setUserIds(event.target.value)}
-                className="fp-input min-h-24"
-                required
-                placeholder="Um identificador por linha"
-              />
+              <p className="fp-admin-help">
+                A promoção será aplicada às contas adicionadas na busca acima.
+              </p>
+              {selectedPromoAccounts.length > 0 && (
+                <ul
+                  className="fp-admin-selected-list"
+                  aria-label="Contas selecionadas para a promoção"
+                >
+                  {selectedPromoAccounts.map((account) => (
+                    <li key={account.id}>
+                      <span>{account.full_name || 'Conta sem nome'}</span>
+                      <button
+                        type="button"
+                        className="fp-admin-text-action"
+                        aria-label={`Remover ${account.full_name || 'conta'} da lista`}
+                        onClick={() =>
+                          setSelectedPromoAccounts((current) =>
+                            current.filter((item) => item.id !== account.id),
+                          )
+                        }
+                      >
+                        Remover
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
           <div className="space-y-1">
-            <label
-              className="fp-admin-label"
-              htmlFor="promo-until"
-            >
+            <label className="fp-admin-label" htmlFor="promo-until">
               Prazo
             </label>
             <input
@@ -355,10 +450,7 @@ export const AdminGrantsTab: React.FC = () => {
             />
           </div>
           <div className="space-y-1">
-            <label
-              className="fp-admin-label"
-              htmlFor="promo-source"
-            >
+            <label className="fp-admin-label" htmlFor="promo-source">
               Origem
             </label>
             <select
@@ -372,10 +464,7 @@ export const AdminGrantsTab: React.FC = () => {
             </select>
           </div>
           <div className="space-y-1 sm:col-span-2">
-            <label
-              className="fp-admin-label"
-              htmlFor="promo-note"
-            >
+            <label className="fp-admin-label" htmlFor="promo-note">
               Observação
             </label>
             <textarea
@@ -392,6 +481,21 @@ export const AdminGrantsTab: React.FC = () => {
             </p>
           </div>
         </div>
+        <div className="fp-admin-summary" aria-live="polite">
+          <strong>Resumo da promoção</strong>
+          <span>
+            Contas:{' '}
+            {audience === 'all'
+              ? 'Base inteira'
+              : selectedPromoAccounts.length
+                ? selectedPromoAccounts
+                    .map((account) => account.full_name || 'Conta sem nome')
+                    .join(', ')
+                : 'Selecione ao menos uma conta'}
+          </span>
+          <span>Plano: {PLAN_LABEL[promoPlan]}</span>
+          <span>Validade: {promoExpires || 'Informe um prazo'}</span>
+        </div>
         <button
           type="submit"
           disabled={saving || promoNote.trim().length < 8}
@@ -407,7 +511,9 @@ export const AdminGrantsTab: React.FC = () => {
         ) : (
           <div className="space-y-6">
             <div>
-              <h3 className="px-4 pt-4 text-sm font-semibold text-slate-900">Concessões vigentes</h3>
+              <h3 className="px-4 pt-4 text-sm font-semibold text-slate-900">
+                Concessões vigentes
+              </h3>
               <table className="fp-table">
                 <thead className="hidden sm:table-header-group">
                   <tr>
