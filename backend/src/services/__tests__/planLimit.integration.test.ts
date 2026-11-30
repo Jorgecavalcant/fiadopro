@@ -14,6 +14,7 @@ import { errorHandler } from '../../middleware/errorHandler.js';
 import pool, { query } from '../../config/database.js';
 import { signToken } from '../../utils/jwt.js';
 import customersRouter from '../../routes/customers.js';
+import eventsRouter from '../../routes/events.js';
 import transactionsRouter from '../../routes/transactions.js';
 
 if (process.env.DB_PORT !== '55434' || process.env.DB_NAME === 'fiado_pro') {
@@ -151,11 +152,13 @@ beforeAll(async () => {
   await createCustomersSchema();
   await createTransactionsTable();
   await applyBilling();
+  await query(`CREATE TABLE bill_events (id UUID PRIMARY KEY, owner_user_id UUID NOT NULL REFERENCES users(id), name TEXT, event_date TIMESTAMPTZ, items JSONB, participants JSONB, is_completed BOOLEAN, owner_participating BOOLEAN, deleted_at TIMESTAMPTZ, updated_at TIMESTAMPTZ DEFAULT NOW())`);
 
   const app = express();
   app.use(express.json());
   app.use(cookieParser());
   app.use('/api/customers', customersRouter);
+  app.use('/api/events', eventsRouter);
   app.use('/api/transactions', transactionsRouter);
   app.use(errorHandler);
   httpServer = createServer(app);
@@ -234,5 +237,55 @@ describe('limite de plano no servidor', () => {
       body: JSON.stringify({ name: 'Cliente vinte e um', phone: '11888880000' }),
     });
     expect(res.status).toBe(201);
+  });
+
+  it('participantes livres viram clientes em lote sem consumir limite de clientes Free', async () => {
+    const userId = await userOf();
+    for (let n = 0; n < 20; n += 1) {
+      await query(
+        `INSERT INTO customers (id, owner_user_id, name, phone) VALUES ($1, $2, $3, '')`,
+        [randomUUID(), userId, `Cliente ${n}`],
+      );
+    }
+    const eventId = randomUUID();
+    await query(
+      `INSERT INTO bill_events (id, owner_user_id, name, event_date, items, participants, is_completed, owner_participating)
+       VALUES ($1,$2,'Jantar',NOW(),'[]'::jsonb,'[]'::jsonb,FALSE,FALSE)`,
+      [eventId, userId],
+    );
+    const res = await fetch(`${baseUrl}/api/customers/split-participants`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...cookie(userId) },
+      body: JSON.stringify({ names: ['Pessoa sem cadastro', 'Outra pessoa'], eventId }),
+    });
+    const body = (await res.json()) as { customers?: Array<{ name: string; customer: { id: string } }> };
+    expect(res.status).toBe(200);
+    expect(body.customers).toHaveLength(2);
+    const saved = await query(`SELECT name FROM customers WHERE owner_user_id=$1 AND name IN ('Pessoa sem cadastro','Outra pessoa')`, [userId]);
+    expect(saved.rows).toHaveLength(2);
+    const event = await query(`SELECT participants FROM bill_events WHERE id=$1`, [eventId]);
+    expect(event.rows[0].participants).toHaveLength(2);
+  });
+
+  it('reutiliza cliente existente por nome normalizado na divisão', async () => {
+    const userId = await userOf();
+    const customerId = randomUUID();
+    await query(`INSERT INTO customers (id, owner_user_id, name, phone) VALUES ($1,$2,'José Silva','')`, [customerId, userId]);
+    const eventId = randomUUID();
+    await query(
+      `INSERT INTO bill_events (id, owner_user_id, name, event_date, items, participants, is_completed, owner_participating)
+       VALUES ($1,$2,'Jantar',NOW(),'[]'::jsonb,'[]'::jsonb,FALSE,FALSE)`,
+      [eventId, userId],
+    );
+    const res = await fetch(`${baseUrl}/api/customers/split-participants`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...cookie(userId) },
+      body: JSON.stringify({ names: ['JOSE SILVA'], eventId }),
+    });
+    const body = (await res.json()) as { customers?: Array<{ customer: { id: string } }> };
+    expect(res.status).toBe(200);
+    expect(body.customers?.[0].customer.id).toBe(customerId);
+    const saved = await query(`SELECT COUNT(*)::int AS total FROM customers WHERE owner_user_id=$1 AND name='José Silva'`, [userId]);
+    expect(saved.rows[0].total).toBe(1);
   });
 });

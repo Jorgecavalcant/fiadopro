@@ -1,13 +1,15 @@
 import { Router, Response, NextFunction } from 'express';
+import crypto from 'node:crypto';
 import { z } from 'zod';
-import { query } from '../config/database.js';
+import { getClient, query } from '../config/database.js';
 import { requireAuth, AuthRequest } from '../middleware/auth.js';
 import { ApiError } from '../middleware/errorHandler.js';
 import { linkCustomer } from '../services/linking.js';
 import { normalizeEmail } from '../utils/normalizeEmail.js';
 import { assertValidBrPhoneOrEmpty, normalizePhone } from '../utils/phone.js';
 import { OWN_EMAIL_MESSAGE, OWN_PHONE_MESSAGE } from '../services/accountAccess.js';
-import { assertCanAddCustomers } from '../services/planLimits.js';
+import { assertCanAddCustomers, maxFor } from '../services/planLimits.js';
+import { getUserPlan } from '../services/plans.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -32,6 +34,8 @@ export const CustomerSchema = z.object({
 
 const CUSTOMER_COLUMNS = `id, owner_user_id, linked_user_id, name, phone, email, pix_key,
   trusted, overpayment_strategy, notes, score, created_at, updated_at`;
+
+const normalizeCustomerName = (name: string) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
 
 const counterpartClosedExpr = (userParam: '$1' | '$2') => `CASE
   WHEN customers.owner_user_id = ${userParam} THEN EXISTS (
@@ -199,6 +203,58 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
 });
 
 // POST /api/customers — cria (aceita id do cliente para sync offline-first)
+router.post('/split-participants', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  const client = await getClient();
+  try {
+    const { names, eventId } = z.object({ names: z.array(z.string().trim().min(1).max(255)).max(500), eventId: z.string().uuid() }).strict().parse(req.body);
+    const ownerId = req.user!.sub;
+    const plan = await getUserPlan(ownerId);
+    const max = maxFor(plan, 'participants');
+    await client.query('BEGIN');
+    const events = await client.query(
+      `SELECT participants FROM bill_events WHERE id=$1 AND owner_user_id=$2 AND deleted_at IS NULL FOR UPDATE`,
+      [eventId, ownerId],
+    );
+    if (!events.rows[0]) throw new ApiError(404, 'Evento não encontrado.', 'NOT_FOUND');
+    const participants = events.rows[0].participants;
+    if (!Array.isArray(participants)) throw new ApiError(400, 'Participantes inválidos.', 'VALIDATION_ERROR');
+    const uniqueNames = [...new Map(names.map((name) => [normalizeCustomerName(name), name.trim().replace(/\s+/g, ' ')])).values()];
+    const missingNames = uniqueNames.filter((name) => !participants.some((participant) => normalizeCustomerName(String(participant.name ?? '')) === normalizeCustomerName(name)));
+    if (max !== null && participants.filter((participant) => !participant.isOwner).length + missingNames.length > max) {
+      throw new ApiError(403, `Seu plano permite até ${max} participantes por evento.`, 'PLAN_LIMIT');
+    }
+    const existing = await client.query(
+      `SELECT ${CUSTOMER_COLUMNS} FROM customers WHERE owner_user_id=$1 AND deleted_at IS NULL ORDER BY created_at`, [ownerId],
+    );
+    const customers = [...existing.rows];
+    const resolved = uniqueNames.map((name) => {
+      let customer = customers.find((row) => normalizeCustomerName(String(row.name ?? '')) === normalizeCustomerName(name));
+      if (!customer) {
+        customer = { id: crypto.randomUUID(), name, phone: '', owner_user_id: ownerId, linked_user_id: null };
+        customers.push(customer);
+      }
+      return { name, customer };
+    });
+    for (const { customer } of resolved) {
+      if (existing.rows.some((row) => row.id === customer.id)) continue;
+      await client.query(`INSERT INTO customers (id, owner_user_id, name, phone) VALUES ($1,$2,$3,'')`, [customer.id, ownerId, customer.name]);
+    }
+    const updatedParticipants = [...participants];
+    for (const { name } of resolved) {
+      if (!updatedParticipants.some((participant) => normalizeCustomerName(String(participant.name ?? '')) === normalizeCustomerName(name))) {
+        updatedParticipants.push({ id: crypto.randomUUID(), name, itemIds: [] });
+      }
+    }
+    await client.query(`UPDATE bill_events SET participants=$1::jsonb, updated_at=NOW() WHERE id=$2 AND owner_user_id=$3`, [JSON.stringify(updatedParticipants), eventId, ownerId]);
+    await client.query('COMMIT');
+    res.json({ success: true, customers: resolved.map(({ name, customer }) => ({ name, customer })) });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    if (err instanceof z.ZodError) return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+    next(err);
+  } finally { client.release(); }
+});
+
 router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   let body: z.infer<typeof CustomerSchema> | undefined;
   try {

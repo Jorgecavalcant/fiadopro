@@ -7,7 +7,7 @@ export const round2 = (n: number): number => Math.round(n * 100) / 100;
 const normalizeParticipantName = (name: string): string =>
   name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
 
-/** Participantes precisam vir da lista de clientes e não podem se repetir no rateio. */
+/** Participantes podem ter nome livre, mas não podem se repetir no rateio. */
 export function canSelectSplitParticipant(name: string, otherNames: string[]): boolean {
   const normalized = normalizeParticipantName(name);
   return Boolean(normalized) && !otherNames.some((other) => normalizeParticipantName(other) === normalized);
@@ -15,13 +15,35 @@ export function canSelectSplitParticipant(name: string, otherNames: string[]): b
 
 export function hasValidSplitParticipants(
   participants: Array<{ name: string; isOwner?: boolean }>,
-  customerNames: string[],
 ): boolean {
   const names = participants.filter((participant) => !participant.isOwner).map((participant) => participant.name);
   return names.every((name, index) =>
-    customerNames.some((customerName) => normalizeParticipantName(customerName) === normalizeParticipantName(name)) &&
     canSelectSplitParticipant(name, names.filter((_, otherIndex) => otherIndex !== index)),
   );
+}
+
+/** Retorna nomes únicos do rateio que ainda precisam virar clientes. */
+export function getNewSplitCustomerNames(
+  participants: Array<{ name: string; isOwner?: boolean }>,
+  customerNames: string[],
+): string[] {
+  const known = new Set(customerNames.map(normalizeParticipantName));
+  const added = new Set<string>();
+  const result: string[] = [];
+  participants.filter((participant) => !participant.isOwner).forEach(({ name }) => {
+    const clean = name.trim().replace(/\s+/g, ' ');
+    const normalized = normalizeParticipantName(clean);
+    if (normalized && !known.has(normalized) && !added.has(normalized)) {
+      added.add(normalized);
+      result.push(clean);
+    }
+  });
+  return result;
+}
+
+export function findSplitCustomerId(name: string, customers: Array<{ id: string; name: string }>): string | undefined {
+  const normalized = normalizeParticipantName(name);
+  return customers.find((customer) => normalizeParticipantName(customer.name) === normalized)?.id;
 }
 
 /** Divide o total dos itens em centavos entre quem participa, sem perder centavos. */
