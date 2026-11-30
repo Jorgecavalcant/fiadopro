@@ -1654,7 +1654,7 @@ const EventDetailView = ({
         <section className={`fp-split-step${splitStep === 0 ? ' is-active' : ''}`} aria-label="Passo 1: itens">
           <div className="space-y-8">
             <div className="flex justify-between items-center gap-2 flex-wrap pb-4 border-b border-slate-100">
-              <h3 className="text-xl font-black text-slate-800 flex items-center gap-3">
+              <h3 className="text-xl font-semibold text-slate-800 flex items-center gap-3">
                 <Receipt className="w-6 h-6 text-slate-700" /> {t.itemsList}
               </h3>
               <div className="flex items-center gap-2 flex-wrap">
@@ -1770,7 +1770,7 @@ const EventDetailView = ({
                             }));
                           }}
                           placeholder="1"
-                          className="w-16 px-3 py-2 bg-white border-2 border-[#E4E8F5] rounded-t42sm font-black text-sm text-center outline-none focus:border-[#1B2450]"
+                          className="w-16 px-3 py-2 bg-white border-2 border-[#E4E8F5] rounded-t42sm !font-semibold !text-base text-center outline-none focus:border-[#1B2450]"
                         />
                       </div>
                       <div className="relative flex-1">
@@ -1801,14 +1801,14 @@ const EventDetailView = ({
                             }));
                           }}
                           placeholder="R$ 0,00"
-                          className="w-full px-4 py-2 bg-white border-2 border-[#E4E8F5] rounded-t42sm font-black text-sm text-right outline-none focus:border-[#1B2450]"
+                          className="w-full px-4 py-2 bg-white border-2 border-[#E4E8F5] rounded-t42sm !font-semibold !text-base text-right outline-none focus:border-[#1B2450]"
                         />
                       </div>
                       <div className="flex flex-col items-end">
                         <label className="fp-label">
                           {t.itemTotal}
                         </label>
-                        <p className="px-2 py-2 font-black text-sm text-slate-900 whitespace-nowrap">
+                        <p className="px-2 py-2 font-semibold text-base text-slate-900 whitespace-nowrap">
                           {formatCurrency(item.price)}
                         </p>
                       </div>
@@ -1822,7 +1822,7 @@ const EventDetailView = ({
         <section className={`fp-split-step fp-split-participants${splitStep === 1 ? ' is-active' : ''}`} aria-label="Passo 2: participantes">
           <div className="space-y-8">
             <div className="flex justify-between items-center gap-2 flex-wrap pb-4 border-b border-slate-100">
-              <h3 className="text-xl font-black text-slate-800 flex items-center gap-3">
+              <h3 className="text-xl font-semibold text-slate-800 flex items-center gap-3">
                 <Users className="w-6 h-6 text-emerald-600" /> {t.participants}
               </h3>
               <div className="flex items-center gap-4 flex-wrap">
