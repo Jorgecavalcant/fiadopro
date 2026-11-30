@@ -5501,8 +5501,8 @@ const App: React.FC = () => {
                                 alignItems: 'center',
                                 gap: 14,
                                 padding: '14px 16px',
-                                background: '#EEF2FF',
-                                border: '2px dashed #C7D2FE',
+                                background: 'var(--fp-navy-soft)',
+                                border: '2px dashed var(--fp-border)',
                                 borderRadius: 16,
                                 cursor: 'pointer',
                                 textAlign: 'left',
@@ -5523,7 +5523,7 @@ const App: React.FC = () => {
                                 <UserPlus style={{ width: 20, height: 20, color: 'white' }} />
                               </div>
                               <div>
-                                <p style={{ fontWeight: 800, color: '#4F46E5', margin: 0 }}>
+                                <p style={{ fontWeight: 800, color: 'var(--fp-navy)', margin: 0 }}>
                                   Cadastrar &quot;{quickAddSearch}&quot;
                                 </p>
                                 <p style={{ fontSize: 12, color: 'var(--fp-navy)', margin: '2px 0 0' }}>
