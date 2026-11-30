@@ -2,7 +2,12 @@ import express, { Router, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { requireAdmin, requireAuth, type AuthRequest } from '../middleware/auth.js';
 import { ApiError } from '../middleware/errorHandler.js';
-import { assertPublicHttps, cleanOptionalName, cleanText, SponsorRuleError } from '../domain/sponsors.js';
+import {
+  assertPublicHttps,
+  cleanOptionalName,
+  cleanText,
+  SponsorRuleError,
+} from '../domain/sponsors.js';
 import {
   activateContract,
   cancelContract,
@@ -18,10 +23,20 @@ import {
   updateCreative,
   updateSponsor,
 } from '../services/sponsorAdmin.js';
-import { contractDaily, contractDetail, contractReport, sponsorBoard, sponsorSummary } from '../services/sponsorReads.js';
+import {
+  contractDaily,
+  contractDetail,
+  contractReport,
+  sponsorBoard,
+  sponsorSummary,
+} from '../services/sponsorReads.js';
 import { renderSponsorPdf } from '../services/sponsorReportPdf.js';
 import { ImageRuleError, REQUEST_LIMIT, readMultipartFile } from '../domain/sponsorImage.js';
-import { contractPdf, documentPreview, issueContractDocument } from '../services/sponsorContractDoc.js';
+import {
+  contractPdf,
+  documentPreview,
+  issueContractDocument,
+} from '../services/sponsorContractDoc.js';
 import { storeSponsorMedia } from '../services/sponsorMedia.js';
 import { loadSponsor, readProfile, saveSponsorProfile } from '../services/sponsorProfile.js';
 
@@ -241,27 +256,30 @@ router.post('/contracts/:id/renew', async (req: AuthRequest, res: Response, next
   }
 });
 
-router.post('/contracts/:id/creatives', async (req: AuthRequest, res: Response, next: NextFunction) => {
-  try {
-    const body = readInput(CreativeBody, req.body);
-    const urls = httpsFields(body.media_url, body.link_destino);
-    const creative = await createCreative(req.user!.sub, req.params.id, {
-      tipo: body.tipo,
-      slot: body.slot,
-      media_url: urls.media_url,
-      link_destino: urls.link_destino,
-      titulo: cleanText(body.titulo, 80, 'o título'),
-      texto_alt: cleanText(body.texto_alt, 160, 'o texto alternativo'),
-      ordem: body.ordem ?? 0,
-      zoom: body.zoom,
-      x: body.x,
-      y: body.y,
-    });
-    res.status(201).json({ creative });
-  } catch (error) {
-    pass(error, next);
-  }
-});
+router.post(
+  '/contracts/:id/creatives',
+  async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+      const body = readInput(CreativeBody, req.body);
+      const urls = httpsFields(body.media_url, body.link_destino);
+      const creative = await createCreative(req.user!.sub, req.params.id, {
+        tipo: body.tipo,
+        slot: body.slot,
+        media_url: urls.media_url,
+        link_destino: urls.link_destino,
+        titulo: cleanText(body.titulo, 80, 'o título'),
+        texto_alt: cleanText(body.texto_alt, 160, 'o texto alternativo'),
+        ordem: body.ordem ?? 0,
+        zoom: body.zoom,
+        x: body.x,
+        y: body.y,
+      });
+      res.status(201).json({ creative });
+    } catch (error) {
+      pass(error, next);
+    }
+  },
+);
 
 function periodOf(value: unknown) {
   const query = readInput(z.object({ from: dateField, to: dateField }), value);
@@ -270,7 +288,8 @@ function periodOf(value: unknown) {
   }
   const [fromYear, fromMonth, fromDay] = query.from.split('-').map(Number);
   const [toYear, toMonth, toDay] = query.to.split('-').map(Number);
-  const span = (Date.UTC(toYear, toMonth - 1, toDay) - Date.UTC(fromYear, fromMonth - 1, fromDay)) / 86400000;
+  const span =
+    (Date.UTC(toYear, toMonth - 1, toDay) - Date.UTC(fromYear, fromMonth - 1, fromDay)) / 86400000;
   if (span > 366) throw new ApiError(400, 'Escolha no máximo um ano.', 'VALIDATION');
   return query;
 }
@@ -324,12 +343,12 @@ router.get('/contracts/:id', async (req, res, next) => {
 router.patch('/creatives/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const body = readInput(CreativeBody, req.body);
-    const urls = httpsFields(body.media_url, body.link_destino);
+    const link_destino = assertPublicHttps(body.link_destino);
     const creative = await updateCreative(req.user!.sub, req.params.id, {
       tipo: body.tipo,
       slot: body.slot,
-      media_url: urls.media_url,
-      link_destino: urls.link_destino,
+      media_url: body.media_url,
+      link_destino,
       titulo: cleanText(body.titulo, 80, 'o título'),
       texto_alt: cleanText(body.texto_alt, 160, 'o texto alternativo'),
       zoom: body.zoom,
@@ -344,10 +363,7 @@ router.patch('/creatives/:id', async (req: AuthRequest, res: Response, next: Nex
 
 router.get('/contracts/:id/results', async (req, res, next) => {
   try {
-    const query = readInput(
-      z.object({ from: dateField, to: dateField }),
-      req.query,
-    );
+    const query = readInput(z.object({ from: dateField, to: dateField }), req.query);
     if (query.to < query.from) {
       throw new ApiError(400, 'A data final não pode ser antes do início.', 'VALIDATION');
     }
@@ -380,8 +396,16 @@ router.post(
   },
   async (req: AuthRequest, res, next) => {
     try {
-      const parsed = readMultipartFile(req.body as Buffer, String(req.headers['content-type'] || ''));
-      const saved = await storeSponsorMedia(req.params.id, parsed.file, parsed.fields, req.user!.sub);
+      const parsed = readMultipartFile(
+        req.body as Buffer,
+        String(req.headers['content-type'] || ''),
+      );
+      const saved = await storeSponsorMedia(
+        req.params.id,
+        parsed.file,
+        parsed.fields,
+        req.user!.sub,
+      );
       res.status(201).json({ creative: saved });
     } catch (error) {
       pass(error, next);

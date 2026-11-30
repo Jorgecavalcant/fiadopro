@@ -38,6 +38,8 @@ export type Creative = {
   ativo: boolean;
   ordem: number;
   zoom?: number;
+  enquadramento_x?: number;
+  enquadramento_y?: number;
   media_origem?: string;
 };
 
@@ -92,10 +94,17 @@ export async function uploadArt(contractId: string, body: FormData) {
   });
   const data = await readBody(res);
   if (!res.ok) throw new Error(data?.error?.message || 'Não consegui enviar a arte.');
+  const creative = (
+    data as { creative?: { media_id?: string; media_url?: string; slot?: string } } | null
+  )?.creative;
+  if (!creative?.media_url) throw new Error('O servidor não confirmou o envio da arte.');
+  return creative;
 }
 
 export async function downloadContract(id: string) {
-  const res = await fetch(`${API_URL}/admin/sponsors/contracts/${id}/contract.pdf`, { credentials: 'include' });
+  const res = await fetch(`${API_URL}/admin/sponsors/contracts/${id}/contract.pdf`, {
+    credentials: 'include',
+  });
   if (!res.ok) throw new Error('Não consegui baixar o contrato.');
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
