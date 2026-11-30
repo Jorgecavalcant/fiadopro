@@ -1686,16 +1686,18 @@ const EventDetailView = ({
           {t.confirmSplitQuestion || `${t.confirmSplit}?`}
         </AppDialog>
       )}
-      <div className="fp-card fp-split-content" style={{ padding: 16 }}>
-        <div className="flex flex-col md:flex-row justify-between items-start gap-6 mb-12">
-          <div>
+      <div className="fp-card fp-split-content">
+        <div className="fp-split-overview">
+          <div className="fp-split-event-meta">
+            <h2>{event.name}</h2>
             <p style={{ margin: 0, fontSize: 13, color: 'var(--fp-muted)' }}>{formatBrDate(event.date)}</p>
           </div>
-          <div className="md:text-right">
+          <div className="fp-split-overview-total">
             <p style={{ margin: '0 0 4px', fontSize: 13, color: 'var(--fp-muted)' }}>
               {t.totalBill}
             </p>
-            <p style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>{formatCurrency(totalBill)}</p>
+            <p>{formatCurrency(totalBill)}</p>
+            <span className="fp-split-status">{event.isCompleted ? 'Divisão confirmada' : 'Divisão em andamento'}</span>
           </div>
         </div>
 
@@ -1706,7 +1708,7 @@ const EventDetailView = ({
               <h3 className="text-xl font-semibold text-slate-800 flex items-center gap-3">
                 <Receipt className="w-6 h-6 text-slate-700" /> {t.itemsList}
               </h3>
-              <div className="flex items-center gap-2 flex-wrap">
+              <div className="fp-split-item-actions">
                 <label className="fp-btn fp-btn-secondary">
                   {isScanning ? (
                     <Loader2 className="w-3 h-3 animate-spin" />
@@ -1746,7 +1748,7 @@ const EventDetailView = ({
                     }));
                     setLastAddedItemId(newItemId);
                   }}
-                  className="fp-btn fp-btn-secondary"
+                  className="fp-btn fp-btn-secondary fp-split-add-item"
                 >
                   {t.addItem}
                 </button>
@@ -2166,9 +2168,7 @@ const EventDetailView = ({
                   ? `Vence em ${formatBrDate(splitDueDate)}`
                   : 'Se ficar em branco, a dívida fica sem vencimento.'}
               </p>
-              <p style={{ margin: '0 0 8px', fontSize: 13, color: 'var(--fp-muted)' }}>
-                Cálculo final
-              </p>
+              <p className="fp-split-launch-count">{event.splitDirty ? 'Os lançamentos existentes serão atualizados para refletir esta divisão.' : `Serão criados ou atualizados ${Object.keys(shares).filter((participantId) => !event.participants.find((participant: Participant) => participant.id === participantId)?.isOwner).length} lançamentos.`}</p>
               <div className="fp-desktop-confirm-wrap">
                 <button
                   onClick={handleConfirmSplit}
@@ -2195,6 +2195,7 @@ const EventDetailView = ({
                 </div>
               ))}
             </div>
+            <p className="fp-split-sum-check">{Math.abs(Object.values(shares).reduce((sum, share) => sum + Number(share || 0), 0) - totalBill) < 0.01 ? 'A soma das partes fecha com o total da conta.' : 'Confira os itens marcados: a soma das partes ainda não fecha com o total.'}</p>
             <label htmlFor="split-due-date-mobile" className="fp-label" style={{ marginTop: 16 }}>Vencimento das dívidas (opcional)</label>
             <BrDateField id="split-due-date-mobile" ariaLabel="Vencimento das dívidas" value={splitDueDate} onChange={setSplitDueDate} className="fp-participant-name" />
             <p className="fp-help">{splitDueDate ? `Vence em ${formatBrDate(splitDueDate)}` : 'Se ficar em branco, a dívida fica sem vencimento.'}</p>
@@ -2213,7 +2214,12 @@ const EventDetailView = ({
                 </div>
               ))}
             </div>
-            <p className="fp-help">A soma das partes acompanha os itens marcados.</p>
+            <p className="fp-split-sum-check">{Math.abs(Object.values(shares).reduce((sum, share) => sum + Number(share || 0), 0) - totalBill) < 0.01 ? 'A soma das partes fecha com o total da conta.' : 'Confira os itens marcados: a soma das partes ainda não fecha com o total.'}</p>
+            <p className="fp-split-launch-count">{event.splitDirty ? 'Os lançamentos existentes serão atualizados para refletir esta divisão.' : `Serão criados ou atualizados ${Object.keys(shares).filter((participantId) => !event.participants.find((participant: Participant) => participant.id === participantId)?.isOwner).length} lançamentos.`}</p>
+            <div className="fp-split-secondary-actions">
+              <button type="button" className="fp-btn fp-btn-secondary" onClick={handlePrintEvent}>Imprimir / PDF</button>
+              <button type="button" className="fp-btn fp-btn-danger-quiet" onClick={() => setConfirmEventDelete(true)}>Excluir evento</button>
+            </div>
             <button
               type="button"
               onClick={handleConfirmSplit}
