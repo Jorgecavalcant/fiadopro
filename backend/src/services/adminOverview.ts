@@ -242,7 +242,7 @@ export async function loadAdminOverview(
                ELSE 0 END
              ELSE 0 END), 0)::float8 AS mrr,
            COUNT(*) FILTER (WHERE s.provider = 'stripe' AND s.status = 'active' AND s.plan IN ('PRO', 'ENTERPRISE') AND s.current_period_end > NOW())::int AS active_subscribers,
-           COUNT(*) FILTER (WHERE s.provider = 'stripe' AND s.status = 'canceled' AND s.canceled_at >= ($5::date::timestamp AT TIME ZONE '${ZONE}') AND s.canceled_at < (($6::date + 1)::timestamp AT TIME ZONE '${ZONE}'))::int AS cancellations,
+           COUNT(*) FILTER (WHERE s.provider = 'stripe' AND s.canceled_at >= ($5::date::timestamp AT TIME ZONE '${ZONE}') AND s.canceled_at < (($6::date + 1)::timestamp AT TIME ZONE '${ZONE}'))::int AS cancellations,
            COUNT(*) FILTER (WHERE s.provider = 'stripe' AND s.status IN ('past_due', 'unpaid') AND s.updated_at >= ($5::date::timestamp AT TIME ZONE '${ZONE}') AND s.updated_at < (($6::date + 1)::timestamp AT TIME ZONE '${ZONE}'))::int AS payment_failures
          FROM subscriptions s`,
       [

@@ -745,7 +745,14 @@ router.get(
       );
       const header = ['Dono', 'Cliente', 'Tipo', 'Status', 'Valor', 'Data'];
       const lines = result.rows.map((row) =>
-        [row.owner_name, row.customer_name, row.type, row.status, row.amount, row.created_at]
+        [
+          displayName(row.owner_name),
+          displayName(row.customer_name),
+          row.type,
+          row.status,
+          row.amount,
+          row.created_at,
+        ]
           .map(csvCell)
           .join(','),
       );

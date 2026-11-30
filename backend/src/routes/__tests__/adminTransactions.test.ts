@@ -169,6 +169,14 @@ describe('GET /api/admin/transactions', () => {
               amount: 20,
               created_at: '2026-01-02',
             },
+            {
+              owner_name: 'João Silva',
+              customer_name: 'Ana Costa',
+              type: 'DEBT',
+              status: 'PENDING',
+              amount: 30,
+              created_at: '2026-01-03',
+            },
           ],
         };
       return { rows: [] };
@@ -183,8 +191,12 @@ describe('GET /api/admin/transactions', () => {
     expect(csv).toContain("'+Cliente");
     expect(csv).toContain("'-DEBT");
     expect(csv).toContain("'@PENDING");
-    expect(csv).toContain("'\tNome");
-    expect(csv).toContain("'\rCliente");
+    expect(csv).toContain('"Nome"');
+    expect(csv).toContain('"Cliente"');
+    expect(csv).toContain('João S.');
+    expect(csv).toContain('Ana C.');
+    expect(csv).not.toContain('João Silva');
+    expect(csv).not.toContain('Ana Costa');
     expect(csv).not.toMatch(/cpf|phone|telefone|\bpix\b/i);
     const sql = mockedQuery.mock.calls.map((call) => String(call[0])).join('\n');
     expect(sql).toContain('t.owner_user_id');

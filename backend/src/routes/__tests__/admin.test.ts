@@ -538,8 +538,8 @@ describe('GET /api/admin/overview', () => {
     const billingSql = mockedQuery.mock.calls
       .map(([sql]) => String(sql))
       .find((sql) => sql.includes('FROM subscriptions s'));
-    expect(billingSql).toContain("s.status = 'canceled' AND s.canceled_at >=");
-    expect(billingSql).not.toContain("s.status = 'canceled' AND s.updated_at");
+    expect(billingSql).toContain("s.provider = 'stripe' AND s.canceled_at >=");
+    expect(billingSql).not.toContain("s.status = 'canceled'");
   });
 
   it('preset 7 cobre sete dias corridos', async () => {
