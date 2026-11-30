@@ -171,6 +171,7 @@ import {
 } from './utils/formatBr';
 import { pastZeroPrompt } from './utils/launchBalance';
 import { captureTransactionFormData } from './utils/transactionForm';
+import { summarizeInstallmentGroup } from './utils/installments';
 
 function balanceBeforeEdit(rawBalance: number, edited: Transaction | null): number {
   if (!edited || edited.status !== 'CONFIRMED' || edited.deletedAt) return rawBalance;
@@ -2260,37 +2261,34 @@ interface InstallmentGroup {
   installmentValue: number;
   totalAmount: number;
   totalPaid: number;
+  remaining: number;
+  paidTransactionIds: Set<string>;
+  remainingByTransactionId: Map<string, number>;
   interestRate?: number;
   firstDate: number;
   installments: Transaction[];
 }
 
-const InstallmentGroupCard = ({
+export const InstallmentGroupCard = ({
   group,
   formatCurrency,
   t,
   onPayInstallment,
+  onSettleInstallmentGroup,
   customerRawBalance = 0,
 }: {
   group: InstallmentGroup;
   formatCurrency: (v: number) => string;
   t: any;
   onPayInstallment: (tx: Transaction) => void;
+  onSettleInstallmentGroup: () => void;
   customerRawBalance?: number;
 }) => {
   const [isExpanded, setIsExpanded] = useState(false);
 
-  const isPaidByRunningBalance = (installmentNumber: number): boolean => {
-    // Parcelas são quitadas em ordem: 1, 2, 3...
-    // A parcela N está paga se o total pago cobre installmentValue * N.
-    // Ex: totalPaid=200, installmentValue=100 → parcelas 1 e 2 pagas, parcela 3 pendente.
-    // Isso garante que parcelas anteriores sejam sempre quitadas antes das seguintes.
-    return group.totalPaid >= group.installmentValue * installmentNumber;
-  };
-
   const getInstallmentStatus = (tx: Transaction) => {
-    const isPaid = isPaidByRunningBalance(tx.installmentNumber ?? 0);
-    if (isPaid) return 'paid';
+    if (group.paidTransactionIds.has(tx.id)) return 'paid';
+    if (tx.deletedAt || tx.status === 'CANCELLED' || tx.status === 'REJECTED') return 'inactive';
     const isOverdue = isOverdueDebt(tx, customerRawBalance);
     return isOverdue ? 'overdue' : 'pending';
   };
@@ -2416,6 +2414,10 @@ const InstallmentGroupCard = ({
                           <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-1 rounded-full">
                             {t.installmentStatus_paid || 'Pago'}
                           </span>
+                        ) : status === 'inactive' ? (
+                          <span className="fp-status-pill neutral">
+                            {tx.deletedAt ? 'Excluída' : tx.status === 'CANCELLED' ? 'Cancelada' : 'Recusada'}
+                          </span>
                         ) : status === 'overdue' ? (
                           <span className="text-xs font-bold text-red-700 bg-red-50 px-2 py-1 rounded-full">
                             {t.installmentStatus_overdue || 'Em Atraso'}
@@ -2427,7 +2429,7 @@ const InstallmentGroupCard = ({
                         )}
                       </td>
                       <td className="py-3 px-4">
-                        {status !== 'paid' && (
+                        {status !== 'paid' && status !== 'inactive' && (
                           <button
                             onClick={() => onPayInstallment(tx)}
                             className="px-3 py-2 bg-slate-900 text-white text-xs font-semibold rounded-full whitespace-nowrap"
@@ -2468,6 +2470,17 @@ const InstallmentGroupCard = ({
               </p>
             </div>
           </div>
+          {group.remaining > 0 && (
+            <div className="flex justify-end px-6 py-4 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={onSettleInstallmentGroup}
+                className="fp-btn fp-btn-primary min-h-11"
+              >
+                Quitar empréstimo
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -2502,6 +2515,7 @@ const CustomerDetailView = ({
   editingNoteText,
   setEditingNoteText,
   onPayInstallment,
+  onSettleInstallmentGroup,
   navigateToTransaction,
 }: any) => {
   const [startDate, setStartDate] = useState('');
@@ -2548,30 +2562,50 @@ const CustomerDetailView = ({
       );
       const first = sorted[0];
       const baseDescription = first.description.replace(/ — Parcela \d+\/\d+$/, '');
-      const totalAmount = sorted.reduce((s, t) => s + t.amount, 0);
-      const totalPaid = transactions
-        .filter(
-          (t: Transaction) =>
-            t.customerId === selectedCustomer?.id &&
-            t.type === 'PAYMENT' &&
-            t.status === 'CONFIRMED' &&
-            !t.deletedAt &&
-            (t as { installmentGroupId?: string }).installmentGroupId === groupId,
-        )
-        .reduce((s: number, t: Transaction) => s + t.amount, 0);
+      const summary = summarizeInstallmentGroup(
+        sorted,
+        transactions.filter((t: Transaction) => t.customerId === selectedCustomer?.id),
+      );
       return {
         groupId,
         baseDescription,
         totalInstallments: first.totalInstallments ?? sorted.length,
         installmentValue: first.amount,
-        totalAmount,
-        totalPaid,
+        totalAmount: summary.totalAmount,
+        totalPaid: summary.totalPaid,
+        remaining: summary.remaining,
+        paidTransactionIds: summary.paidTransactionIds,
+        remainingByTransactionId: summary.remainingByTransactionId,
         interestRate: first.interestRate,
         firstDate: first.timestamp,
         installments: sorted,
       };
     });
   }, [transactions, selectedCustomer?.id]);
+
+  const paidDebtIds = useMemo(() => {
+    const paid = new Set(installmentGroups.flatMap((group) => [...group.paidTransactionIds]));
+    for (const debt of transactions) {
+      if (
+        debt.customerId !== selectedCustomer?.id ||
+        debt.type !== 'DEBT' ||
+        (debt.status !== 'CONFIRMED' && debt.status !== 'PENDING') ||
+        debt.deletedAt
+      ) continue;
+      const directPaidCents = transactions
+        .filter(
+          (payment) =>
+            payment.customerId === selectedCustomer?.id &&
+            payment.type === 'PAYMENT' &&
+            (payment.status === 'CONFIRMED' || payment.status === 'PENDING') &&
+            !payment.deletedAt &&
+            payment.appliesToTransactionId === debt.id,
+        )
+        .reduce((sum, payment) => sum + Math.round(payment.amount * 100), 0);
+      if (directPaidCents >= Math.round(debt.amount * 100)) paid.add(debt.id);
+    }
+    return paid;
+  }, [installmentGroups, transactions, selectedCustomer?.id]);
 
   if (!selectedCustomer) return null;
 
@@ -2849,8 +2883,11 @@ const CustomerDetailView = ({
                             <button type="button" className="fp-ledger-detail-link" onClick={() => navigateToTransaction(tx.id)}>
                               <LedgerTitle text={tx.description || 'Lançamento'} />
                             </button>
-                            {overdue ? <span className="fp-chip danger">Vencido</span> : null}
-                            {tx.status !== 'CONFIRMED' && (
+                            {paidDebtIds.has(tx.id) ? <span className="fp-badge fp-badge-success">Pago</span> : null}
+                            {!paidDebtIds.has(tx.id) &&
+                            (tx.status === 'CONFIRMED' || tx.status === 'PENDING') &&
+                            overdue ? <span className="fp-chip danger">Vencido</span> : null}
+                            {tx.status !== 'CONFIRMED' && !paidDebtIds.has(tx.id) && (
                               <span
                                 className={`fp-status-pill ${tx.status === 'PENDING' ? 'pending' : 'danger'}`}
                               >
@@ -3187,6 +3224,9 @@ const CustomerDetailView = ({
                 onPayInstallment={(tx: Transaction) =>
                   onPayInstallment && onPayInstallment(tx, group)
                 }
+                onSettleInstallmentGroup={() =>
+                  onSettleInstallmentGroup && onSettleInstallmentGroup(group)
+                }
               />
             ))}
           </div>
@@ -3471,6 +3511,8 @@ const App: React.FC = () => {
     description: string;
     installmentGroupId: string;
     installmentNumber: number;
+    appliesToTransactionId?: string;
+    settlement?: boolean;
   } | null>(null);
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [editingNoteText, setEditingNoteText] = useState('');
@@ -3731,6 +3773,16 @@ const App: React.FC = () => {
         setCustomers((previous) => previous.map((customer) =>
           balances.has(customer.id) ? { ...customer, serverBalance: balances.get(customer.id) } : customer,
         ));
+      },
+      (notice) => {
+        setTransactions((previous) =>
+          notice.transaction
+            ? previous.map((transaction) =>
+                transaction.id === notice.id ? notice.transaction! : transaction,
+              )
+            : previous.filter((transaction) => transaction.id !== notice.id),
+        );
+        showToast(notice.message);
       },
     );
     pushLatest();
@@ -4283,6 +4335,15 @@ const App: React.FC = () => {
     setAmountError(nextAmountError);
     setDescriptionError(nextDescriptionError);
     if (nextAmountError || nextDescriptionError) return;
+    if (
+      installmentPreFill?.settlement &&
+      Math.round(amount * 100) !== Math.round(installmentPreFill.amount * 100)
+    ) {
+      setAmountError('Para quitar o empréstimo, informe o saldo total restante.');
+      return;
+    }
+    savingTransactionRef.current = true;
+    try {
     if ((transactionType === 'REFUND' || transactionType === 'ABATIMENTO') && selectedCustomerId) {
       const customer = customersWithBalance.find((c) => c.id === selectedCustomerId);
       if (customer) {
@@ -4297,8 +4358,14 @@ const App: React.FC = () => {
         if (prompt && !(await confirmDialog(prompt, 'Continuar'))) return;
       }
     }
-    savingTransactionRef.current = true;
-    try {
+    if (installmentPreFill?.settlement) {
+      const customer = customersWithBalance.find((item) => item.id === selectedCustomerId);
+      const confirmed = await confirmDialog(
+        `Confirmar a quitação do empréstimo de ${customer?.name ?? 'este cliente'} por ${formatCurrency(amount)}? Todas as parcelas em aberto deste empréstimo serão consideradas pagas.`,
+        'Confirmar quitação',
+      );
+      if (!confirmed) return;
+    }
       let creditConfirmed = false;
       if (transactionType === 'PAYMENT') {
         const customer = customersWithBalance.find((c) => c.id === selectedCustomerId);
@@ -4449,6 +4516,8 @@ const App: React.FC = () => {
                 ? {
                     installmentGroupId: installmentPreFill.installmentGroupId,
                     installmentNumber: installmentPreFill.installmentNumber,
+                    appliesToTransactionId: installmentPreFill.appliesToTransactionId,
+                    isInstallmentSettlement: installmentPreFill.settlement,
                   }
                 : {}),
             },
@@ -5150,10 +5219,24 @@ const App: React.FC = () => {
               setEditingNoteText={setEditingNoteText}
               onPayInstallment={(tx: Transaction, group: InstallmentGroup) => {
                 setInstallmentPreFill({
-                  amount: tx.amount,
+                  amount: group.remainingByTransactionId.get(tx.id) ?? tx.amount,
                   description: `Pagamento Parcela ${tx.installmentNumber}/${tx.totalInstallments} - ${group.baseDescription}`,
                   installmentGroupId: group.groupId,
                   installmentNumber: tx.installmentNumber!,
+                  appliesToTransactionId: tx.id,
+                });
+                setTransactionType('PAYMENT');
+                setEditTransactionData(null);
+                setInstallmentInterestRate(user?.defaultInterestRate ?? 2.5);
+                setIsTransactionModalOpen(true);
+              }}
+              onSettleInstallmentGroup={(group: InstallmentGroup) => {
+                setInstallmentPreFill({
+                  amount: group.remaining,
+                  description: `Quitação do empréstimo - ${group.baseDescription}`,
+                  installmentGroupId: group.groupId,
+                  installmentNumber: group.totalInstallments,
+                  settlement: true,
                 });
                 setTransactionType('PAYMENT');
                 setEditTransactionData(null);
@@ -6353,7 +6436,9 @@ const App: React.FC = () => {
                           <line x1="3" y1="10" x2="21" y2="10" />
                         </svg>
                         <p className="text-sm font-semibold text-slate-700">
-                          Pagamento de parcela {installmentPreFill.installmentNumber} pré-preenchido
+                          {installmentPreFill.settlement
+                            ? 'Quitação do empréstimo pré-preenchida com o saldo restante'
+                            : `Pagamento de parcela ${installmentPreFill.installmentNumber} pré-preenchido`}
                         </p>
                       </div>
                     )}

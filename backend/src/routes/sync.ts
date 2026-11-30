@@ -13,6 +13,7 @@ import {
   duplicateEmailError,
 } from './customers.js';
 import { confirmedBalanceExpr, paymentLeavesCredit } from '../domain/balance.js';
+import { loadInstallmentPaymentState } from '../domain/transactionReferences.js';
 
 const router = Router();
 // Importação carrega anexos em base64 — limite maior SÓ nesta rota
@@ -41,6 +42,7 @@ export const ImportTransactionSchema = z.object({
   amount: z.number().positive('Informe um valor maior que zero'),
   /** O lojista já confirmou que o valor a maior vira crédito. Não é coluna. */
   confirmCredit: z.boolean().optional(),
+  isInstallmentSettlement: z.boolean().optional(),
   description: z.string().max(2000).default(''),
   timestamp: z.number(),
   dueDate: z.number().optional().nullable(),
@@ -57,6 +59,7 @@ export const ImportTransactionSchema = z.object({
   installmentNumber: z.number().int().positive().optional().nullable(),
   totalInstallments: z.number().int().positive().optional().nullable(),
   installmentGroupId: z.string().uuid().optional().nullable(),
+  appliesToTransactionId: z.string().uuid().optional().nullable(),
   interestRate: z.number().min(0).max(100).optional().nullable(),
   eventId: z.string().uuid().optional().nullable(),
 });
@@ -95,7 +98,7 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
     await assertCanAddCustomers(userId, incomingIds.length - already, plan, (sql, params) => client.query(sql, params));
     let customersImported = 0;
     let transactionsImported = 0;
-    const rejected: { id: string; code: string; message: string; existingCustomerId: string }[] =
+    const rejected: { id: string; code: string; message: string; existingCustomerId?: string }[] =
       [];
     const creditConfirmationRequired: string[] = [];
 
@@ -152,6 +155,87 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
 
     for (const t of body.transactions) {
       if (!ownedIds.has(t.customerId)) continue; // nunca importar contra cliente de outro dono
+      if (
+        t.isInstallmentSettlement &&
+        (t.type !== 'PAYMENT' || !t.installmentGroupId || t.appliesToTransactionId)
+      ) {
+        rejected.push({
+          id: t.id,
+          code: 'INVALID_REFERENCE',
+          message: 'A quitação não foi importada porque a referência do empréstimo é inválida.',
+        });
+        continue;
+      }
+      if (t.type === 'PAYMENT' && (t.appliesToTransactionId || t.installmentGroupId)) {
+        const state = await loadInstallmentPaymentState(
+          (sql, params) => client.query(sql, params),
+          t.customerId,
+          {
+            transactionId: t.appliesToTransactionId ?? undefined,
+            groupId: t.installmentGroupId ?? undefined,
+            excludePaymentId: t.id,
+          },
+        );
+        if (
+          !state ||
+          (t.appliesToTransactionId && !state.debts.some(
+            (debt) => debt.id === t.appliesToTransactionId &&
+              (!t.installmentGroupId || debt.installment_group_id === t.installmentGroupId),
+          ))
+        ) {
+          rejected.push({
+            id: t.id,
+            code: 'INVALID_REFERENCE',
+            message: 'O pagamento não foi importado porque a dívida vinculada não pertence a este cliente.',
+          });
+          continue;
+        }
+        if (
+          t.isInstallmentSettlement &&
+          (!t.installmentGroupId || t.appliesToTransactionId ||
+            Math.round(t.amount * 100) !== Math.round(state.remaining * 100))
+        ) {
+          rejected.push({
+            id: t.id,
+            code: 'INVALID_SETTLEMENT_AMOUNT',
+            message: 'A quitação não foi importada porque o valor precisa corresponder ao saldo total do empréstimo.',
+          });
+          continue;
+        }
+        if (
+          t.installmentGroupId &&
+          Math.round(t.amount * 100) > Math.round(state.remaining * 100)
+        ) {
+          rejected.push({
+            id: t.id,
+            code: 'INSTALLMENT_AMOUNT_EXCEEDS_BALANCE',
+            message: 'O pagamento não foi importado porque o valor excede o saldo restante deste empréstimo.',
+          });
+          continue;
+        }
+        if (t.appliesToTransactionId) {
+          const installmentRemaining = state.remainingByTransactionId.get(t.appliesToTransactionId);
+          if (installmentRemaining === undefined || Math.round(t.amount * 100) > Math.round(installmentRemaining * 100)) {
+            rejected.push({
+              id: t.id,
+              code: 'INSTALLMENT_AMOUNT_EXCEEDS_BALANCE',
+              message: 'O pagamento não foi importado porque o valor excede o saldo restante da parcela.',
+            });
+            continue;
+          }
+        }
+        if (
+          (t.appliesToTransactionId && state.paidTransactionIds.has(t.appliesToTransactionId)) ||
+          (!t.appliesToTransactionId && state.remaining <= 0)
+        ) {
+          rejected.push({
+            id: t.id,
+            code: 'INSTALLMENT_ALREADY_PAID',
+            message: 'O pagamento não foi importado porque a parcela já está paga.',
+          });
+          continue;
+        }
+      }
       if (t.type === 'PAYMENT') {
         const bal = await client.query(
           `SELECT ${confirmedBalanceExpr()} AS balance
@@ -170,8 +254,9 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
         `WITH imported AS (
          INSERT INTO transactions (id, customer_id, owner_user_id, created_by_user_id, type, status, amount, description,
                                    occurred_at, due_date, payment_method, attachment,
-                                   installment_number, total_installments, installment_group_id, interest_rate, event_id)
-         VALUES ($1, $2, $3, $3, $4, 'CONFIRMED', $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15)
+                                   installment_number, total_installments, installment_group_id, interest_rate,
+                                   applies_to_transaction_id, event_id)
+         VALUES ($1, $2, $3, $3, $4, 'CONFIRMED', $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15, $16)
          ON CONFLICT (id) DO NOTHING
          RETURNING id, created_by_user_id
        ), logged AS (
@@ -194,6 +279,7 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
           t.totalInstallments ?? null,
           t.installmentGroupId ?? null,
           t.interestRate ?? null,
+          t.appliesToTransactionId ?? null,
           t.eventId ?? null,
         ],
       );

@@ -3,6 +3,7 @@ import {
   bootstrapSync,
   resetSyncState,
   schedulePush,
+  pushLocalChanges,
   fetchInbox,
   fetchCounterpartTransactions,
   createCounterpartPayment,
@@ -213,6 +214,149 @@ describe('fetchInbox', () => {
 
     mockFetch.mockRejectedValueOnce(new Error('down'));
     expect(await fetchInbox()).toEqual([]);
+  });
+});
+
+describe('payment installment synchronization', () => {
+  it('persists the selected debt reference in the server request', async () => {
+    const payment: Transaction = {
+      id: 'bbbbbbbb-0000-4000-8000-000000000002',
+      customerId: localCustomer.id,
+      amount: 50,
+      type: 'PAYMENT',
+      description: 'Pagamento da parcela 2',
+      timestamp: 1700000002000,
+      status: 'CONFIRMED',
+      installmentGroupId: 'cccccccc-0000-4000-8000-000000000001',
+      installmentNumber: 2,
+      appliesToTransactionId: 'dddddddd-0000-4000-8000-000000000002',
+    };
+    mockFetch.mockReturnValueOnce(
+      ok({ success: true, transaction: { ...serverTx, status: 'CONFIRMED' } }),
+    );
+
+    await pushLocalChanges([], [payment], () => {});
+
+    const body = JSON.parse(mockFetch.mock.calls[0][1].body);
+    expect(body.installment_group_id).toBe(payment.installmentGroupId);
+    expect(body.applies_to_transaction_id).toBe(payment.appliesToTransactionId);
+  });
+
+  it('removes an optimistic installment payment when the server rejects its stale balance', async () => {
+    const payment: Transaction = {
+      id: 'bbbbbbbb-0000-4000-8000-000000000003',
+      customerId: localCustomer.id,
+      amount: 50,
+      type: 'PAYMENT',
+      description: 'Pagamento da parcela',
+      timestamp: 1700000002000,
+      status: 'CONFIRMED',
+      installmentGroupId: 'cccccccc-0000-4000-8000-000000000001',
+      appliesToTransactionId: 'dddddddd-0000-4000-8000-000000000002',
+    };
+    const onRejected = vi.fn();
+    mockFetch.mockReturnValueOnce(
+      Promise.resolve({
+        ok: false,
+        json: () => Promise.resolve({ error: { code: 'INSTALLMENT_ALREADY_PAID' } }),
+      } as Response),
+    );
+
+    await pushLocalChanges([], [payment], () => {}, undefined, undefined, undefined, undefined, onRejected);
+
+    expect(onRejected).toHaveBeenCalledWith({
+      id: payment.id,
+      message: 'Esta parcela já foi paga em outro aparelho. O lançamento local foi removido.',
+    });
+  });
+
+  it('sends the settlement marker on POST but never on PATCH', async () => {
+    const settlement: Transaction = {
+      id: 'bbbbbbbb-0000-4000-8000-000000000004',
+      customerId: localCustomer.id,
+      amount: 100,
+      type: 'PAYMENT',
+      description: 'Quitação',
+      timestamp: 1700000002000,
+      status: 'CONFIRMED',
+      installmentGroupId: 'cccccccc-0000-4000-8000-000000000001',
+      isInstallmentSettlement: true,
+    };
+    mockFetch.mockReturnValueOnce(ok({ success: true, transaction: { ...serverTx, status: 'CONFIRMED' } }));
+    await pushLocalChanges([], [settlement], () => {});
+    expect(JSON.parse(mockFetch.mock.calls[0][1].body).isInstallmentSettlement).toBe(true);
+
+    const existing: Transaction = {
+      ...settlement,
+      description: 'Quitação editada',
+    };
+    store.set(MIGRATED_FLAG, '1');
+    mockPull({
+      transactions: [{
+        ...serverTx,
+        id: settlement.id,
+        customer_id: settlement.customerId,
+        type: 'PAYMENT',
+        status: 'CONFIRMED',
+        amount: '100.00',
+        description: settlement.description,
+        installment_group_id: settlement.installmentGroupId,
+      }],
+    });
+    await bootstrapSync([], [settlement]);
+    mockFetch.mockReturnValueOnce(ok({ success: true, transaction: { ...serverTx, description: existing.description } }));
+    await pushLocalChanges([], [existing], () => {});
+    const patchCall = mockFetch.mock.calls.find(([url]) => String(url).includes(`/transactions/${settlement.id}`));
+    const patchBody = JSON.parse(patchCall?.[1].body);
+    expect(patchBody.description).toBe(existing.description);
+    expect(patchBody).not.toHaveProperty('isInstallmentSettlement');
+  });
+
+  it('restores the server transaction when PATCH rejects an installment edit', async () => {
+    store.set(MIGRATED_FLAG, '1');
+    const serverPayment = {
+      ...serverTx,
+      id: 'bbbbbbbb-0000-4000-8000-000000000005',
+      customer_id: localCustomer.id,
+      type: 'PAYMENT' as const,
+      status: 'CONFIRMED' as const,
+      amount: '100.00',
+      description: 'Pagamento da parcela',
+      installment_group_id: 'cccccccc-0000-4000-8000-000000000001',
+      installment_number: 1,
+      total_installments: 1,
+      applies_to_transaction_id: 'dddddddd-0000-4000-8000-000000000002',
+    };
+    mockPull({ transactions: [serverPayment] });
+    await bootstrapSync([], []);
+    const edited: Transaction = {
+      id: serverPayment.id,
+      customerId: localCustomer.id,
+      amount: 120,
+      type: 'PAYMENT',
+      description: 'Pagamento editado',
+      timestamp: 1700000002000,
+      status: 'CONFIRMED',
+      installmentGroupId: serverPayment.installment_group_id,
+      installmentNumber: 1,
+      totalInstallments: 1,
+      appliesToTransactionId: serverPayment.applies_to_transaction_id,
+    };
+    mockFetch.mockReturnValueOnce(
+      Promise.resolve({
+        ok: false,
+        json: () => Promise.resolve({ success: false, error: { code: 'INSTALLMENT_PAYMENT_IMMUTABLE' } }),
+      } as Response),
+    );
+    mockFetch.mockReturnValueOnce(ok({ success: true, transactions: [serverPayment] }));
+    const onRejected = vi.fn();
+
+    await pushLocalChanges([], [edited], () => {}, undefined, undefined, undefined, undefined, onRejected);
+
+    expect(onRejected).toHaveBeenCalledWith(expect.objectContaining({
+      id: edited.id,
+      transaction: expect.objectContaining({ amount: 100, description: 'Pagamento da parcela' }),
+    }));
   });
 });
 

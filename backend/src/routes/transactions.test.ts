@@ -2,9 +2,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Response } from 'express';
 
 const queryMock = vi.fn();
+const clientQueryMock = vi.fn();
+const clientReleaseMock = vi.fn();
+const dbClientMock = { query: clientQueryMock, release: clientReleaseMock };
 
 vi.mock('../config/database.js', () => ({
   query: (...args: unknown[]) => queryMock(...args),
+  getClient: async () => dbClientMock,
 }));
 
 import router, { CREDIT_CONFIRM_MESSAGE, TransactionSchema } from './transactions.js';
@@ -104,6 +108,8 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
 
   beforeEach(() => {
     queryMock.mockReset();
+    clientQueryMock.mockReset();
+    clientReleaseMock.mockReset();
   });
 
   it('dono cria DEBT contra cliente vinculado → nasce PENDING, created_by = dono', async () => {
@@ -215,11 +221,13 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
   });
 
   it('applies_to_transaction_id invalido (nao pertence ao mesmo cliente) → 400', async () => {
-    queryMock
-      .mockResolvedValueOnce({
-        rows: [{ id: CUSTOMER_ID, owner_user_id: OWNER_ID, linked_user_id: LINKED_ID }],
-      })
-      .mockResolvedValueOnce({ rows: [] }); // referencia nao encontrada
+    queryMock.mockResolvedValueOnce({
+      rows: [{ id: CUSTOMER_ID, owner_user_id: OWNER_ID, linked_user_id: LINKED_ID }],
+    });
+    clientQueryMock
+      .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({ rows: [] }) // referência fora do cliente
+      .mockResolvedValueOnce({ rows: [] }); // ROLLBACK
     const req: any = {
       user: { sub: LINKED_ID },
       body: {
@@ -236,6 +244,224 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
     await postHandler(req, res, next);
 
     expect(next.mock.calls[0][0].code).toBe('INVALID_REFERENCE');
+    expect(clientReleaseMock).toHaveBeenCalledOnce();
+  });
+
+  it('recusa outro pagamento quando a parcela já foi coberta por pagamento direto', async () => {
+    queryMock.mockResolvedValueOnce({
+      rows: [{ id: CUSTOMER_ID, owner_user_id: OWNER_ID, linked_user_id: null }],
+    });
+    clientQueryMock
+      .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({
+        rows: [{ id: '33333333-3333-4333-8333-333333333333', amount: '50.00', installment_number: 1, installment_group_id: '44444444-4444-4444-8444-444444444444' }],
+      })
+      .mockResolvedValueOnce({
+        rows: [{ id: 'paid-1', amount: '50.00', applies_to_transaction_id: '33333333-3333-4333-8333-333333333333', installment_group_id: '44444444-4444-4444-8444-444444444444' }],
+      })
+      .mockResolvedValueOnce({ rows: [] }); // ROLLBACK
+    const req: any = {
+      user: { sub: OWNER_ID },
+      body: {
+        customer_id: CUSTOMER_ID,
+        type: 'PAYMENT',
+        amount: 50,
+        description: 'pagamento repetido',
+        applies_to_transaction_id: '33333333-3333-4333-8333-333333333333',
+        installment_group_id: '44444444-4444-4444-8444-444444444444',
+      },
+    };
+    const next = vi.fn();
+
+    await postHandler(req, fakeRes(), next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(next.mock.calls[0][0].code).toBe('INSTALLMENT_ALREADY_PAID');
+    expect(clientQueryMock.mock.calls.some(([sql]) => String(sql).includes('INSERT INTO transactions'))).toBe(false);
+    expect(clientReleaseMock).toHaveBeenCalledOnce();
+  });
+
+  it('recusa pagamento direto acima do saldo restante da parcela', async () => {
+    queryMock.mockResolvedValueOnce({
+      rows: [{ id: CUSTOMER_ID, owner_user_id: OWNER_ID, linked_user_id: null }],
+    });
+    clientQueryMock
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({
+        rows: [{ id: '33333333-3333-4333-8333-333333333333', amount: '100.00', installment_number: 1, installment_group_id: '44444444-4444-4444-8444-444444444444' }],
+      })
+      .mockResolvedValueOnce({
+        rows: [{ id: 'paid-1', amount: '80.00', applies_to_transaction_id: '33333333-3333-4333-8333-333333333333', installment_group_id: '44444444-4444-4444-8444-444444444444' }],
+      })
+      .mockResolvedValueOnce({ rows: [] });
+    const req: any = {
+      user: { sub: OWNER_ID },
+      body: {
+        customer_id: CUSTOMER_ID,
+        type: 'PAYMENT',
+        amount: 50,
+        description: 'valor maior que saldo da parcela',
+        applies_to_transaction_id: '33333333-3333-4333-8333-333333333333',
+        installment_group_id: '44444444-4444-4444-8444-444444444444',
+      },
+    };
+    const next = vi.fn();
+
+    await postHandler(req, fakeRes(), next);
+
+    expect(next.mock.calls[0][0].code).toBe('INSTALLMENT_AMOUNT_EXCEEDS_BALANCE');
+    expect(clientQueryMock.mock.calls.some(([sql]) => String(sql).includes('INSERT INTO transactions'))).toBe(false);
+  });
+
+  it('recusa pagamento depois de uma quitação registrada no grupo', async () => {
+    queryMock.mockResolvedValueOnce({
+      rows: [{ id: CUSTOMER_ID, owner_user_id: OWNER_ID, linked_user_id: null }],
+    });
+    clientQueryMock
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({
+        rows: [{ id: '33333333-3333-4333-8333-333333333333', amount: '50.00', installment_number: 1, installment_group_id: '44444444-4444-4444-8444-444444444444' }],
+      })
+      .mockResolvedValueOnce({
+        rows: [{ id: 'settlement', amount: '50.00', installment_group_id: '44444444-4444-4444-8444-444444444444', applies_to_transaction_id: null }],
+      })
+      .mockResolvedValueOnce({ rows: [] });
+    const req: any = {
+      user: { sub: OWNER_ID },
+      body: {
+        customer_id: CUSTOMER_ID,
+        type: 'PAYMENT',
+        amount: 50,
+        description: 'pagamento repetido após quitação',
+        installment_group_id: '44444444-4444-4444-8444-444444444444',
+        applies_to_transaction_id: '33333333-3333-4333-8333-333333333333',
+      },
+    };
+    const next = vi.fn();
+
+    await postHandler(req, fakeRes(), next);
+
+    expect(next.mock.calls[0][0].code).toBe('INSTALLMENT_ALREADY_PAID');
+    expect(clientQueryMock.mock.calls.some(([sql]) => String(sql).includes('INSERT INTO transactions'))).toBe(false);
+  });
+
+  it('grava uma quitação do grupo em um único PAYMENT dentro da transação', async () => {
+    queryMock.mockResolvedValueOnce({
+      rows: [{ id: CUSTOMER_ID, owner_user_id: OWNER_ID, linked_user_id: null }],
+    });
+    clientQueryMock
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({
+        rows: [
+          { id: 'debt-1', amount: '50.00', installment_number: 1, installment_group_id: '44444444-4444-4444-8444-444444444444' },
+          { id: 'debt-2', amount: '50.00', installment_number: 2, installment_group_id: '44444444-4444-4444-8444-444444444444' },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [{ id: 'payment-1', amount: '50.00', installment_group_id: '44444444-4444-4444-8444-444444444444', applies_to_transaction_id: null }],
+      })
+      .mockResolvedValueOnce({ rows: [] }) // sem lançamento anterior com o mesmo ID
+      .mockResolvedValueOnce({ rows: [{ balance: '50.00' }] })
+      .mockResolvedValueOnce({ rows: [{ id: 'settlement-1', status: 'CONFIRMED' }] })
+      .mockResolvedValueOnce({ rows: [] });
+    const req: any = {
+      user: { sub: OWNER_ID },
+      body: {
+        id: '55555555-5555-4555-8555-555555555555',
+        customer_id: CUSTOMER_ID,
+        type: 'PAYMENT',
+        amount: 50,
+        description: 'Quitação do empréstimo',
+        installment_group_id: '44444444-4444-4444-8444-444444444444',
+        isInstallmentSettlement: true,
+      },
+    };
+    const res = fakeRes();
+    const next = vi.fn();
+
+    await postHandler(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(clientQueryMock.mock.calls.filter(([sql]) => String(sql).includes('INSERT INTO transactions'))).toHaveLength(1);
+    expect(clientQueryMock.mock.calls.some(([sql]) => sql === 'COMMIT')).toBe(true);
+    expect(clientReleaseMock).toHaveBeenCalledOnce();
+  });
+
+  it('retorna sucesso ao repetir a mesma quitação com o mesmo ID', async () => {
+    const id = '55555555-5555-4555-8555-555555555555';
+    queryMock.mockResolvedValueOnce({
+      rows: [{ id: CUSTOMER_ID, owner_user_id: OWNER_ID, linked_user_id: null }],
+    });
+    clientQueryMock
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({
+        rows: [{ id: 'debt-1', amount: '100.00', installment_number: 1, installment_group_id: '44444444-4444-4444-8444-444444444444' }],
+      })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({
+        rows: [{
+          id,
+          customer_id: CUSTOMER_ID,
+          type: 'PAYMENT',
+          amount: '100.00',
+          installment_group_id: '44444444-4444-4444-8444-444444444444',
+          applies_to_transaction_id: null,
+        }],
+      })
+      .mockResolvedValueOnce({ rows: [] });
+    const req: any = {
+      user: { sub: OWNER_ID },
+      body: {
+        id,
+        customer_id: CUSTOMER_ID,
+        type: 'PAYMENT',
+        amount: 100,
+        description: 'Quitação do empréstimo',
+        installment_group_id: '44444444-4444-4444-8444-444444444444',
+        isInstallmentSettlement: true,
+      },
+    };
+    const res = fakeRes();
+    const next = vi.fn();
+
+    await postHandler(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
+    expect(clientQueryMock.mock.calls.some(([sql]) => String(sql).includes('INSERT INTO transactions'))).toBe(false);
+    expect(clientQueryMock.mock.calls.some(([sql]) => sql === 'COMMIT')).toBe(true);
+  });
+
+  it('recusa quitação de grupo com valor menor que o saldo restante', async () => {
+    queryMock.mockResolvedValueOnce({
+      rows: [{ id: CUSTOMER_ID, owner_user_id: OWNER_ID, linked_user_id: null }],
+    });
+    clientQueryMock
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({
+        rows: [{ id: 'debt-1', amount: '100.00', installment_number: 1, installment_group_id: '44444444-4444-4444-8444-444444444444' }],
+      })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] });
+    const req: any = {
+      user: { sub: OWNER_ID },
+      body: {
+        customer_id: CUSTOMER_ID,
+        type: 'PAYMENT',
+        amount: 80,
+        description: 'quitação incompleta',
+        installment_group_id: '44444444-4444-4444-8444-444444444444',
+        isInstallmentSettlement: true,
+      },
+    };
+    const next = vi.fn();
+
+    await postHandler(req, fakeRes(), next);
+
+    expect(next.mock.calls[0][0].code).toBe('INVALID_SETTLEMENT_AMOUNT');
+    expect(clientQueryMock.mock.calls.some(([sql]) => String(sql).includes('INSERT INTO transactions'))).toBe(false);
   });
 
   it('pagamento maior que a dívida sem confirmação responde 409 em português', async () => {
@@ -428,6 +654,62 @@ describe('transactions — approve/reject (bidirecional)', () => {
       'REJECTED',
       'Motivo de teste',
     ]);
+  });
+});
+
+describe('transactions — PATCH de metadado transitório', () => {
+  beforeEach(() => queryMock.mockReset());
+
+  it('ignora o marcador de quitação, que não corresponde a uma coluna', async () => {
+    queryMock
+      .mockResolvedValueOnce({
+        rows: [{ id: 'tx-1', type: 'PAYMENT', amount: '100.00', customer_id: CUSTOMER_ID, status: 'CONFIRMED', linked_user_id: null }],
+      })
+      .mockResolvedValueOnce({ rows: [{ id: 'tx-1', description: 'Atualizado' }] });
+    const patchHandler = getRouteHandler('patch', '/:id');
+    const req: any = {
+      params: { id: 'tx-1' },
+      user: { sub: OWNER_ID },
+      body: { description: 'Atualizado', isInstallmentSettlement: true },
+    };
+    const next = vi.fn();
+
+    await patchHandler(req, fakeRes(), next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(String(queryMock.mock.calls[1][0])).toContain('description =');
+    expect(String(queryMock.mock.calls[1][0])).not.toContain('isInstallmentSettlement');
+  });
+
+  it('recusa alterar valor ou vínculo de uma parcela já vinculada', async () => {
+    queryMock.mockResolvedValueOnce({
+      rows: [{
+        id: 'tx-1',
+        type: 'PAYMENT',
+        amount: '100.00',
+        customer_id: CUSTOMER_ID,
+        status: 'CONFIRMED',
+        installment_group_id: '44444444-4444-4444-8444-444444444444',
+        applies_to_transaction_id: '33333333-3333-4333-8333-333333333333',
+        linked_user_id: null,
+      }],
+    });
+    const patchHandler = getRouteHandler('patch', '/:id');
+    const req: any = {
+      params: { id: 'tx-1' },
+      user: { sub: OWNER_ID },
+      body: {
+        amount: 120,
+        installment_group_id: '44444444-4444-4444-8444-444444444444',
+        applies_to_transaction_id: '33333333-3333-4333-8333-333333333333',
+      },
+    };
+    const next = vi.fn();
+
+    await patchHandler(req, fakeRes(), next);
+
+    expect(next.mock.calls[0][0].code).toBe('INSTALLMENT_PAYMENT_IMMUTABLE');
+    expect(queryMock.mock.calls).toHaveLength(1);
   });
 });
 

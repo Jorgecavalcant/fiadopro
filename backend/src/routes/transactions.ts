@@ -1,12 +1,13 @@
 import { Router, Response, NextFunction } from 'express';
 import { z } from 'zod';
-import { query } from '../config/database.js';
+import { getClient, query } from '../config/database.js';
 import { requireAuth, AuthRequest } from '../middleware/auth.js';
 import { ApiError } from '../middleware/errorHandler.js';
 import { ACCOUNT_CLOSED_TX_MESSAGE } from '../services/accountAccess.js';
 import { getUserPlan, maxReportMonths } from '../services/plans.js';
 import { reportMonthsAllowed } from '../services/planLimits.js';
 import { confirmedBalanceExpr, paymentLeavesCredit } from '../domain/balance.js';
+import { loadInstallmentPaymentState } from '../domain/transactionReferences.js';
 
 export { paymentLeavesCredit };
 
@@ -35,6 +36,8 @@ export const TransactionSchema = z.object({
   amount: z.number().positive('Informe um valor maior que zero'),
   /** O lojista confirmou que o valor a maior vira crédito. Não é coluna. */
   confirmCredit: z.boolean().optional(),
+  /** Indica que o pagamento quita integralmente um grupo de parcelas. Não é coluna. */
+  isInstallmentSettlement: z.boolean().optional(),
   description: z.string().max(2000).default(''),
   occurred_at: z.union([z.number(), z.string()]).optional(),
   due_date: z.union([z.number(), z.string()]).optional().nullable(),
@@ -119,8 +122,19 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
 // de quem NÃO criou (dono aprova pagamento do devedor, devedor aprova
 // dívida/lançamento do dono).
 router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  let client: Awaited<ReturnType<typeof getClient>> | null = null;
+  let transactionOpen = false;
   try {
     const body = TransactionSchema.parse(req.body);
+    if (body.applies_to_transaction_id && body.type !== 'PAYMENT') {
+      return next(new ApiError(400, 'A referência da parcela só pode ser usada em um pagamento.', 'INVALID_REFERENCE'));
+    }
+    if (
+      body.isInstallmentSettlement &&
+      (body.type !== 'PAYMENT' || !body.installment_group_id || body.applies_to_transaction_id)
+    ) {
+      return next(new ApiError(400, 'Referência de quitação inválida.', 'INVALID_REFERENCE'));
+    }
     const customer = await query(
       `SELECT c.id, c.owner_user_id, c.linked_user_id, c.is_active,
               EXISTS (
@@ -163,17 +177,84 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
         ),
       );
     }
-    if (body.applies_to_transaction_id) {
-      const ref = await query(`SELECT id FROM transactions WHERE id = $1 AND customer_id = $2`, [
-        body.applies_to_transaction_id,
+    const hasInstallmentReference = body.type === 'PAYMENT' &&
+      Boolean(body.applies_to_transaction_id || body.installment_group_id);
+    if (hasInstallmentReference) {
+      client = await getClient();
+      await client.query('BEGIN');
+      transactionOpen = true;
+    }
+    const runQuery = (sql: string, params?: unknown[]) =>
+      client ? client.query(sql, params) : query(sql, params);
+
+    if (body.applies_to_transaction_id || (body.type === 'PAYMENT' && body.installment_group_id)) {
+      const state = await loadInstallmentPaymentState(
+        (sql, params) => runQuery(sql, params),
         body.customer_id,
-      ]);
-      if (!ref.rows[0])
+        {
+          groupId: body.installment_group_id ?? undefined,
+          transactionId: body.applies_to_transaction_id ?? undefined,
+          excludePaymentId: body.id,
+        },
+      );
+      const targetIsInGroup = !body.applies_to_transaction_id || state?.debts.some(
+        (debt) => debt.id === body.applies_to_transaction_id &&
+          (!body.installment_group_id || debt.installment_group_id === body.installment_group_id),
+      );
+      if (!state || !targetIsInGroup) {
         return next(new ApiError(400, 'Lançamento de referência inválido', 'INVALID_REFERENCE'));
+      }
+      if (
+        (body.applies_to_transaction_id && state.paidTransactionIds.has(body.applies_to_transaction_id)) ||
+        (!body.applies_to_transaction_id && state.remaining <= 0)
+      ) {
+        return next(new ApiError(409, 'Esta parcela já está paga.', 'INSTALLMENT_ALREADY_PAID'));
+      }
+      if (
+        body.isInstallmentSettlement &&
+        (!body.installment_group_id || body.applies_to_transaction_id ||
+        Math.round(body.amount * 100) !== Math.round(state.remaining * 100)
+        )
+      ) {
+        return next(new ApiError(400, 'A quitação deve corresponder ao saldo total do empréstimo.', 'INVALID_SETTLEMENT_AMOUNT'));
+      }
+      if (
+        body.type === 'PAYMENT' && body.installment_group_id &&
+        Math.round(body.amount * 100) > Math.round(state.remaining * 100)
+      ) {
+        return next(new ApiError(409, 'O valor excede o saldo restante deste empréstimo.', 'INSTALLMENT_AMOUNT_EXCEEDS_BALANCE'));
+      }
+      if (body.applies_to_transaction_id) {
+        const installmentRemaining = state.remainingByTransactionId.get(body.applies_to_transaction_id);
+        if (installmentRemaining === undefined || Math.round(body.amount * 100) > Math.round(installmentRemaining * 100)) {
+          return next(new ApiError(409, 'O valor excede o saldo restante desta parcela.', 'INSTALLMENT_AMOUNT_EXCEEDS_BALANCE'));
+        }
+      }
+    }
+
+    if (body.id && hasInstallmentReference) {
+      const existing = await runQuery(
+        `SELECT ${TX_COLUMNS} FROM transactions WHERE id = $1 AND customer_id = $2`,
+        [body.id, body.customer_id],
+      );
+      const row = existing.rows[0];
+      if (row) {
+        const sameIntent =
+          row.type === body.type &&
+          Math.round(Number(row.amount) * 100) === Math.round(body.amount * 100) &&
+          row.installment_group_id === (body.installment_group_id ?? null) &&
+          row.applies_to_transaction_id === (body.applies_to_transaction_id ?? null);
+        if (!sameIntent) return next(new ApiError(409, 'ID de lançamento já usado.', 'ALREADY_EXISTS'));
+        if (transactionOpen && client) {
+          await client.query('COMMIT');
+          transactionOpen = false;
+        }
+        return res.status(200).json({ success: true, transaction: row });
+      }
     }
 
     if (body.type === 'PAYMENT') {
-      const bal = await query(
+      const bal = await runQuery(
         `SELECT ${confirmedBalanceExpr()} AS balance
            FROM transactions
           WHERE customer_id = $1 AND deleted_at IS NULL`,
@@ -188,7 +269,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
 
     // Sempre PENDING quando há vínculo — a outra parte precisa aprovar.
     const status = c.linked_user_id ? 'PENDING' : 'CONFIRMED';
-    const result = await query(
+    const result = await runQuery(
       `WITH inserted AS (
        INSERT INTO transactions (id, customer_id, owner_user_id, created_by_user_id, type, status, amount, description,
                                  occurred_at, due_date, payment_method, attachment,
@@ -226,12 +307,42 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
         req.user!.sub,
       ],
     );
-    if (!result.rows[0]) return next(new ApiError(409, 'Lançamento já existe', 'ALREADY_EXISTS'));
+    if (!result.rows[0]) {
+      if (body.id) {
+        const existing = await runQuery(
+          `SELECT ${TX_COLUMNS} FROM transactions WHERE id = $1 AND customer_id = $2`,
+          [body.id, body.customer_id],
+        );
+        const row = existing.rows[0];
+        const sameIntent = row &&
+          row.type === body.type &&
+          Math.round(Number(row.amount) * 100) === Math.round(body.amount * 100) &&
+          row.installment_group_id === (body.installment_group_id ?? null) &&
+          row.applies_to_transaction_id === (body.applies_to_transaction_id ?? null);
+        if (sameIntent) {
+          if (transactionOpen && client) {
+            await client.query('COMMIT');
+            transactionOpen = false;
+          }
+          return res.status(200).json({ success: true, transaction: row });
+        }
+      }
+      return next(new ApiError(409, 'Lançamento já existe', 'ALREADY_EXISTS'));
+    }
+    if (transactionOpen && client) {
+      await client.query('COMMIT');
+      transactionOpen = false;
+    }
     res.status(201).json({ success: true, transaction: result.rows[0] });
   } catch (err) {
+    if (transactionOpen && client) await client.query('ROLLBACK').catch(() => undefined);
+    transactionOpen = false;
     if (err instanceof z.ZodError)
       return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
     next(err);
+  } finally {
+    if (transactionOpen && client) await client.query('ROLLBACK').catch(() => undefined);
+    client?.release();
   }
 });
 
@@ -239,7 +350,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
 router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const parsed = TransactionSchema.partial()
-      .omit({ id: true, customer_id: true })
+      .omit({ id: true, customer_id: true, isInstallmentSettlement: true })
       .parse(req.body);
     const confirmCredit = parsed.confirmCredit === true;
     const body = { ...parsed };
@@ -249,13 +360,34 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
       return next(new ApiError(400, 'Nenhum campo para atualizar', 'EMPTY_UPDATE'));
 
     const own = await query(
-      `SELECT t.id, t.type, t.amount, t.customer_id, t.status, c.linked_user_id
+      `SELECT t.id, t.type, t.amount, t.customer_id, t.status, t.installment_group_id,
+              t.applies_to_transaction_id, c.linked_user_id
          FROM transactions t
         JOIN customers c ON c.id = t.customer_id
        WHERE t.id = $1 AND t.owner_user_id = $2 AND t.deleted_at IS NULL`,
       [req.params.id, req.user!.sub],
     );
     if (!own.rows[0]) return next(new ApiError(404, 'Lançamento não encontrado', 'NOT_FOUND'));
+
+    const hasInstallmentReference = Boolean(
+      own.rows[0].installment_group_id || own.rows[0].applies_to_transaction_id,
+    );
+    const referenceChanged =
+      (body.installment_group_id !== undefined &&
+        body.installment_group_id !== (own.rows[0].installment_group_id ?? null)) ||
+      (body.applies_to_transaction_id !== undefined &&
+        body.applies_to_transaction_id !== (own.rows[0].applies_to_transaction_id ?? null));
+    if (referenceChanged) {
+      return next(new ApiError(409, 'O vínculo de parcela não pode ser alterado em um lançamento existente.', 'INSTALLMENT_PAYMENT_IMMUTABLE'));
+    }
+    if (
+      hasInstallmentReference &&
+      ((body.amount !== undefined &&
+        Math.round(body.amount * 100) !== Math.round(Number(own.rows[0].amount) * 100)) ||
+        (body.type !== undefined && body.type !== own.rows[0].type))
+    ) {
+      return next(new ApiError(409, 'O valor ou tipo deste lançamento de parcelas não pode ser alterado. Cancele e registre outro pagamento.', 'INSTALLMENT_PAYMENT_IMMUTABLE'));
+    }
 
     const nextType = body.type ?? own.rows[0].type;
     const nextAmount = body.amount ?? Number(own.rows[0].amount);
