@@ -25,8 +25,8 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-describe('visão geral — analisar com IA', () => {
-  it('deixa o botão desabilitado e um clique não dispara fetch', async () => {
+describe('visão geral', () => {
+  it('não mostra o atalho de análise futura com IA', async () => {
     const fetchMock = vi.fn(async (_url: string) => ({
       ok: true,
       json: async () => report,
@@ -43,20 +43,11 @@ describe('visão geral — analisar com IA', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    const button = Array.from(document.querySelectorAll('button')).find((item) =>
-      item.textContent?.includes('Analisar com IA'),
-    ) as HTMLButtonElement | undefined;
-
-    expect(button).toBeTruthy();
-    expect(button?.disabled).toBe(true);
-    expect(button?.title).toBe('Em breve');
+    expect(document.body.textContent).not.toContain('Analisar com IA');
+    expect(document.body.textContent).not.toContain('Em breve');
 
     const callsBefore = fetchMock.mock.calls.length;
     expect(callsBefore).toBeGreaterThan(0);
-
-    await act(async () => {
-      button?.click();
-    });
 
     expect(fetchMock.mock.calls.length).toBe(callsBefore);
     const urls = fetchMock.mock.calls.map((call) => String(call));

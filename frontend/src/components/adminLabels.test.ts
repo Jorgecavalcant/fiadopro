@@ -8,6 +8,7 @@ describe('rótulos das listas administrativas', () => {
     ['ABATIMENTO', 'Abatimento'],
     ['SETTLEMENT', 'Abatimento'],
     ['REFUND', 'Devolução'],
+    ['RETURN', 'Devolução'],
   ])('traduz o tipo %s', (input, expected) => {
     expect(adminTypeLabel(input)).toBe(expected);
   });
@@ -16,7 +17,14 @@ describe('rótulos das listas administrativas', () => {
     ['PENDING', 'Pendente'],
     ['CONFIRMED', 'Confirmado'],
     ['REJECTED', 'Recusado'],
+    ['REFUNDED', 'Devolvido'],
+    ['CANCELLED', 'Cancelado'],
   ])('traduz o status %s', (input, expected) => {
     expect(adminStatusLabel(input)).toBe(expected);
+  });
+
+  it('apresenta códigos desconhecidos como texto legível', () => {
+    expect(adminTypeLabel('CREDIT_ADJUSTMENT')).toBe('Credit adjustment');
+    expect(adminStatusLabel('ON_HOLD')).toBe('On hold');
   });
 });

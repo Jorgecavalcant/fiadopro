@@ -80,19 +80,17 @@ export function AdminTransactionsTab() {
         }
 
         setTransactions(response.transactions ?? []);
-        setMeta(response.meta ?? {
-          total: 0,
-          page,
-          limit: 20,
-          totalPages: 0,
-        });
+        setMeta(
+          response.meta ?? {
+            total: 0,
+            page,
+            limit: 20,
+            totalPages: 0,
+          },
+        );
       } catch (err) {
         if (!cancelled) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : 'Não foi possível carregar as transações.',
-          );
+          setError(err instanceof Error ? err.message : 'Não foi possível carregar as transações.');
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -111,7 +109,7 @@ export function AdminTransactionsTab() {
   return (
     <section className="fp-card">
       <div className="fp-card-header">
-        <h2>Transações</h2>
+        <h2>Atividade recente</h2>
         <span>{meta.total} transações</span>
       </div>
 
@@ -162,6 +160,46 @@ export function AdminTransactionsTab() {
           </tbody>
         </table>
       </div>
+
+      <section className="fp-admin-transactions-mobile" aria-label="Lançamentos recentes">
+        {loading && <p className="fp-admin-empty">Carregando lançamentos...</p>}
+        {!loading &&
+          transactions.map((transaction) => {
+            const statusCode = (transaction.status || '').toUpperCase();
+            const statusTone =
+              statusCode === 'CONFIRMED' || statusCode === 'SETTLED'
+                ? 'is-success'
+                : statusCode === 'REJECTED' ||
+                    statusCode === 'CANCELLED' ||
+                    statusCode === 'CANCELED'
+                  ? 'is-danger'
+                  : 'is-warning';
+            return (
+              <article className="fp-admin-transaction" key={transaction.id}>
+                <div className="fp-admin-transaction-heading">
+                  <strong>{adminTypeLabel(transaction.tipo || transaction.type)}</strong>
+                  <strong>{formatAmount(transaction.valor ?? transaction.amount)}</strong>
+                </div>
+                <p>
+                  {transaction.cliente ||
+                    transaction.customer_name ||
+                    transaction.dono ||
+                    transaction.owner_name ||
+                    'Conta não informada'}
+                </p>
+                <div className="fp-admin-transaction-meta">
+                  <span className={`fp-admin-status ${statusTone}`}>
+                    {adminStatusLabel(transaction.status)}
+                  </span>
+                  <time>{formatDate(transaction.data || transaction.created_at)}</time>
+                </div>
+              </article>
+            );
+          })}
+        {!loading && transactions.length === 0 && (
+          <p className="fp-admin-empty">Nenhuma transação encontrada.</p>
+        )}
+      </section>
 
       <div className="fp-pagination">
         <button
