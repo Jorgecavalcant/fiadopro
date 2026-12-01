@@ -49,7 +49,7 @@ let server: Server;
 let baseUrl: string;
 
 beforeAll(async () => {
-  process.env.JWT_SECRET = 'fake-test-only-secret';
+  process.env.JWT_SECRET = 'fake-test-only-secret-0123456789';
   const app = express();
   app.use(express.json());
   app.use('/api/customer-invites', customerInvitesRouter);
