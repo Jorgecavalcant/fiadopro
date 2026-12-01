@@ -48,6 +48,7 @@ interface ServerTransaction {
   installment_number: number | null;
   total_installments: number | null;
   installment_group_id: string | null;
+  applies_to_transaction_id?: string | null;
   interest_rate: number | null;
   event_id: string | null;
   created_by_user_id?: string | null;
@@ -181,6 +182,8 @@ const toClientTransaction = (s: ServerTransaction, local?: Transaction): Transac
   installmentNumber: s.installment_number ?? local?.installmentNumber,
   totalInstallments: s.total_installments ?? local?.totalInstallments,
   installmentGroupId: s.installment_group_id ?? local?.installmentGroupId,
+  appliesToTransactionId: s.applies_to_transaction_id ?? local?.appliesToTransactionId,
+  isInstallmentSettlement: local?.isInstallmentSettlement,
   interestRate: s.interest_rate ?? local?.interestRate,
   // eventId e fromUserId são conceitos locais — preservados do cache
   eventId: s.event_id ?? local?.eventId,
@@ -200,6 +203,7 @@ const toServerTransactionBody = (t: Transaction) => ({
   installment_number: t.installmentNumber ?? null,
   total_installments: t.totalInstallments ?? null,
   installment_group_id: t.installmentGroupId ?? null,
+  applies_to_transaction_id: t.appliesToTransactionId ?? null,
   interest_rate: t.interestRate ?? null,
   event_id: t.eventId ?? null,
 });
@@ -227,15 +231,16 @@ let syncGeneration = 0;
 
 const fingerprintCustomer = (c: Customer): string => JSON.stringify(toServerCustomerBody(c));
 const fingerprintTransaction = (t: Transaction): string =>
-  `${JSON.stringify(toServerTransactionBody(t))}|${t.creditConfirmed === true ? '1' : '0'}`;
+  `${JSON.stringify(toServerTransactionBody(t))}|${t.creditConfirmed === true ? '1' : '0'}|${t.isInstallmentSettlement === true ? 'S' : 'N'}`;
 
 /** Só envia a confirmação quando o lojista já aceitou na tela. */
 function withCreditFlag(payment: Transaction): Record<string, unknown> {
   const body = toServerTransactionBody(payment);
-  if (payment.type === 'PAYMENT' && payment.creditConfirmed === true) {
-    return { ...body, confirmCredit: true };
-  }
-  return body;
+  return {
+    ...body,
+    ...(payment.isInstallmentSettlement === true ? { isInstallmentSettlement: true } : {}),
+    ...(payment.type === 'PAYMENT' && payment.creditConfirmed === true ? { confirmCredit: true } : {}),
+  };
 }
 
 export interface BootstrapResult {
@@ -315,6 +320,8 @@ export async function bootstrapSync(
           installmentNumber: t.installmentNumber ?? null,
           totalInstallments: t.totalInstallments ?? null,
           installmentGroupId: t.installmentGroupId ?? null,
+          appliesToTransactionId: t.appliesToTransactionId ?? null,
+          isInstallmentSettlement: t.isInstallmentSettlement ?? false,
           interestRate: t.interestRate ?? null,
           eventId: t.eventId ?? null,
         })),
@@ -381,6 +388,19 @@ export async function bootstrapSync(
 
 export type StatusPatch = { id: string; status: Transaction['status'] };
 export type BalancePatch = { id: string; balance: number };
+export type TransactionRejectionNotice = {
+  id: string;
+  message: string;
+  transaction?: Transaction;
+};
+
+const installmentRejectionMessages: Record<string, string> = {
+  INSTALLMENT_ALREADY_PAID: 'Esta parcela já foi paga em outro aparelho. O lançamento local foi removido.',
+  INSTALLMENT_AMOUNT_EXCEEDS_BALANCE: 'O valor excede o saldo restante da parcela ou empréstimo. O lançamento local foi removido.',
+  INVALID_SETTLEMENT_AMOUNT: 'A quitação precisa corresponder ao saldo total restante. O lançamento local foi removido.',
+  INVALID_REFERENCE: 'A parcela ou empréstimo não está mais disponível. O lançamento local foi removido.',
+  INSTALLMENT_PAYMENT_IMMUTABLE: 'O lançamento de parcelas foi atualizado no servidor porque seu valor ou vínculo não pode ser editado.',
+};
 
 /**
  * Push por diff imediato, com execuções serializadas. Cria/atualiza no servidor o que mudou
@@ -395,6 +415,7 @@ export function schedulePush(
   onCreditNeeded?: (transactionId: string) => void,
   onDuplicatePhone?: (notice: { id: string; message: string }) => void,
   onBalancesFromServer?: (patches: BalancePatch[]) => void,
+  onTransactionRejected?: (notice: TransactionRejectionNotice) => void,
 ): void {
   if (!loggedIn) return;
   if (pushTimer) clearTimeout(pushTimer);
@@ -409,6 +430,7 @@ export function schedulePush(
         onDuplicatePhone,
         onBalancesFromServer,
         generation,
+        onTransactionRejected,
       );
     pushQueue = pushQueue
       .then(() => (generation === syncGeneration ? run() : undefined))
@@ -486,6 +508,7 @@ export async function pushLocalChanges(
   onDuplicatePhone?: (notice: { id: string; message: string }) => void,
   onBalancesFromServer?: (patches: BalancePatch[]) => void,
   generation = syncGeneration,
+  onTransactionRejected?: (notice: TransactionRejectionNotice) => void,
 ): Promise<void> {
   const patches: StatusPatch[] = [];
   let transactionsChanged = false;
@@ -549,6 +572,10 @@ export async function pushLocalChanges(
         onCreditNeeded?.(t.id);
         continue;
       }
+      if (sent.code && installmentRejectionMessages[sent.code]) {
+        onTransactionRejected?.({ id: t.id, message: installmentRejectionMessages[sent.code] });
+        continue;
+      }
       if (!sent.ok || !sent.data) continue;
       transactionsChanged = true;
       waitingCredit.delete(t.id);
@@ -560,16 +587,34 @@ export async function pushLocalChanges(
       }
       continue;
     }
-    const result = await jsonFetch(`/transactions/${t.id}`, {
+    const { isInstallmentSettlement: _isSettlementOnly, ...patchablePayload } = payload;
+    const result = await readApi(`/transactions/${t.id}`, {
       method: 'PATCH',
-      body: JSON.stringify({ ...payload, id: undefined, customer_id: undefined }),
+      body: JSON.stringify({ ...patchablePayload, id: undefined, customer_id: undefined }),
     });
     if (generation !== syncGeneration) return;
-    if (result) {
+    if (!result.ok || !result.data) {
+      const message = result.code ? installmentRejectionMessages[result.code] : undefined;
+      if (result.code && message) {
+        const data = await jsonFetch('/transactions');
+        const serverTransactions = data?.transactions as ServerTransaction[] | undefined;
+        const serverTransaction = serverTransactions?.find((item) => item.id === t.id);
+        if (serverTransaction) {
+          const restored = toClientTransaction(serverTransaction, t);
+          shadowTransactions.set(t.id, fingerprintTransaction(restored));
+          onTransactionRejected?.({ id: t.id, message, transaction: restored });
+        } else {
+          shadowTransactions.delete(t.id);
+          onTransactionRejected?.({ id: t.id, message });
+        }
+      }
+      continue;
+    }
+    if (result.data) {
       transactionsChanged = true;
       waitingCredit.delete(t.id);
       shadowTransactions.set(t.id, fp);
-      const serverTx = result.transaction as ServerTransaction | undefined;
+      const serverTx = result.data.transaction as ServerTransaction | undefined;
       if (serverTx && serverTx.status !== t.status) {
         patches.push({ id: t.id, status: serverTx.status });
         shadowTransactions.set(t.id, fingerprintTransaction({ ...t, status: serverTx.status }));

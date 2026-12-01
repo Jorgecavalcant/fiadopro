@@ -87,6 +87,9 @@ export interface Transaction {
   installmentNumber?: number;
   totalInstallments?: number;
   installmentGroupId?: string;
+  appliesToTransactionId?: string;
+  /** Metadado local/de sync que identifica quitação integral de um grupo. */
+  isInstallmentSettlement?: boolean;
   interestRate?: number;
   /** O lojista confirmou que este pagamento a maior vira crédito. Não vai para o banco. */
   creditConfirmed?: boolean;
