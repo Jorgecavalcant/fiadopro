@@ -156,6 +156,7 @@ beforeAll(async () => {
   }
 
   await createSchema();
+  await applySql(readFileSync(join(migrationsDir, '015_email_confirmation.sql'), 'utf8'));
   await applySql(readFileSync(join(migrationsDir, '026_customer_active_status.sql'), 'utf8'));
   await applyBilling();
 
