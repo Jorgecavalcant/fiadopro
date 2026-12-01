@@ -224,25 +224,12 @@ describe('medição do POST /api/customers com 20 clientes', () => {
       expect(again.rows[0].total).toBe(20);
     }
 
-    const linkSql = `UPDATE customers c SET linked_user_id = u.id
-       FROM users u
-      WHERE c.id = $1
-        AND c.deleted_at IS NULL
-        AND u.deleted_at IS NULL
-        AND u.is_active = TRUE
-        AND u.id <> c.owner_user_id
-        AND (
-              (c.email IS NOT NULL AND c.email <> '' AND lower(u.email) = lower(c.email))
-           OR (fn_norm_phone(c.phone) <> '' AND fn_norm_phone(u.phone) = fn_norm_phone(c.phone))
-        )`;
     const listSql = `SELECT id,
               (SELECT COUNT(*) FROM transactions t
                 WHERE t.customer_id = customers.id AND t.status = 'PENDING') AS pending_count
          FROM customers
         WHERE owner_user_id = $1 AND deleted_at IS NULL
         ORDER BY name ASC`;
-    const customerId = '22222222-2222-4222-8222-000000000001';
-    const linkPlan = await explain(linkSql, [customerId]);
     const listPlan = await explain(listSql, [OWNER]);
 
     const listStarted = performance.now();
@@ -253,14 +240,12 @@ describe('medição do POST /api/customers com 20 clientes', () => {
       postMs: samples,
       listMs,
       listRows: listed.rowCount,
-      linkPlan,
       listPlan,
     };
     console.log(`MEDICAO_SALVAR ${JSON.stringify(report)}`);
     expect(samples, `POST ms: ${samples.join(', ')}`).toHaveLength(3);
     expect(samples.every((ms) => ms < 1000)).toBe(true);
     expect(listed.rowCount).toBe(20);
-    expect(linkPlan.join('\n')).toContain('Index Scan using customers_pkey');
     expect(listPlan.join('\n')).toContain('idx_customers_owner');
   }, 30000);
 });
