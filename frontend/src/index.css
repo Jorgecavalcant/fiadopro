@@ -41,6 +41,8 @@
   --fp-text: #141820;
   --fp-muted: #3a4250;
   --fp-subtle: #5b6472;
+  --fp-text-muted: #5b6472;
+  --fp-focus: #5268b5;
   --fp-small-text: #3a4250;
   --fp-shadow: none;
   --fp-radius: 16px;
@@ -73,6 +75,11 @@
 @layer base {
   * { box-sizing: border-box; }
 
+  :focus-visible {
+    outline: 3px solid var(--fp-focus, var(--fp-navy));
+    outline-offset: 3px;
+  }
+
   html {
     font-family: var(--fp-font);
     font-size: 15px;
@@ -96,6 +103,19 @@
   ::-webkit-scrollbar-thumb { background: var(--fp-subtle); border-radius: 99px; }
   ::-webkit-scrollbar-thumb:hover { background: var(--fp-muted); }
   * { scrollbar-width: thin; scrollbar-color: var(--fp-subtle) transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @layer utilities {
@@ -352,11 +372,11 @@ button.fp-kpi-card {
   transition: background-color var(--t-fast), color var(--t-fast), box-shadow var(--t-fast), transform 120ms ease-out;
   cursor: pointer;
   border: none;
-  outline: none;
   white-space: normal;
   overflow-wrap: anywhere;
   max-width: 100%;
 }
+.fp-btn:focus-visible { outline: 3px solid var(--fp-focus); outline-offset: 3px; }
 
 /* Texto funcional nunca fica abaixo do piso de 12px definido nos mockups. */
 .fp-customer-detail-layout .fp-list-row { min-height: 72px; }
