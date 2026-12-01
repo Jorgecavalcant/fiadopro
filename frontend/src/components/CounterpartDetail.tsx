@@ -44,6 +44,16 @@ export function counterpartTypeLabel(type: CounterpartTransaction['type'], debto
   return 'Abatimento';
 }
 
+export function visibleCounterpartTransactions(transactions: CounterpartTransaction[]): CounterpartTransaction[] {
+  return transactions.filter((transaction) => transaction.status === 'CONFIRMED' || transaction.status === 'PENDING');
+}
+
+export function openCounterpartDebts(transactions: CounterpartTransaction[]): CounterpartTransaction[] {
+  return transactions.filter((transaction) => transaction.type === 'DEBT'
+    && (transaction.status === 'CONFIRMED' || transaction.status === 'PENDING')
+    && !transaction.deleted_at);
+}
+
 export default function CounterpartDetail({
   counterpart,
   formatCurrency,
@@ -68,11 +78,12 @@ export default function CounterpartDetail({
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
-    if (!term) return transactions;
-    return transactions.filter((t) => t.description.toLowerCase().includes(term));
+    const visibleTransactions = visibleCounterpartTransactions(transactions);
+    if (!term) return visibleTransactions;
+    return visibleTransactions.filter((t) => t.description.toLowerCase().includes(term));
   }, [transactions, search]);
 
-  const openDebts = transactions.filter((t) => t.type === 'DEBT' && t.status !== 'REJECTED' && !t.deleted_at);
+  const openDebts = openCounterpartDebts(transactions);
   const rawBalance = Number(counterpart.balance);
   // Esta tela só aparece em Minhas dívidas. O histórico mantém a direção da
   // transação mesmo quando o saldo agregado chega a zero ou muda de sinal.

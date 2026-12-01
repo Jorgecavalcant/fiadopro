@@ -764,7 +764,7 @@ const CustomerManagementView = ({
                 transform: 'translateY(-50%)',
                 width: 16,
                 height: 16,
-                color: '#94A3B8',
+                color: 'var(--fp-text-muted)',
               }}
             />
             <input
@@ -858,10 +858,10 @@ const CustomerManagementView = ({
                         {statusBadge(c)}
                       </div>
                       <div style={{ display: 'flex', gap: 14, marginTop: 4, flexWrap: 'wrap' }}>
-                        <span style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>
+                        <span style={{ fontSize: 12, color: 'var(--fp-text-muted)', fontWeight: 600 }}>
                           {c.phone ? formatPhoneDisplay(c.phone) : 'Sem telefone'}
                         </span>
-                        <span style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>
+                        <span style={{ fontSize: 12, color: 'var(--fp-text-muted)', fontWeight: 600 }}>
                           {txQty} transaç{txQty === 1 ? 'ão' : 'ões'}
                         </span>
                         {paid > 0 && (
@@ -916,7 +916,7 @@ const CustomerManagementView = ({
               style={{ width: 48, height: 48, color: '#CBD5E1', margin: '0 auto 12px' }}
             />
             <p style={{ fontWeight: 800, color: '#5C5C5C' }}>Nenhum cliente neste ranking ainda</p>
-            <p style={{ fontSize: 13, color: '#94A3B8', marginTop: 4 }}>
+            <p style={{ fontSize: 13, color: 'var(--fp-text-muted)', marginTop: 4 }}>
               Registre transações para ver os rankings
             </p>
           </div>
@@ -1011,7 +1011,7 @@ const CustomerManagementView = ({
                     >
                       {c.name}
                     </p>
-                    <p style={{ fontSize: 12, color: '#94A3B8', fontWeight: 600 }}>
+                    <p style={{ fontSize: 12, color: 'var(--fp-text-muted)', fontWeight: 600 }}>
                       {c.phone ? formatPhoneDisplay(c.phone) : '—'}
                     </p>
                   </div>
@@ -1020,7 +1020,7 @@ const CustomerManagementView = ({
                       style={{
                         fontSize: 12,
                         fontWeight: 800,
-                        color: '#94A3B8',
+                        color: 'var(--fp-text-muted)',
                         textTransform: 'uppercase',
                         letterSpacing: '0.06em',
                       }}
@@ -2087,7 +2087,7 @@ const EventDetailView = ({
                                 >
                                   {c.name}
                                   {c.phone && (
-                                    <span style={{ fontSize: 12, color: '#94A3B8', marginLeft: 8 }}>
+                                    <span style={{ fontSize: 12, color: 'var(--fp-text-muted)', marginLeft: 8 }}>
                                       {formatPhoneDisplay(c.phone)}
                                     </span>
                                   )}
@@ -5604,7 +5604,7 @@ const App: React.FC = () => {
                             transform: 'translateY(-50%)',
                             width: 18,
                             height: 18,
-                            color: '#94A3B8',
+                            color: 'var(--fp-text-muted)',
                           }}
                         />
                         <input
@@ -5764,7 +5764,7 @@ const App: React.FC = () => {
                             </button>
                           )}
                         {!quickAddSearch.trim() && customers.length === 0 && (
-                          <div style={{ textAlign: 'center', padding: '40px 0', color: '#94A3B8' }}>
+                          <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--fp-text-muted)' }}>
                             <Users style={{ width: 40, height: 40, margin: '0 auto 8px' }} />
                             <p style={{ fontWeight: 700 }}>Nenhum cliente cadastrado ainda</p>
                           </div>
@@ -5854,7 +5854,7 @@ const App: React.FC = () => {
                           transform: 'translateY(-50%)',
                           width: 16,
                           height: 16,
-                          color: '#94A3B8',
+                          color: 'var(--fp-text-muted)',
                         }}
                       />
                       <BrDateField
@@ -5943,7 +5943,7 @@ const App: React.FC = () => {
                                     padding: '8px 16px',
                                     fontSize: 12,
                                     fontWeight: 900,
-                                    color: '#94A3B8',
+                                    color: 'var(--fp-text-muted)',
                                     background: 'none',
                                     border: 'none',
                                     cursor: 'pointer',
@@ -5987,7 +5987,7 @@ const App: React.FC = () => {
                               <p
                                 style={{
                                   fontSize: 12,
-                                  color: '#94A3B8',
+                                  color: 'var(--fp-text-muted)',
                                   marginTop: 10,
                                   fontWeight: 800,
                                   textTransform: 'uppercase',
@@ -6061,7 +6061,7 @@ const App: React.FC = () => {
                         style={{
                           padding: '60px 0',
                           textAlign: 'center',
-                          color: '#94A3B8',
+                          color: 'var(--fp-text-muted)',
                           fontStyle: 'italic',
                         }}
                       >

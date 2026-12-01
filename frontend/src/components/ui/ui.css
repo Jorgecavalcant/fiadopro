@@ -381,7 +381,7 @@ body:has(.fp-fab) .fp-scroll { padding-bottom: calc(148px + env(safe-area-inset-
   background: var(--fp-tile);
   color: var(--fp-text);
   border-radius: 999px;
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 12px;
   font-size: 13px;
   font-weight: 600;
@@ -389,8 +389,8 @@ body:has(.fp-fab) .fp-scroll { padding-bottom: calc(148px + env(safe-area-inset-
   cursor: pointer;
 }
 .fp-avatar {
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border-radius: 999px;
   background: var(--fp-navy-soft);
   color: var(--fp-navy);
@@ -399,6 +399,15 @@ body:has(.fp-fab) .fp-scroll { padding-bottom: calc(148px + env(safe-area-inset-
   font-weight: 600;
   border: 0;
   cursor: pointer;
+}
+
+.fp-top :is(button, a):focus-visible,
+.fp-side button:focus-visible,
+.fp-tabbar button:focus-visible {
+  outline: 3px solid var(--fp-focus, var(--fp-navy));
+  outline-offset: 2px;
+  position: relative;
+  z-index: 1;
 }
 
 @media (min-width: 1100px) {
