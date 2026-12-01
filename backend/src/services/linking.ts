@@ -31,56 +31,25 @@ export async function linkCustomer(customerId: string): Promise<string | null> {
   }
 
   const email = typeof customer.email === 'string' ? customer.email.trim() : '';
-  const normalizedPhone = normalizePhone(customer.phone);
   const ownerUserId = customer.owner_user_id;
-
-  let phoneUser: string | null = null;
-  if (normalizedPhone !== '') {
-    const phoneResult = await query(
-      'SELECT id FROM users WHERE fn_norm_phone(phone) = $1 AND id <> $2 AND deleted_at IS NULL AND is_active = TRUE LIMIT 1',
-      [normalizedPhone, ownerUserId],
-    );
-    phoneUser = phoneResult.rows[0]?.id ?? null;
-  }
 
   let emailUser: string | null = null;
   if (email !== '') {
     const emailResult = await query(
-      'SELECT id FROM users WHERE lower(email) = lower($1) AND id <> $2 AND deleted_at IS NULL AND is_active = TRUE LIMIT 1',
+      `SELECT id FROM users
+       WHERE lower(email) = lower($1) AND id <> $2 AND deleted_at IS NULL AND is_active = TRUE
+         AND (email_confirmation_required = FALSE OR email_confirmed_at IS NOT NULL)
+       LIMIT 1`,
       [email, ownerUserId],
     );
     emailUser = emailResult.rows[0]?.id ?? null;
   }
 
-  if (emailUser && phoneUser && emailUser !== phoneUser) {
-    try {
-      await query(
-        'INSERT INTO link_review_queue (customer_id, owner_user_id, email_user_id, phone_user_id, customer_email, customer_phone, reason) VALUES ($1, $2, $3, $4, $5, $6, $7)',
-        [
-          customer.id,
-          ownerUserId,
-          emailUser,
-          phoneUser,
-          customer.email,
-          customer.phone,
-          'email_phone_user_conflict',
-        ],
-      );
-    } catch (error) {
-      console.warn('[linking] conflict queue unavailable', error);
-    }
-
-    await query('UPDATE customers SET linked_user_id = NULL WHERE id = $1 AND deleted_at IS NULL', [customer.id]);
-    console.warn('[linking] conflict customer', customer.id);
-    return null;
-  }
-
-  const target = phoneUser ?? emailUser;
+  // Telefone não é prova de posse: phone_verified_at não tem fluxo de
+  // verificação real. Matches por telefone permanecem sem vínculo automático.
+  const target = emailUser;
 
   if (!target) {
-    if (customer.linked_user_id) {
-      await query('UPDATE customers SET linked_user_id = NULL WHERE id = $1 AND deleted_at IS NULL', [customer.id]);
-    }
     return null;
   }
 
@@ -89,7 +58,10 @@ export async function linkCustomer(customerId: string): Promise<string | null> {
 }
 
 export async function relinkCustomersForUser(userId: string): Promise<number> {
-  const userResult = await query('SELECT email, phone FROM users WHERE id = $1', [userId]);
+  const userResult = await query(
+    'SELECT email, email_confirmation_required, email_confirmed_at FROM users WHERE id = $1',
+    [userId],
+  );
   const user = userResult.rows[0];
 
   if (!user) {
@@ -97,13 +69,13 @@ export async function relinkCustomersForUser(userId: string): Promise<number> {
   }
 
   const email = typeof user.email === 'string' ? user.email.trim() : '';
-  const normalizedPhone = normalizePhone(user.phone);
-  const emailParam = email !== '' ? email : null;
-  const phoneParam = normalizedPhone !== '' ? normalizedPhone : null;
+  const emailVerified =
+    user.email_confirmation_required === false || user.email_confirmed_at != null;
+  const emailParam = emailVerified && email !== '' ? email : null;
 
   const customersResult = await query(
-    'SELECT id FROM customers WHERE linked_user_id IS NULL AND deleted_at IS NULL AND owner_user_id <> $1 AND (($2::text IS NOT NULL AND lower(email) = lower($2)) OR ($3::text IS NOT NULL AND fn_norm_phone(phone) = $3))',
-    [userId, emailParam, phoneParam],
+    'SELECT id FROM customers WHERE linked_user_id IS NULL AND deleted_at IS NULL AND owner_user_id <> $1 AND $2::text IS NOT NULL AND lower(email) = lower($2)',
+    [userId, emailParam],
   );
 
   let count = 0;

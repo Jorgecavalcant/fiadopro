@@ -14,7 +14,7 @@ beforeEach(() => {
 });
 
 describe('linkCustomer', () => {
-  it('links a customer by email', async () => {
+  it('links by email when the account does not require email confirmation', async () => {
     mockQuery
       .mockResolvedValueOnce(
         rows([
@@ -31,6 +31,53 @@ describe('linkCustomer', () => {
       .mockResolvedValueOnce(rows([]) as never);
 
     await expect(linkCustomer('c1')).resolves.toBe('user-1');
+    expect(String(mockQuery.mock.calls[1][0])).toContain(
+      'email_confirmation_required = FALSE OR email_confirmed_at IS NOT NULL',
+    );
+  });
+
+  it('does not link a matching email when confirmation is required but incomplete', async () => {
+    mockQuery
+      .mockResolvedValueOnce(
+        rows([{ id: 'c1', owner_user_id: 'owner', email: 'a@example.com', phone: null, linked_user_id: null }]) as never,
+      )
+      .mockResolvedValueOnce(rows([]) as never);
+
+    await expect(linkCustomer('c1')).resolves.toBeNull();
+    expect(mockQuery).toHaveBeenCalledTimes(2);
+    expect(String(mockQuery.mock.calls[1][0])).toContain(
+      'email_confirmation_required = FALSE OR email_confirmed_at IS NOT NULL',
+    );
+  });
+
+  it('does not link by phone even when a user has the same phone', async () => {
+    mockQuery
+      .mockResolvedValueOnce(
+        rows([{ id: 'c1', owner_user_id: 'owner', email: null, phone: '000', linked_user_id: null }]) as never,
+      )
+      .mockResolvedValueOnce(rows([]) as never);
+
+    await expect(linkCustomer('c1')).resolves.toBeNull();
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+    expect(String(mockQuery.mock.calls[0][0])).not.toMatch(/FROM users.*phone/i);
+  });
+
+  it('does not change an existing link when no verified email match exists', async () => {
+    mockQuery
+      .mockResolvedValueOnce(
+        rows([
+          {
+            id: 'c1',
+            owner_user_id: 'owner',
+            email: null,
+            phone: '000',
+            linked_user_id: 'existing-link',
+          },
+        ]) as never,
+      );
+
+    await expect(linkCustomer('c1')).resolves.toBeNull();
+    expect(mockQuery).toHaveBeenCalledTimes(1);
   });
 
   it('includes an owner guard when updating the customer link', async () => {
@@ -60,7 +107,11 @@ describe('linkCustomer', () => {
 describe('relinkCustomersForUser', () => {
   it('relinks only unlinked candidate customers and returns the number linked', async () => {
     mockQuery
-      .mockResolvedValueOnce(rows([{ email: 'a@example.com', phone: null }]) as never)
+      .mockResolvedValueOnce(
+        rows([
+          { email: 'a@example.com', email_confirmation_required: true, email_confirmed_at: new Date() },
+        ]) as never,
+      )
       .mockResolvedValueOnce(rows([{ id: 'c9' }]) as never)
       .mockResolvedValueOnce(
         rows([
@@ -79,6 +130,19 @@ describe('relinkCustomersForUser', () => {
     await expect(relinkCustomersForUser('user-1')).resolves.toBe(1);
     expect(mockQuery).toHaveBeenCalledTimes(5);
     expect(String(mockQuery.mock.calls[1][0])).toMatch(/linked_user_id IS NULL/);
+    expect(String(mockQuery.mock.calls[1][0])).not.toContain('fn_norm_phone');
+  });
+
+  it('does not search candidates for an account without confirmed email', async () => {
+    mockQuery.mockResolvedValueOnce(
+      rows([
+        { email: 'a@example.com', email_confirmation_required: true, email_confirmed_at: null },
+      ]) as never,
+    );
+    mockQuery.mockResolvedValueOnce(rows([]) as never);
+
+    await expect(relinkCustomersForUser('user-1')).resolves.toBe(0);
+    expect(mockQuery.mock.calls[1][1]).toEqual(['user-1', null]);
   });
 });
 

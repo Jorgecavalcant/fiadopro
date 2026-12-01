@@ -127,20 +127,6 @@ async function confirmEmail(req: Request, res: Response, next: NextFunction) {
     }
     const confirmedUserId = result.rows[0].id as string;
     try {
-      await query(
-        `UPDATE users
-            SET phone_verified_at = CASE
-                  WHEN phone IS NOT NULL AND btrim(phone) <> '' THEN COALESCE(phone_verified_at, NOW())
-                  ELSE phone_verified_at
-                END
-          WHERE id = $1`,
-        [confirmedUserId],
-      );
-    } catch (verifyErr) {
-      const message = verifyErr instanceof Error ? verifyErr.message : String(verifyErr);
-      console.warn('[auth] phone_verified_at skip:', message);
-    }
-    try {
       const { relinkCustomersForUser } = await import('../services/linking.js');
       await relinkCustomersForUser(confirmedUserId);
     } catch (linkErr) {
