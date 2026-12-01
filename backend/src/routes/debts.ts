@@ -1,6 +1,7 @@
 import { Router, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { query } from '../config/database.js';
+import { withTransaction } from '../services/adminAudit.js';
 import { requireAuth, AuthRequest } from '../middleware/auth.js';
 import { ApiError } from '../middleware/errorHandler.js';
 import { ACCOUNT_CLOSED_TX_MESSAGE, partyAccountClosed } from '../services/accountAccess.js';
@@ -121,13 +122,6 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
 // PATCH /api/debts/:id
 router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    // Checar que pertence ao usuário
-    const own = await query('SELECT id FROM debts WHERE id = $1 AND user_id = $2', [
-      req.params.id,
-      req.user!.sub,
-    ]);
-    if (!own.rows[0]) return next(new ApiError(404, 'Dívida não encontrada', 'NOT_FOUND'));
-
     const body = DebtSchema.partial().parse(req.body);
     const fields = Object.entries(body).filter(([, v]) => v !== undefined);
     if (fields.length === 0)
@@ -137,9 +131,10 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
     const values = fields.map(([, v]) => v);
 
     const result = await query(
-      `UPDATE debts SET ${setClause}, updated_at = NOW() WHERE id = $1 RETURNING *`,
-      [req.params.id, ...values],
+      `UPDATE debts SET ${setClause}, updated_at = NOW() WHERE id = $1 AND user_id = $${values.length + 2} RETURNING *`,
+      [req.params.id, ...values, req.user!.sub],
     );
+    if (!result.rows[0]) return next(new ApiError(404, 'Dívida não encontrada', 'NOT_FOUND'));
     res.json({ success: true, debt: result.rows[0] });
   } catch (err) {
     if (err instanceof z.ZodError)
@@ -165,11 +160,6 @@ router.delete('/:id', async (req: AuthRequest, res: Response, next: NextFunction
 // POST /api/debts/:id/payments  — registrar pagamento
 router.post('/:id/payments', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const own = await query('SELECT id, current_amount FROM debts WHERE id = $1 AND user_id = $2', [
-      req.params.id,
-      req.user!.sub,
-    ]);
-    if (!own.rows[0]) return next(new ApiError(404, 'Dívida não encontrada', 'NOT_FOUND'));
     if (await partyAccountClosed([req.user!.sub])) {
       return next(new ApiError(409, ACCOUNT_CLOSED_TX_MESSAGE, 'ACCOUNT_CLOSED'));
     }
@@ -183,21 +173,32 @@ router.post('/:id/payments', async (req: AuthRequest, res: Response, next: NextF
       })
       .parse(req.body);
 
-    // Registra pagamento
-    const payment = await query(
-      'INSERT INTO payments (debt_id, amount, payment_date, payment_method, notes) VALUES ($1, $2, $3, $4, $5) RETURNING *',
-      [req.params.id, amount, payment_date, payment_method ?? null, notes ?? null],
-    );
+    const result = await withTransaction(async (sql) => {
+      const own = await sql(
+        'SELECT id, current_amount FROM debts WHERE id = $1 AND user_id = $2 FOR UPDATE',
+        [req.params.id, req.user!.sub],
+      );
+      if (!own.rows[0]) return null;
 
-    // Atualiza saldo da dívida
-    const newAmount = Math.max(0, Number(own.rows[0].current_amount) - amount);
-    const newStatus = newAmount === 0 ? 'paid' : 'active';
-    await query(
-      'UPDATE debts SET current_amount = $1, status = $2, updated_at = NOW() WHERE id = $3',
-      [newAmount, newStatus, req.params.id],
-    );
+      const payment = await sql(
+        'INSERT INTO payments (debt_id, amount, payment_date, payment_method, notes) SELECT d.id, $2, $3, $4, $5 FROM debts d WHERE d.id = $1 AND d.user_id = $6 RETURNING *',
+        [req.params.id, amount, payment_date, payment_method ?? null, notes ?? null, req.user!.sub],
+      );
 
-    res.status(201).json({ success: true, payment: payment.rows[0], remaining: newAmount });
+      const newAmount = Math.max(0, Number(own.rows[0].current_amount) - amount);
+      const newStatus = newAmount === 0 ? 'paid' : 'active';
+      const updated = await sql(
+        'UPDATE debts SET current_amount = $1, status = $2, updated_at = NOW() WHERE id = $3 AND user_id = $4 RETURNING id',
+        [newAmount, newStatus, req.params.id, req.user!.sub],
+      );
+      if (!payment.rows[0] || !updated.rows[0]) {
+        throw new Error('A dívida mudou durante o registro do pagamento');
+      }
+      return { payment: payment.rows[0], remaining: newAmount };
+    });
+    if (!result) return next(new ApiError(404, 'Dívida não encontrada', 'NOT_FOUND'));
+
+    res.status(201).json({ success: true, payment: result.payment, remaining: result.remaining });
   } catch (err) {
     if (err instanceof z.ZodError)
       return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
