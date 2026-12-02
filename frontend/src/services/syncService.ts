@@ -168,6 +168,7 @@ const toClientCustomer = (s: ServerCustomer, local?: Customer): Customer => ({
 
 const toClientTransaction = (s: ServerTransaction, local?: Transaction): Transaction => ({
   ...(local ?? {}),
+  pixPendingSync: undefined,
   id: s.id,
   createdByUserId: s.created_by_user_id ?? local?.createdByUserId,
   ownerUserId: s.owner_user_id ?? local?.ownerUserId,
@@ -321,7 +322,7 @@ export async function bootstrapSync(
           score: typeof c.score === 'number' ? Math.round(c.score) : null,
           createdAt: c.createdAt,
         })),
-        transactions: workingTransactions.map((t) => ({
+        transactions: workingTransactions.filter((t) => !t.pixPendingSync).map((t) => ({
           id: t.id,
           customerId: t.customerId,
           type: t.type,
@@ -387,7 +388,7 @@ export async function bootstrapSync(
   const transactions = cacheReset
     ? serverTransactions
     : serverTransactions.concat(
-        workingTransactions.filter((t) => heldIds.has(t.id) && !serverTransactionIds.has(t.id)),
+        workingTransactions.filter((t) => (heldIds.has(t.id) || t.pixPendingSync === true) && !serverTransactionIds.has(t.id)),
       );
 
   // 3. Registrar shadow para o diff do push. O item que espera confirmação
@@ -403,7 +404,7 @@ export async function bootstrapSync(
   return { customers, transactions, online: true, cacheReset };
 }
 
-export type StatusPatch = { id: string; status: Transaction['status'] };
+export type StatusPatch = { id: string; status: Transaction['status']; synced?: boolean };
 export type BalancePatch = { id: string; balance: number };
 export type TransactionRejectionNotice = {
   id: string;
@@ -598,8 +599,8 @@ export async function pushLocalChanges(
       waitingCredit.delete(t.id);
       shadowTransactions.set(t.id, fp);
       const serverTx = sent.data.transaction as ServerTransaction | undefined;
-      if (serverTx && serverTx.status !== t.status) {
-        patches.push({ id: t.id, status: serverTx.status });
+      if (serverTx && (serverTx.status !== t.status || t.pixPendingSync)) {
+        patches.push({ id: t.id, status: serverTx.status, synced: true });
         shadowTransactions.set(t.id, fingerprintTransaction({ ...t, status: serverTx.status }));
       }
       continue;
@@ -632,8 +633,8 @@ export async function pushLocalChanges(
       waitingCredit.delete(t.id);
       shadowTransactions.set(t.id, fp);
       const serverTx = result.data.transaction as ServerTransaction | undefined;
-      if (serverTx && serverTx.status !== t.status) {
-        patches.push({ id: t.id, status: serverTx.status });
+      if (serverTx && (serverTx.status !== t.status || t.pixPendingSync)) {
+        patches.push({ id: t.id, status: serverTx.status, synced: true });
         shadowTransactions.set(t.id, fingerprintTransaction({ ...t, status: serverTx.status }));
       }
     }

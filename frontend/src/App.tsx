@@ -3676,7 +3676,7 @@ const App: React.FC = () => {
         setTransactions((prev) =>
           prev.map((tx) => {
             const patch = patches.find((p) => p.id === tx.id);
-            return patch ? { ...tx, status: patch.status } : tx;
+            return patch ? { ...tx, status: patch.status, ...(patch.synced ? { pixPendingSync: undefined } : {}) } : tx;
           }),
         );
       },

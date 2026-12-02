@@ -98,6 +98,8 @@ export interface Transaction {
   interestRate?: number;
   /** O lojista confirmou que este pagamento a maior vira crédito. Não vai para o banco. */
   creditConfirmed?: boolean;
+  /** Pagamento Pix local aguardando aceite do servidor. */
+  pixPendingSync?: boolean;
   createdByUserId?: string;
   ownerUserId?: string;
 }
