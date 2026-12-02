@@ -85,62 +85,66 @@ export default function TransactionDetailView({
   const editable = transaction.ownerUserId === user?.id && transaction.status !== 'CANCELLED';
 
   return (
-    <main className="fp-transaction-detail">
+    <article className="fp-transaction-detail">
       <button type="button" className="fp-transaction-back" onClick={onBack}>
-        <ArrowLeft size={18} aria-hidden="true" /> Lançamentos
+        <ArrowLeft size={18} strokeWidth={1.5} aria-hidden="true" />{' '}
+        {customer?.name ?? 'Lançamentos'}
       </button>
       <header className="fp-transaction-heading">
         <div>
-          <h1>Detalhe do lançamento</h1>
-          <p>Cliente: {customer?.name ?? 'Cliente'}</p>
+          <h1 className="fp-view-title">Detalhe do lançamento</h1>
+          <p className="fp-view-lead">{customer?.name ?? 'Cliente'}</p>
         </div>
-        <span className={`fp-transaction-state ${state.tone}`}>{state.label}</span>
       </header>
 
       <div className="fp-transaction-grid">
         <section className="fp-transaction-panel" aria-labelledby="transaction-summary-title">
-          <h2 id="transaction-summary-title">Resumo</h2>
-          <span className="fp-transaction-label">Valor</span>
+          <div className="fp-transaction-panel-head">
+            <h2 id="transaction-summary-title">{labels[transaction.type]}</h2>
+            <span className={`fp-transaction-state ${state.tone}`}>{state.label}</span>
+          </div>
           <p className="fp-transaction-amount">{formatCurrency(transaction.amount)}</p>
-          <p className="fp-transaction-kind">
-            {labels[transaction.type]}
-            {transaction.description ? ` · ${transaction.description}` : ''}
-          </p>
-          <div className="fp-transaction-fields">
+          <dl className="fp-transaction-fields">
             <div>
-              <span>Data do lançamento</span>
-              <strong>{shortDate(transaction.timestamp)}</strong>
+              <dt>Descrição</dt>
+              <dd>{transaction.description || '—'}</dd>
             </div>
             <div>
-              <span>Vencimento</span>
-              <strong>
-                {transaction.dueDate ? shortDate(transaction.dueDate) : 'Sem vencimento'}
-              </strong>
+              <dt>Data do lançamento</dt>
+              <dd>{shortDate(transaction.timestamp)}</dd>
             </div>
             <div>
-              <span>Criado por</span>
-              <strong>
+              <dt>Vencimento</dt>
+              <dd>{transaction.dueDate ? shortDate(transaction.dueDate) : 'Sem vencimento'}</dd>
+            </div>
+            <div>
+              <dt>Criado por</dt>
+              <dd>
                 {creation
                   ? creation.actor.id === user?.id
                     ? 'Você'
                     : creation.actor.displayName
                   : 'Registro não disponível'}
-              </strong>
+              </dd>
             </div>
             <div>
-              <span>Cliente</span>
-              <strong>{customer?.name ?? '—'}</strong>
+              <dt>Cliente</dt>
+              <dd>{customer?.name ?? '—'}</dd>
             </div>
-          </div>
+          </dl>
           {editable || (transaction.status === 'PENDING' && canCancel) ? (
             <div className="fp-transaction-actions">
               {editable && transaction.status !== 'CONFIRMED' ? (
-                <button type="button" className="primary" onClick={onEdit}>
+                <button type="button" className="fp-btn fp-btn-secondary" onClick={onEdit}>
                   <Pencil size={16} /> Editar lançamento
                 </button>
               ) : null}
               {transaction.status === 'PENDING' && canCancel ? (
-                <button type="button" className="secondary" onClick={() => void onCancel()}>
+                <button
+                  type="button"
+                  className="fp-btn fp-btn-danger"
+                  onClick={() => void onCancel()}
+                >
                   <XCircle size={16} /> Cancelar lançamento
                 </button>
               ) : null}
@@ -210,6 +214,6 @@ export default function TransactionDetailView({
           ) : null}
         </section>
       </div>
-    </main>
+    </article>
   );
 }

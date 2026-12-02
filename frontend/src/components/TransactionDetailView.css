@@ -1,2 +1,32 @@
-.fp-transaction-detail{max-width:1120px;margin:0 auto;padding:24px 20px 40px;color:#17283f}.fp-transaction-back{display:inline-flex;align-items:center;gap:8px;min-height:44px;border:0;background:transparent;color:#24466b;font-weight:700;cursor:pointer}.fp-transaction-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;margin:12px 0 24px}.fp-transaction-heading h1{font-size:24px;margin:0 0 6px}.fp-transaction-heading p{margin:0;color:#607287}.fp-transaction-state{padding:8px 12px;border-radius:999px;font-size:14px;font-weight:700;background:#eef2f6}.fp-transaction-state.pending{color:#875500;background:#fff3d6}.fp-transaction-state.confirmed{color:#17613b;background:#e4f5eb}.fp-transaction-state.rejected,.fp-transaction-state.cancelled{color:#9a3030;background:#fde9e8}.fp-transaction-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:18px}.fp-transaction-panel{background:#fff;border:1px solid #e1e7ee;border-radius:16px;padding:22px;box-shadow:0 4px 16px #17283f0a}.fp-transaction-panel h2{font-size:18px;margin:0 0 18px}.fp-transaction-label,.fp-transaction-fields span{display:block;color:#63758a;font-size:13px}.fp-transaction-amount{font-size:28px;font-weight:800;margin:4px 0}.fp-transaction-kind{font-size:16px;margin:0;color:#43566b}.fp-transaction-fields{display:grid;grid-template-columns:1fr 1fr;gap:18px 12px;border-top:1px solid #e8edf2;margin-top:20px;padding-top:18px}.fp-transaction-fields strong{display:block;font-size:16px;margin-top:4px}.fp-transaction-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}.fp-transaction-actions button{min-height:44px;padding:0 14px;border:0;border-radius:10px;font-weight:700;cursor:pointer}.fp-transaction-actions .primary{background:#183e69;color:#fff}.fp-transaction-actions .secondary{background:#edf2f7;color:#24466b}.fp-transaction-history-intro,.fp-transaction-history-message{color:#607287;margin:-8px 0 18px}.fp-transaction-timeline{list-style:none;margin:0;padding:0 0 0 22px;position:relative}.fp-transaction-timeline:before{content:"";position:absolute;left:6px;top:8px;bottom:12px;width:2px;background:#dce5ed}.fp-transaction-event{position:relative;padding:0 0 24px 8px;display:flex;flex-direction:column;gap:5px}.fp-transaction-event:before{content:"";position:absolute;left:-21px;top:4px;width:12px;height:12px;border-radius:50%;background:#58728c;box-shadow:0 0 0 3px #fff}.fp-transaction-event.confirmed:before{background:#25834e}.fp-transaction-event.rejected:before{background:#c74646}.fp-transaction-event strong{font-size:16px}.fp-transaction-event time,.fp-transaction-event span{font-size:13px;color:#64768a}.fp-transaction-note{margin:4px 0 0;padding:10px 12px;border-radius:8px;background:#f4f6f8;color:#34485e;font-size:14px;overflow-wrap:anywhere}.fp-ledger-detail-link{padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}.fp-ledger-detail-link:focus-visible,.fp-transaction-detail button:focus-visible{outline:3px solid #4c9ae8;outline-offset:3px;border-radius:6px}
-@media(max-width:760px){.fp-transaction-detail{padding:16px 14px 28px}.fp-transaction-heading{align-items:flex-start}.fp-transaction-heading h1{font-size:21px}.fp-transaction-grid{grid-template-columns:1fr;gap:12px}.fp-transaction-panel{padding:18px}.fp-transaction-fields{gap:15px 10px}.fp-transaction-amount{font-size:26px}}
+.fp-transaction-detail { max-width: 1120px; margin: 0 auto; color: var(--fp-ink); }
+.fp-transaction-back { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; text-align: left; font-weight: 600; }
+.fp-transaction-heading { margin: 12px 0 16px; }
+.fp-transaction-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; }
+.fp-transaction-panel { min-width: 0; padding: 16px; border-radius: var(--fp-panel-radius); background: var(--fp-paper); }
+.fp-transaction-panel h2 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
+.fp-transaction-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.fp-transaction-panel-head h2 { color: var(--fp-copy-muted); font-size: 13px; letter-spacing: normal; }
+.fp-transaction-state { padding: 4px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--fp-control-surface); }
+.fp-transaction-state.pending { color: var(--fp-warn-text); background: var(--fp-warn-bg); }
+.fp-transaction-state.confirmed { color: var(--fp-action-paid); background: var(--fp-brand-soft); }
+.fp-transaction-state.rejected, .fp-transaction-state.cancelled { color: var(--fp-danger); background: var(--fp-danger-bg); }
+.fp-transaction-amount { font-size: 36px; font-weight: 600; margin: 8px 0 16px; letter-spacing: -.03em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.fp-transaction-fields { display: grid; gap: 8px; padding-top: 16px; border-top: 1px solid var(--fp-divider); }
+.fp-transaction-fields > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 14px; }
+.fp-transaction-fields dt { color: var(--fp-copy-muted); }
+.fp-transaction-fields dd { min-width: 0; overflow-wrap: anywhere; text-align: right; font-weight: 600; }
+.fp-transaction-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.fp-transaction-actions .fp-btn { flex: 1 1 130px; min-height: 48px; white-space: normal; }
+.fp-transaction-actions .fp-btn-danger { background: var(--fp-danger); color: var(--fp-paper); }
+.fp-transaction-history-intro, .fp-transaction-history-message { color: var(--fp-copy-muted); margin: 6px 0 12px; }
+.fp-transaction-timeline { list-style: none; margin: 0; padding: 0; }
+.fp-transaction-event { position: relative; padding: 8px 0 8px 28px; display: grid; }
+.fp-transaction-event + .fp-transaction-event { border-top: 1px solid var(--fp-divider); }
+.fp-transaction-event::before { content: ''; position: absolute; top: 15px; left: 7px; width: 9px; height: 9px; border-radius: 50%; background: var(--fp-brand); }
+.fp-transaction-event.confirmed::before { background: var(--fp-action-paid); }
+.fp-transaction-event.rejected::before { background: var(--fp-danger); }
+.fp-transaction-event strong { font-size: 15px; }
+.fp-transaction-event :is(time, span) { font-size: 13px; color: var(--fp-copy-muted); }
+.fp-transaction-note { margin: 4px 0 0; padding: 10px 12px; border-radius: var(--fp-control-radius); background: var(--fp-control-surface); font-size: 14px; overflow-wrap: anywhere; }
+.fp-ledger-detail-link { padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+@media (max-width: 760px) { .fp-transaction-grid { grid-template-columns: minmax(0, 1fr); } }

@@ -1,10 +1,16 @@
 import { useMemo, useState } from 'react';
-import { ArrowDownLeft, ArrowUpRight, Minus, Undo2, type LucideIcon } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Download, Minus, Undo2, type LucideIcon } from 'lucide-react';
 import type { Customer, Transaction } from '../types';
 import { esc } from '../utils/escapeHtml';
 import { formatBrDate, formatBrDateTime } from '../utils/formatBr';
-import { periodRange, periodToReceive, sumConfirmed, type PeriodPreset } from '../utils/ledgerPeriod';
+import {
+  periodRange,
+  periodToReceive,
+  sumConfirmed,
+  type PeriodPreset,
+} from '../utils/ledgerPeriod';
 import BrDateField from './BrDateField';
+import { BalanceSummary } from './ui/BalanceSummary';
 import { Chip } from './ui/Chip';
 import { EmptyState } from './ui/EmptyState';
 import { IconCircle } from './ui/IconCircle';
@@ -42,10 +48,12 @@ function amountColor(type: string): string {
 }
 
 export function StatementView({
+  title = 'Extrato',
   transactions,
   customers,
   formatCurrency,
 }: {
+  title?: string;
   transactions: Transaction[];
   customers: Customer[];
   formatCurrency: (value: number) => string;
@@ -57,10 +65,17 @@ export function StatementView({
   const [query, setQuery] = useState('');
   const [printNotice, setPrintNotice] = useState('');
 
-  const names = useMemo(() => new Map(customers.map((customer) => [customer.id, customer.name])), [customers]);
+  const names = useMemo(
+    () => new Map(customers.map((customer) => [customer.id, customer.name])),
+    [customers],
+  );
   const range = periodRange(preset, Date.now(), { from: fromDate, to: toDate });
   const inPeriod = transactions.filter(
-    (tx) => tx.status === 'CONFIRMED' && !tx.deletedAt && tx.timestamp >= range.from && tx.timestamp <= range.to,
+    (tx) =>
+      tx.status === 'CONFIRMED' &&
+      !tx.deletedAt &&
+      tx.timestamp >= range.from &&
+      tx.timestamp <= range.to,
   );
   const sums = sumConfirmed(inPeriod);
   const toReceive = periodToReceive(sums);
@@ -83,19 +98,15 @@ export function StatementView({
 
   const cards = [
     { label: 'Me devem', value: sums.debt, tone: 'debt' as const },
-    { label: 'Me pagaram', value: sums.payment, tone: 'paid' as const },
+    { label: 'Recebi', value: sums.payment, tone: 'paid' as const },
     { label: 'Devolvido', value: sums.refund },
     { label: 'Abatido', value: sums.abatement },
-    {
-      label: 'Falta receber no período',
-      value: toReceive,
-      hint: 'Quanto do que Me devem no período ainda não voltou',
-    },
   ];
+  const outstanding = { label: 'Falta receber no período', value: toReceive };
 
   const downloadPdf = () => {
     const periodLabel = `${formatBrDate(range.from)} a ${formatBrDate(range.to)}`;
-    const summary = cards
+    const summary = [...cards, outstanding]
       .map(
         (card) =>
           `<div><span>${esc(card.label)}</span><strong>${esc(formatCurrency(card.value))}</strong></div>`,
@@ -113,77 +124,100 @@ export function StatementView({
 <table><thead><tr><th>Data</th><th>Cliente</th><th>Descrição</th><th>Valor</th></tr></thead><tbody>${body}</tbody></table><p>Gerado em ${esc(formatBrDateTime(Date.now()))}</p>
 <script>window.onload=function(){window.print();}</script></body></html>`;
     const win = window.open('', '_blank');
-    if (!win) { setPrintNotice('Permita pop-ups para abrir a impressão do extrato.'); return; }
+    if (!win) {
+      setPrintNotice('Permita pop-ups para abrir a impressão do extrato.');
+      return;
+    }
     win.document.write(html);
     win.document.close();
   };
 
+  const printButton = (
+    <button
+      type="button"
+      className="fp-btn fp-btn-secondary fp-statement-pdf"
+      onClick={downloadPdf}
+    >
+      <Download size={16} strokeWidth={1.5} aria-hidden="true" /> Baixar PDF
+    </button>
+  );
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+    <div className="fp-statement">
+      <header className="fp-view-intro">
+        <h1 className="fp-view-title">{title}</h1>
+        <p className="fp-view-lead">Movimentações de todos os clientes.</p>
+      </header>
+      <div className="fp-filter-tabs fp-statement-period" role="group" aria-label="Período">
         {PRESETS.map((item) => (
-          <Chip key={item.id} label={item.label} selected={preset === item.id} onClick={() => setPreset(item.id)} />
+          <Chip
+            key={item.id}
+            label={item.label}
+            selected={preset === item.id}
+            onClick={() => setPreset(item.id)}
+          />
         ))}
       </div>
-      {preset === 'custom' ? (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+      {preset === 'custom' && (
+        <div className="fp-statement-dates">
           <BrDateField value={fromDate} onChange={setFromDate} ariaLabel="Data inicial" />
           <BrDateField value={toDate} onChange={setToDate} ariaLabel="Data final" />
         </div>
-      ) : null}
-      <div className="fp-stat-grid">
-        {cards.map((card) => {
-          const valueColor =
-            'tone' in card && card.tone === 'debt'
-              ? 'var(--fp-debt)'
-              : 'tone' in card && card.tone === 'paid'
-                ? 'var(--fp-received)'
-                : 'var(--fp-text)';
-          return (
-            <article key={card.label} className="fp-card" style={{ padding: 14, minWidth: 0 }}>
-              <p style={{ margin: 0, fontSize: 12, color: 'var(--fp-muted)' }}>{card.label}</p>
-              <p
-                style={{
-                  margin: '4px 0 0',
-                  fontSize: 15,
-                  fontWeight: 600,
-                  color: valueColor,
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {formatCurrency(card.value)}
-              </p>
-              {card.hint ? (
-                <p style={{ margin: '6px 0 0', fontSize: 13, fontWeight: 400, color: 'var(--fp-muted)' }}>{card.hint}</p>
-              ) : null}
-            </article>
-          );
-        })}
+      )}
+      <BalanceSummary label={outstanding.label} amount={formatCurrency(outstanding.value)}>
+        O que foi lançado e ainda está em aberto.
+      </BalanceSummary>
+      <div className="fp-statement-totals">
+        {cards.map((card) => (
+          <div key={card.label}>
+            <p>{card.label}</p>
+            <strong className={card.tone === 'paid' ? 'fp-received-accent' : undefined}>
+              {formatCurrency(card.value)}
+            </strong>
+          </div>
+        ))}
       </div>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      <div className="fp-filter-tabs" role="group" aria-label="Tipo de lançamento">
         {TYPES.map((item) => (
-          <Chip key={item.id} label={item.label} selected={typeFilter === item.id} onClick={() => setTypeFilter(item.id)} />
+          <Chip
+            key={item.id}
+            label={item.label}
+            selected={typeFilter === item.id}
+            onClick={() => setTypeFilter(item.id)}
+          />
         ))}
       </div>
       <SearchField value={query} onChange={setQuery} label="Buscar cliente" />
-      <button type="button" className="fp-btn fp-btn-secondary fp-btn-block" onClick={downloadPdf}>
-        Baixar PDF
-      </button>
-      {printNotice && <Notice title="Impressão indisponível" role="status">{printNotice}</Notice>}
+      {printNotice && (
+        <Notice title="Impressão indisponível" role="status">
+          {printNotice}
+        </Notice>
+      )}
       {visible.length === 0 ? (
-        <EmptyState text="Nenhuma movimentação neste período" />
+        <div>
+          {printButton}
+          <EmptyState text="Nenhuma movimentação neste período" />
+        </div>
       ) : (
-        [...groups.entries()].map(([day, list]) => (
+        [...groups.entries()].map(([day, list], index) => (
           <section key={day}>
-            <p style={{ margin: '0 0 8px', fontSize: 13, color: 'var(--fp-muted)' }}>{day}</p>
+            <div className="fp-card-head fp-statement-day">
+              <h2>
+                {Number.isFinite(list[0].timestamp)
+                  ? new Intl.DateTimeFormat('pt-BR', {
+                      day: '2-digit',
+                      month: 'long',
+                      timeZone: 'America/Sao_Paulo',
+                    }).format(list[0].timestamp)
+                  : day}
+              </h2>
+              {index === 0 && printButton}
+            </div>
             <div className="fp-list">
               {list.map((tx) => {
-                const when = formatBrDateTime(tx.timestamp);
-                const hour = when.split(' ')[1] ?? '';
+                const hour = formatBrDateTime(tx.timestamp).split(' ')[1] ?? '';
                 return (
-                  <div key={tx.id} className="fp-list-row" style={{ cursor: 'default' }}>
+                  <div key={tx.id} className="fp-list-row">
                     <IconCircle icon={typeIcon(tx.type)} />
                     <span className="fp-list-grow">
                       <strong>{names.get(tx.customerId) ?? 'Cliente'}</strong>
@@ -192,6 +226,7 @@ export function StatementView({
                       </span>
                     </span>
                     <span className="fp-list-amt" style={{ color: amountColor(tx.type) }}>
+                      {tx.type === 'PAYMENT' ? '+ ' : ''}
                       {formatCurrency(tx.amount)}
                     </span>
                   </div>
