@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { validCnpj } from './registrationData.js';
 
 export const PixType = z.enum(['CPF', 'CNPJ', 'PHONE', 'EMAIL', 'RANDOM']);
 function documentValid(value: string, weights: number[]): boolean {
@@ -13,11 +14,15 @@ function documentValid(value: string, weights: number[]): boolean {
 }
 export function normalizePixKey(type: z.infer<typeof PixType>, input: string): string {
   const value = input.trim();
-  if (type === 'CPF' || type === 'CNPJ') {
+  if (type === 'CNPJ') {
+    if (!validCnpj(value)) throw new Error('Chave Pix inválida.');
+    return value.toUpperCase().replace(/[.\/-]/g, '');
+  }
+  if (type === 'CPF') {
     if (!/^[\d.\-/]+$/.test(value)) throw new Error('Chave Pix inválida.');
     const digits = value.replace(/\D/g, '');
-    const length = type === 'CPF' ? 11 : 14;
-    const weights = type === 'CPF' ? [11,10,9,8,7,6,5,4,3,2] : [6,5,4,3,2,9,8,7,6,5,4,3,2];
+    const length = 11;
+    const weights = [11,10,9,8,7,6,5,4,3,2];
     if (digits.length !== length || !documentValid(digits, weights)) throw new Error('Chave Pix inválida.');
     return digits;
   }
