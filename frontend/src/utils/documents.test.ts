@@ -9,6 +9,8 @@ describe('documentos', () => {
     expect(isValidCnpj('11.222.333/0001-81')).toBe(true);
     expect(isValidCnpj('11.222.333/0001-82')).toBe(false);
     expect(isValidCnpj('11.111.111/1111-11')).toBe(false);
+    expect(isValidCnpj('12.ABC.345/01DE-35')).toBe(true);
+    expect(isValidCnpj('12.ABC.345/01DE-36')).toBe(false);
   });
   it('formata entrada e oculta CPF em leitura', () => {
     expect(maskCpf('1234')).toBe('123.4');

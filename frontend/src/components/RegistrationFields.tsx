@@ -15,7 +15,7 @@ export function registrationError(data: RegistrationData): string | null {
 }
 export function RegistrationFields({ value, onChange }: { value: RegistrationData; onChange: (value: RegistrationData) => void }) {
   const initialCnpj = useRef(value.personType === 'PJ' ? value.cnpj : '');
-  const lookup = useCnpjLookup(value.personType === 'PJ' ? value.cnpj : '');
+  const lookup = useCnpjLookup(value.personType === 'PJ' && value.cnpj !== initialCnpj.current ? value.cnpj : '');
   useEffect(() => {
     if (lookup.company && value.personType === 'PJ' && value.cnpj !== initialCnpj.current) {
       const company = lookup.company;

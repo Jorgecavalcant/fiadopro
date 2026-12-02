@@ -495,7 +495,7 @@ async function sendCustomer(
     const res = await fetch(`${API_URL}${path}`, {
       method,
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json', 'X-Registration-Flow': '1' },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
     const data = (await res.json()) as {
@@ -784,7 +784,7 @@ export async function saveCustomerToServer(
     const res = await fetch(`${API_URL}${path}`, {
       method,
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Registration-Flow': '1' },
       body: JSON.stringify(body),
     });
     let data: {
