@@ -5,7 +5,7 @@ import type { Customer, Transaction, User } from '../types';
 import { getPixSettings } from '../services/pix';
 import { buildPixPayload, buildPixWhatsAppMessage, pixTxidFromChargeId, type PixSettings } from '../utils/pix';
 import { remainingDebtCents } from '../utils/pixCharge';
-import { encodePixQr, pixQrQuietZonePercent } from '../utils/pixQr';
+import { encodePixQr, pixQrQuietZonePx } from '../utils/pixQr';
 import './pix.css';
 
 const chargeStorageKey = (userId: string, customerId: string, debtId: string, cents: number) =>
@@ -115,7 +115,7 @@ export default function PixChargeFlow({
         <button type="button" className="fp-pix-primary fp-pix-receive" disabled={!checked || (error.startsWith('Este valor ultrapassa') && !confirmExtra)} onClick={receive}><Check size={18} />Registrar recebimento</button>
       </div> : <div className="fp-pix-content">
         <div className="fp-pix-summary"><span>Cobrança de {customer.name}</span><strong>{amount}</strong><small>{debt.description || 'Lançamento em aberto'}</small></div>
-        <div className="fp-pix-qr-wrap" aria-label="QR Code Pix"><div className="fp-pix-qr" role="img" aria-label={`QR Code Pix para ${amount}`} style={{ gridTemplateColumns: `repeat(${matrix.length}, 1fr)`, padding: `${pixQrQuietZonePercent(matrix.length)}%` }}>{matrix.flatMap((row, y) => row.map((dark, x) => <i key={`${y}-${x}`} className={dark ? 'is-dark' : ''} />))}</div></div>
+        <div className="fp-pix-qr-wrap" aria-label="QR Code Pix"><div className="fp-pix-qr" role="img" aria-label={`QR Code Pix para ${amount}`} style={{ gridTemplateColumns: `repeat(${matrix.length}, 1fr)`, padding: `${pixQrQuietZonePx(matrix.length, 144)}px` }}>{matrix.flatMap((row, y) => row.map((dark, x) => <i key={`${y}-${x}`} className={dark ? 'is-dark' : ''} />))}</div></div>
         <p className="fp-pix-receiver">Receba em <strong>{settings.receiverName}</strong> · {settings.receiverCity}</p>
         <p className="fp-pix-payload-label">Pix copia e cola</p><div className="fp-pix-code"><span tabIndex={0} aria-label="Código Pix copia e cola" onFocus={(event) => { const range = document.createRange(); range.selectNodeContents(event.currentTarget); window.getSelection()?.removeAllRanges(); window.getSelection()?.addRange(range); }}>{payload}</span><button type="button" onClick={() => void copyPayload()}><Copy size={16} />{copied ? 'Copiado' : 'Copiar'}</button></div>
         <a className="fp-pix-whatsapp" href={whatsappUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={17} />Compartilhar pelo WhatsApp</a>

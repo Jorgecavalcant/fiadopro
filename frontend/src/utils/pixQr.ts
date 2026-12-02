@@ -9,8 +9,8 @@ export function encodePixQr(payload: string): boolean[][] {
   );
 }
 
-/** Percentual que produz a zona de silêncio exigida de quatro módulos em cada lado. */
-export function pixQrQuietZonePercent(matrixSize: number): number {
-  if (!Number.isSafeInteger(matrixSize) || matrixSize < 21) throw new Error('Matriz QR inválida.');
-  return 400 / (matrixSize + 8);
+/** Margem em pixels que reserva quatro módulos brancos em cada lado da matriz. */
+export function pixQrQuietZonePx(matrixSize: number, qrWidthPx: number): number {
+  if (!Number.isSafeInteger(matrixSize) || matrixSize < 21 || !Number.isFinite(qrWidthPx) || qrWidthPx <= 0) throw new Error('Matriz QR inválida.');
+  return 4 * qrWidthPx / (matrixSize + 8);
 }
