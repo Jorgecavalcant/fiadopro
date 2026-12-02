@@ -1032,7 +1032,7 @@ body:has(.fp-app-frame) { background: var(--fp-canvas); }
   font-weight: 600;
   white-space: nowrap;
 }
-.fp-filter-tabs button:is(.on, [aria-pressed="true"]) {
+.fp-filter-tabs button:is(.on, [aria-pressed="true"], [aria-selected="true"]) {
   background: transparent;
   color: var(--fp-brand);
   box-shadow: inset 0 -2px var(--fp-brand);
@@ -1348,3 +1348,35 @@ body:has(.fp-app-frame) { background: var(--fp-canvas); }
 .fp-empty-panel > p { max-width: 28ch; color: var(--fp-copy-muted); font-size: 14px; }
 .fp-empty-panel .fp-icon-circle { width: 54px; height: 54px; margin-bottom: 3px; }
 .fp-statement .fp-empty-panel { margin-top: 8px; }
+
+.fp-view-section-title, .fp-card-head .fp-view-section-title { font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
+.fp-linked-debts > .fp-balance-summary { margin-top: -25px; }
+.fp-linked-debts .fp-card-head { margin: 0; }
+.fp-linked-debts .fp-card-head .fp-btn { padding-inline: 8px; }
+.fp-linked-row + .fp-linked-row { border-top: 1px solid var(--fp-divider); }
+.fp-linked-action { display: inline-flex; align-items: center; gap: 6px; }
+.fp-linked-pix { overflow-wrap: anywhere; padding: 4px 0 8px; color: var(--fp-copy-muted); }
+.fp-view-select {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--fp-field-outline);
+  border-radius: var(--fp-control-radius);
+  background: var(--fp-paper);
+  color: var(--fp-ink);
+  font-size: 16px;
+}
+.fp-expense-row { display: flex; align-items: center; justify-content: space-between; padding: 12px; gap: 12px; }
+.fp-insight-panel { display: grid; gap: 12px; }
+.fp-insight-panel h2 { display: flex; align-items: center; gap: 8px; }
+.fp-insight-panel .fp-view-lead { margin: 0; font-size: 15px; font-weight: 400; }
+
+.fp-help-questions { display: grid; gap: 8px; }
+.fp-help-questions summary { min-height: 44px; padding: 10px 12px; font-weight: 600; cursor: pointer; }
+.fp-help-questions details p { padding: 0 12px 12px; color: var(--fp-copy-muted); }
+.fp-audit-list { cursor: default; }
+.fp-audit-list .fp-list-row { cursor: inherit; }
+.fp-audit-list > div + div { border-top: 1px solid var(--fp-divider); }
+.fp-audit-list h2 { padding-top: 8px; }

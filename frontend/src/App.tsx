@@ -261,33 +261,31 @@ const MyExpensesView = ({
   const pending = periodExpenses.filter((e) => !e.isPaid);
   const paid = periodExpenses.filter((e) => e.isPaid);
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
-      <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold text-slate-900">{t.myExpenses}</h2>
-        <span className="text-sm font-bold text-slate-400">
-          {ownerExpenses.length} despesa{ownerExpenses.length !== 1 ? 's' : ''}
-        </span>
-      </div>
-      <section className="rounded-2xl bg-[var(--fp-navy)] text-white p-5" aria-label="Resumo do período">
+    <section className="fp-balance-list fp-owner-expenses">
+      <header>
+        <h1 className="fp-view-title">{t.myExpenses}</h1>
+        <p className="fp-view-lead">Acompanhe a sua parte nas contas divididas.</p>
+      </header>
+      <section className="fp-balance-summary" aria-label="Resumo do período">
         <label htmlFor="expense-period" className="block text-sm opacity-90">Período</label>
-        <select id="expense-period" value={period} onChange={(event) => setPeriod(event.target.value as ExpensePeriod)} className="mt-2 min-h-11 rounded-lg px-3 text-slate-900">
+        <select className="fp-view-select" id="expense-period" value={period} onChange={(event) => setPeriod(event.target.value as ExpensePeriod)}>
           <option value="month">Este mês</option><option value="previous">Mês anterior</option><option value="custom">Personalizado</option>
         </select>
         {period === 'custom' && <div className="mt-3 flex flex-wrap gap-3"><label>De <input aria-label="Data inicial" type="date" value={customStart} onChange={(event) => setCustomStart(event.target.value)} className="min-h-11 rounded px-2 text-slate-900" /></label><label>Até <input aria-label="Data final" type="date" value={customEnd} onChange={(event) => setCustomEnd(event.target.value)} className="min-h-11 rounded px-2 text-slate-900" /></label></div>}
-        <p className="mt-4 text-sm">Total do período</p><p className="text-3xl font-bold">{formatCurrency(periodExpenses.reduce((sum, expense) => sum + Number(expense.amount || 0), 0))}</p>
+        <p className="mt-3">Total no período</p><strong>{formatCurrency(periodExpenses.reduce((sum, expense) => sum + Number(expense.amount || 0), 0))}</strong>
       </section>
       {pending.length > 0 && (
         <div className="space-y-3">
-          <h3 className="text-xs font-bold uppercase tracking-widest text-slate-400">
+          <h2 className="fp-view-section-title">
             {t.ownerExpensePending}
-          </h3>
+          </h2>
           {pending.map((exp) => (
             <div
               key={exp.id}
-              className="bg-white p-6 rounded-3xl border border-amber-200 shadow-sm flex items-center justify-between gap-4"
+              className="fp-card fp-expense-row"
             >
               <div className="flex-1 min-w-0">
-                <p className="font-bold text-slate-900 truncate">{exp.description}</p>
+                <p className="font-semibold break-words">{exp.description}</p>
                 <p className="text-xs text-slate-400 font-bold mt-1">
                   {exp.eventName} · {formatBrDate(exp.date)}
                 </p>
@@ -308,7 +306,7 @@ const MyExpensesView = ({
                       );
                     }
                   }}
-                  className="mt-2 px-4 py-2 bg-green-600 text-white text-xs font-bold rounded-xl hover:bg-green-700 transition-all"
+                  className="mt-2 fp-btn fp-btn-primary"
                 >
                   {t.payNow}
                 </button>
@@ -319,22 +317,22 @@ const MyExpensesView = ({
       )}
       {paid.length > 0 && (
         <div className="space-y-3">
-          <h3 className="text-xs font-bold uppercase tracking-widest text-slate-400">
+          <h2 className="fp-view-section-title">
             {t.ownerExpensePaid}
-          </h3>
+          </h2>
           {paid.map((exp) => (
             <div
               key={exp.id}
-              className="bg-slate-50 p-6 rounded-3xl border border-slate-100 flex items-center justify-between gap-4 opacity-70"
+              className="fp-card fp-expense-row"
             >
               <div className="flex-1 min-w-0">
-                <p className="font-bold text-slate-700 truncate">{exp.description}</p>
+                <p className="font-semibold break-words">{exp.description}</p>
                 <p className="text-xs text-slate-400 font-bold mt-1">
                   {exp.eventName} · {formatBrDate(exp.date)}
                 </p>
               </div>
               <div className="text-right shrink-0">
-                <p className="text-lg font-bold text-slate-400">{formatCurrency(exp.amount)}</p>
+                <p className="font-semibold">{formatCurrency(exp.amount)}</p>
                 <p className="text-xs text-green-600 font-bold mt-1">✓ {t.ownerExpensePaid}</p>
               </div>
             </div>
@@ -342,15 +340,9 @@ const MyExpensesView = ({
         </div>
       )}
       {ownerExpenses.length === 0 && (
-        <div className="py-20 text-center text-slate-400">
-          <Receipt className="w-12 h-12 mx-auto mb-4 opacity-30" />
-          <p className="font-bold">Nenhuma despesa pessoal registrada.</p>
-          <p className="text-sm mt-1">
-            Participe de um evento de divisão de conta para ver sua parte aqui.
-          </p>
-        </div>
+        <EmptyState icon={Receipt} text="Nenhuma despesa pessoal registrada." description="Participe de um evento de divisão de conta para ver sua parte aqui." />
       )}
-    </div>
+    </section>
   );
 };
 
@@ -654,99 +646,26 @@ const CustomerManagementView = ({
       className="animate-in fade-in slide-in-from-bottom-2 duration-200"
     >
       <header>
-        <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: '#141820' }}>Gestão de clientes</h1>
-        <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--fp-muted)' }}>Acompanhe saldos, atrasos e pontualidade em um só lugar.</p>
+        <h1 className="fp-view-title">Gestão de clientes</h1>
+        <p className="fp-view-lead">Veja saldos, atrasos e pontualidade.</p>
       </header>
-      {/* Stats row */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-          gap: 12,
-        }}
-      >
+      <div className="fp-statement-totals">
         {[
-          { label: 'Clientes', value: stats.total, color: '#2B2F77', bg: '#ECEDF7' },
-          {
-            label: 'A Receber',
-            value: formatCurrency(stats.totalReceivable),
-            color: '#B42318',
-            bg: '#FEF2F2',
-          },
-          { label: 'Em Atraso', value: stats.overdue, color: '#B54708', bg: '#FEF0C7' },
-          {
-            label: 'Score Médio',
-            value: stats.avgScore,
-            color: stats.avgScore >= 700 ? '#067647' : '#B54708',
-            bg: stats.avgScore >= 700 ? '#D1FADF' : '#FEF0C7',
-          },
-        ].map((s) => (
-          <div key={s.label} style={{ background: s.bg, borderRadius: 20, padding: '16px 20px' }}>
-            <p
-              style={{
-                fontSize: 12,
-                fontWeight: 800,
-                color: s.color,
-                letterSpacing: '0.08em',
-                textTransform: 'uppercase',
-                marginBottom: 4,
-              }}
-            >
-              {s.label}
-            </p>
-            <p style={{ fontSize: 22, fontWeight: 900, color: s.color }}>{s.value}</p>
+          { label: 'Clientes', value: stats.total },
+          { label: 'A receber', value: formatCurrency(stats.totalReceivable) },
+          { label: 'Clientes em atraso', value: stats.overdue, tone: 'fp-debt-accent' },
+          { label: 'Pontualidade média', value: `${stats.avgScore} / 1.000` },
+        ].map(({ label, value, tone }) => (
+          <div key={label}>
+            <p>{label}</p>
+            <strong className={tone}>{value}</strong>
           </div>
         ))}
       </div>
-
-      {/* Tabs */}
-      <div role="tablist" aria-label="Gestão de clientes" style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
+      <div role="tablist" aria-label="Gestão de clientes" className="fp-filter-tabs">
         {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            role="tab"
-            aria-selected={activeTab === tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            style={{
-              flexShrink: 0,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '8px 16px',
-              borderRadius: 14,
-              border: 'none',
-              cursor: 'pointer',
-              fontWeight: 800,
-              fontSize: 13,
-              background: activeTab === tab.id ? 'var(--fp-navy)' : 'white',
-              color: activeTab === tab.id ? 'white' : '#475569',
-              boxShadow:
-                activeTab === tab.id
-                  ? '0 4px 12px rgba(43,47,119,0.18)'
-                  : '0 1px 3px rgba(0,0,0,0.06)',
-              transition: 'all 150ms',
-            }}
-          >
-            {tab.label}
-            {tab.badge !== undefined && tab.badge > 0 && (
-              <span
-                style={{
-                  minWidth: 20,
-                  height: 20,
-                  borderRadius: 99,
-                  fontSize: 12,
-                  fontWeight: 900,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '0 5px',
-                  background: activeTab === tab.id ? 'rgba(255,255,255,0.25)' : 'var(--fp-navy-soft)',
-                  color: activeTab === tab.id ? 'white' : 'var(--fp-navy)',
-                }}
-              >
-                {tab.badge}
-              </span>
-            )}
+          <button key={tab.id} type="button" role="tab" aria-selected={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}>
+            {tab.label}{tab.badge !== undefined && tab.badge > 0 ? ` (${tab.badge})` : ''}
           </button>
         ))}
       </div>
@@ -3299,55 +3218,36 @@ const ToPayView: React.FC<{
 const AuditLogView = ({ auditLog, t }: { auditLog: AuditEntry[]; t: Translation }) => {
   const sorted = [...auditLog].sort((a, b) => b.timestamp - a.timestamp);
 
-  if (sorted.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center h-full py-20 text-slate-400">
-        <ClipboardList className="w-24 h-24 mb-6" />
-        <p className="text-xl font-semibold">{t.noAuditEntries}</p>
-      </div>
-    );
-  }
-
-  const actionColors: Record<string, string> = {
-    CREATE: 'bg-emerald-100 text-emerald-700',
-    UPDATE: 'bg-blue-100 text-blue-700',
-    DELETE: 'bg-red-100 text-red-700',
-    PAYMENT_CONFIRM: 'bg-emerald-100 text-emerald-700',
-    PAYMENT_REJECT: 'bg-red-100 text-red-700',
-    SPLIT_CONFIRMED: 'bg-slate-100 text-[var(--fp-navy)]',
-  };
-
   return (
-    <div className="space-y-4 animate-in fade-in duration-500">
-      <h2 className="text-3xl font-bold text-slate-900 mb-6 flex items-center gap-3">
-        <ClipboardList className="w-8 h-8 text-[var(--fp-navy)]" /> {t.auditLog}
-      </h2>
-      <div className="space-y-3">
-        {sorted.map((entry) => (
-          <div
-            key={entry.id}
-            className="bg-white p-6 rounded-t42lg border border-slate-100 flex items-center justify-between gap-4"
-          >
-            <div className="flex items-center gap-4">
-              <span
-                className={`px-3 py-1 rounded-xl text-xs font-bold uppercase tracking-widest ${actionColors[entry.action] || 'bg-slate-100 text-slate-600'}`}
-              >
-                {entry.action}
-              </span>
-              <div>
-                <p className="font-bold text-slate-800 text-sm">{entry.description}</p>
-                <p className="text-xs text-slate-400 mt-1">
-                  {t.editedBy}: <span className="font-bold text-slate-600">{entry.userName}</span>
-                </p>
+    <section className="fp-balance-list">
+      <header>
+        <h1 className="fp-view-title">{t.auditLog}</h1>
+        <p className="fp-view-lead">Mudanças registradas na sua conta.</p>
+      </header>
+      {sorted.length === 0 ? (
+        <EmptyState text={t.noAuditEntries} icon={ClipboardList} />
+      ) : (
+        <div className="fp-list fp-audit-list">
+          {sorted.map((entry, index) => {
+            const day = formatBrDate(entry.timestamp);
+            const previousDay = index > 0 ? formatBrDate(sorted[index - 1].timestamp) : '';
+            return (
+              <div key={entry.id}>
+                {day !== previousDay && <h2 className="fp-view-section-title">{day}</h2>}
+                <div className="fp-list-row">
+                  <IconCircle icon={ClipboardList} />
+                  <span className="fp-list-grow">
+                    <strong>{entry.description}</strong>
+                    <span>{t.editedBy} {entry.userName} · {formatBrDateTime(entry.timestamp).split(' ')[1] ?? ''}</span>
+                    <span>{entry.action}</span>
+                  </span>
+                </div>
               </div>
-            </div>
-            <p className="text-xs text-slate-400 font-bold whitespace-nowrap">
-              {formatBrDateTime(entry.timestamp)}
-            </p>
-          </div>
-        ))}
-      </div>
-    </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
   );
 };
 
@@ -5399,16 +5299,15 @@ const App: React.FC = () => {
           {activeView === AppView.MY_DEBTS && <MinhasDividas formatCurrency={formatCurrency} />}
           {activeView === AppView.AUDIT_LOG && <AuditLogView auditLog={auditLog} t={t} />}
           {activeView === AppView.INSIGHTS && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              <div className="bg-[var(--fp-navy)] text-white p-10 rounded-t42xl shadow-xl">
-                <h2 className="text-3xl font-bold mb-4 flex items-center gap-3">
-                  <Sparkles className="w-8 h-8 text-amber-400" /> {t.insights}
-                </h2>
-                <p className="text-slate-200 text-lg mb-8 leading-relaxed">
-                  {t.aiBusinessDescription}
-                </p>
-                <p className="text-sm text-slate-100 mb-5">Veja sinais do seu movimento e ideias para organizar as cobranças.</p>
-                <p className="text-sm text-slate-100 mb-5" role="note">Esta análise usa inteligência artificial e pode estar sujeita aos limites do seu plano. Não há cobrança adicional iniciada por esta tela.</p>
+            <section className="fp-balance-list">
+              <header>
+                <h1 className="fp-view-title">{t.insights}</h1>
+                <p className="fp-view-lead">Veja sinais do seu movimento e ideias para organizar as cobranças.</p>
+              </header>
+              <div className="fp-balance-summary fp-insight-panel">
+                <h2 className="fp-view-section-title"><Sparkles size={22} strokeWidth={1.5} aria-hidden="true" /> Análise do movimento</h2>
+                <p className="fp-view-lead">{t.aiBusinessDescription}</p>
+                <p className="fp-view-lead" role="note">A análise usa IA e segue os limites do seu plano. Não há cobrança adicional iniciada por esta tela.</p>
                 <button
                   onClick={async () => {
                     setIsAILoading(true);
@@ -5428,7 +5327,7 @@ const App: React.FC = () => {
                     }
                   }}
                   disabled={isAILoading}
-                  className="bg-[var(--fp-navy)] hover:bg-white text-white hover:text-[var(--fp-navy)] px-8 py-4 rounded-2xl font-bold transition-all flex items-center gap-3"
+                  className="fp-btn fp-btn-primary fp-btn-block"
                 >
                   {isAILoading ? (
                     <Loader2 className="w-5 h-5 animate-spin" />
@@ -5437,14 +5336,14 @@ const App: React.FC = () => {
                   )}
                   {t.generateTips}
                 </button>
-                {aiAdviceError && <p className="mt-4 text-sm text-amber-100" role="alert">{aiAdviceError}</p>}
+                {aiAdviceError && <p className="mt-4 text-sm text-red-800" role="alert">{aiAdviceError}</p>}
                 {aiAdvice && (
-                  <div className="mt-10 p-8 bg-white/5 rounded-3xl backdrop-blur-sm border border-white/10 whitespace-pre-wrap leading-loose text-slate-50">
+                  <div className="fp-card p-4 whitespace-pre-wrap break-words">
                     {aiAdvice}
                   </div>
                 )}
               </div>
-            </div>
+            </section>
           )}
 
           {activeView === AppView.PROFILE && user && (

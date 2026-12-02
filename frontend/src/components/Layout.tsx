@@ -114,6 +114,12 @@ const Layout = ({
     activeView === AppView.RECEIVED_LIST ||
     activeView === AppView.OVERDUE_LIST ||
     activeView === AppView.TO_PAY ||
+    activeView === AppView.MY_DEBTS ||
+    activeView === AppView.MY_EXPENSES ||
+    activeView === AppView.CUSTOMER_MANAGEMENT ||
+    activeView === AppView.INSIGHTS ||
+    activeView === AppView.HELP ||
+    activeView === AppView.AUDIT_LOG ||
     activeView === AppView.CUSTOMER_DETAIL ||
     activeView === AppView.TRANSACTION_DETAIL ||
     activeView === AppView.EVENT_DETAIL;
