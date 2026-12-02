@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { AlertTriangle, ArrowDownLeft, ArrowRight, Bell, Clock, Eye, EyeOff, Plus, Sparkles, SquareSplitHorizontal, Undo2, UserPlus } from 'lucide-react';
+import { usePrefersReducedMotion } from '../utils/usePrefersReducedMotion';
+import './home.css';
+import { AlertTriangle, ArrowDownLeft, ArrowRight, Bell, ChevronRight, Clock, Eye, EyeOff, Plus, Search, SquareSplitHorizontal, Undo2, UserPlus, Wallet } from 'lucide-react';
 import { HomeFull, HomeStrip, useHomeAds, type AdPlan } from './HomeAds';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis } from 'recharts';
 import { activeDebtorLabel } from '../utils/ledgerPeriod';
@@ -13,6 +15,7 @@ const HIDE_KEY = 'fiado_pro_hide_values';
 type Point = { date: string; Offered: number; Received: number };
 
 function Chart({ data }: { data: Point[] }) {
+  const reducedMotion = usePrefersReducedMotion();
   return (
     <div className="fp-chart">
       <ResponsiveContainer width="100%" height="100%">
@@ -20,8 +23,8 @@ function Chart({ data }: { data: Point[] }) {
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--fp-line)" />
           <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: 'var(--fp-muted)', fontSize: 12 }} tickFormatter={(value: string) => value.slice(0, 5)} interval={2} />
           <Tooltip formatter={(value: number) => value} />
-          <Bar dataKey="Offered" name="Me devem" fill="var(--fp-debt)" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="Received" name="Recebi" fill="var(--fp-received)" radius={[4, 4, 0, 0]} />
+          <Bar dataKey="Offered" name="Me devem" fill="var(--fp-debt)" radius={[2, 2, 0, 0]} isAnimationActive={!reducedMotion} />
+          <Bar dataKey="Received" name="Recebi" fill="var(--fp-received)" radius={[2, 2, 0, 0]} isAnimationActive={!reducedMotion} />
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -111,6 +114,11 @@ export function HomePanel({
   const money = (value: number) => (hidden ? '••••' : formatCurrency(value));
   const first = userName?.trim().split(/\s+/)[0] || 'olá';
   const letter = (initial || first).charAt(0).toUpperCase();
+  const badge = notificationCount && notificationCount > 0
+    ? (notificationCount > 99 ? '99+' : notificationCount)
+    : null;
+  const balance = money(receivable);
+  const currencyPrefix = balance.match(/^[^\d]+(?=\d)/)?.[0] ?? '';
 
   const toggle = () => {
     setHidden((current) => {
@@ -132,61 +140,70 @@ export function HomePanel({
 
   return (
     <div className="fp-home">
-      <div className="fp-hello">
-        <h2>Olá, {first}</h2>
-        <button type="button" className="fp-eye" onClick={toggle} aria-label={hidden ? 'Mostrar valores' : 'Esconder valores'}>
-          {hidden ? <EyeOff size={18} strokeWidth={1.5} /> : <Eye size={18} strokeWidth={1.5} />}
-        </button>
+      <header className="fp-home-header">
+        <div className="fp-home-brand">
+          <span><Wallet size={23} strokeWidth={1.5} /></span>
+          Fiado Pro
+        </div>
         <div className="fp-hello-end">
           {onLanguage ? (
             <button type="button" className="fp-lang" onClick={onLanguage}>
               {language === 'pt-BR' ? 'PT' : 'EN'}
             </button>
           ) : null}
-          <button type="button" className="fp-bell" onClick={onNotifications} aria-label="Notificações">
-            <Bell size={18} strokeWidth={1.5} />
-            {notificationCount && notificationCount > 0 ? (
-              <span className="fp-bell-badge">{notificationCount > 99 ? '99+' : notificationCount}</span>
-            ) : null}
+          <button
+            type="button"
+            className="fp-bell"
+            onClick={onNotifications}
+            aria-label={badge ? `Notificações, ${badge} pendentes` : 'Notificações'}
+          >
+            <Bell size={20} strokeWidth={1.5} />
+            {badge && <span className="fp-bell-badge" aria-hidden="true">{badge}</span>}
           </button>
           <button type="button" className="fp-avatar" onClick={onAvatar} aria-label="Minha conta">
             {letter}
           </button>
         </div>
-      </div>
+      </header>
 
       <div className={`fp-home-top${attention.length === 0 ? ' solo' : ''}`}>
         <div className="fp-home-left">
+          <h1 className="fp-home-greeting">Olá, {first}</h1>
           <div className="fp-balance-grid">
             <button
               type="button"
-              className="fp-card fp-balance-tile"
-              onClick={onReceivable}
-              aria-label="Ver valores que me devem"
-              title="Ver valores que me devem"
+              className="fp-eye"
+              onClick={toggle}
+              aria-label={hidden ? 'Mostrar valores' : 'Esconder valores'}
             >
-              <p className="fp-balance-action-label">Me devem</p>
-              <strong className="fp-amt-debt">{money(receivable)}</strong>
+              {hidden ? <EyeOff size={20} strokeWidth={1.5} /> : <Eye size={20} strokeWidth={1.5} />}
+            </button>
+            <button
+              type="button"
+              className="fp-balance-tile fp-home-total"
+              onClick={onReceivable}
+            >
+              <span className="fp-home-balance-label">Me devem <ChevronRight size={14} strokeWidth={1.5} /></span>
+              <strong className="fp-amt-debt">
+                {currencyPrefix && <span className="fp-home-currency">{currencyPrefix}</span>}
+                {balance.slice(currencyPrefix.length)}
+              </strong>
               <span className="fp-debtors">{hidden ? '••••' : activeDebtorLabel(activeDebtors)}</span>
             </button>
             <button
               type="button"
-              className="fp-card fp-balance-tile"
+              className="fp-balance-tile fp-home-received"
               onClick={onReceived}
-              aria-label="Ver pagamentos recebidos"
-              title="Ver pagamentos recebidos"
             >
-              <p className="fp-balance-action-label">Recebi</p>
+              <span className="fp-home-balance-label">Recebi <ChevronRight size={14} strokeWidth={1.5} /></span>
               <strong className="fp-amt-paid">{money(receivedTotal)}</strong>
             </button>
             <button
               type="button"
-              className="fp-card fp-balance-tile"
+              className="fp-balance-tile"
               onClick={onOverdue}
-              aria-label="Em atraso"
-              title="Em atraso"
             >
-              <p>Em atraso</p>
+              <span className="fp-home-balance-label">Em atraso <ChevronRight size={14} strokeWidth={1.5} /></span>
               <strong className="danger">{money(overdue)}</strong>
             </button>
           </div>
@@ -202,7 +219,7 @@ export function HomePanel({
             <AiAsk isPro={isPro} canUpgrade={canUpgrade} onUpgrade={onUpgrade ?? (() => undefined)} />
           ) : (
             <button type="button" className="fp-ask-line" onClick={() => setAsking(true)}>
-              <Sparkles size={16} strokeWidth={1.5} />
+              <Search size={17} strokeWidth={1.5} />
               <span>Pergunte à IA sobre suas contas</span>
               <ArrowRight size={16} strokeWidth={1.5} />
             </button>
@@ -210,23 +227,26 @@ export function HomePanel({
         </div>
 
         {attention.length > 0 ? (
-          <article className="fp-card fp-attention">
+          <article className="fp-attention">
             <div className="fp-card-head">
               <h2>Precisa da sua atenção</h2>
               <button type="button" className="min-h-11 px-2" onClick={onSeeAll}>
                 Ver tudo
               </button>
             </div>
-            {attention.slice(0, 3).map((item) => (
-              <button key={item.customerId} type="button" className="fp-attention-row" onClick={() => onOpenCustomer?.(item.customerId)}>
-                <IconCircle icon={iconFor(item.kind)} tone={item.kind === 'overdue' ? 'danger' : item.kind === 'dueSoon' ? 'warn' : 'ok'} />
-                <span className="fp-list-grow">
-                  <strong>{item.name}</strong>
-                  <span>{item.reason}</span>
-                </span>
-                <span className={`fp-list-amt ${item.kind === 'overdue' ? 'danger' : item.kind === 'refund' ? 'in' : ''}`}>{money(item.amount)}</span>
-              </button>
-            ))}
+            <div className="fp-home-attention-list">
+              {attention.slice(0, 3).map((item) => (
+                <button key={item.customerId} type="button" className="fp-attention-row" onClick={() => onOpenCustomer?.(item.customerId)}>
+                  <IconCircle icon={iconFor(item.kind)} tone={item.kind === 'overdue' ? 'danger' : item.kind === 'dueSoon' ? 'warn' : 'ok'} />
+                  <span className="fp-list-grow">
+                    <strong>{item.name}</strong>
+                    <span>{item.reason}</span>
+                  </span>
+                  <span className={`fp-list-amt ${item.kind === 'overdue' ? 'danger' : item.kind === 'refund' ? 'in' : ''}`}>{money(item.amount)}</span>
+                  <ChevronRight size={16} strokeWidth={1.5} className="fp-chev" />
+                </button>
+              ))}
+            </div>
           </article>
         ) : null}
       </div>
@@ -250,24 +270,26 @@ export function HomePanel({
           </div>
           <div className="fp-month-nums">
             <div>
-              <p>Me devem</p>
-              <strong className="fp-amt-debt">{money(launched)}</strong>
-            </div>
-            <div>
-              <p>Recebi</p>
-              <strong className="fp-amt-paid">{money(received)}</strong>
-            </div>
-            <div>
               <p>Falta receber</p>
               <strong>{money(stillToReceive)}</strong>
             </div>
+            <div>
+              <p>Recebi no mês</p>
+              <strong className="fp-amt-paid">{money(received)}</strong>
+            </div>
           </div>
-          <div className="fp-chart-mobile">
-            <p className="fp-legend">Me devem e Recebi · últimos 14 dias</p>
-            <Chart data={evolution} />
-          </div>
+          {!hidden && (
+            <div className="fp-chart-mobile">
+              <Chart data={evolution} />
+              <p className="fp-legend">Me devem e Recebi · últimos 14 dias</p>
+            </div>
+          )}
           <div className="fp-month-fill">
             <div className="fp-month-nums">
+              <div>
+                <p>Me devem no mês</p>
+                <strong className="fp-amt-debt">{money(launched)}</strong>
+              </div>
               <div>
                 <p>Em atraso</p>
                 <strong className="danger">{money(overdue)}</strong>
@@ -277,27 +299,29 @@ export function HomePanel({
                 <strong>{hidden ? '••••' : activeDebtorLabel(activeDebtors)}</strong>
               </div>
             </div>
-            <div
-              className="fp-progress"
-              role="img"
-              aria-label="Recebi sobre Me devem"
-            >
-              <span
-                style={{
-                  width: `${launched > 0 ? Math.min(100, (received / launched) * 100) : 0}%`,
-                }}
-              />
+            {!hidden && (
+              <div>
+                <p className="fp-legend">Recebi sobre Me devem</p>
+                <div className="fp-progress" role="img" aria-label="Recebi sobre Me devem">
+                  <span
+                    style={{
+                      width: `${launched > 0 ? Math.min(100, (received / launched) * 100) : 0}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        </article>
+        {!hidden && (
+          <article className="fp-card fp-chart-desk">
+            <div className="fp-card-head">
+              <h2>Evolução</h2>
+              <span>Últimos 14 dias</span>
             </div>
-            <p className="fp-legend">Recebi sobre Me devem</p>
-          </div>
-        </article>
-        <article className="fp-card fp-chart-desk">
-          <div className="fp-card-head">
-            <h2>Evolução</h2>
-            <span>Últimos 14 dias</span>
-          </div>
-          <Chart data={evolution} />
-        </article>
+            <Chart data={evolution} />
+          </article>
+        )}
       </div>
 
       {ads.creative ? (

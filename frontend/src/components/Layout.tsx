@@ -1,7 +1,10 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
+import { motion } from 'motion/react';
+import { usePrefersReducedMotion } from '../utils/usePrefersReducedMotion';
 import {
   Home,
   Menu,
+  Plus,
   ReceiptText,
   SquareSplitHorizontal,
   Users,
@@ -24,6 +27,8 @@ interface LayoutProps {
   refundsCount?: number;
   ownerExpensesCount?: number;
   isAdmin?: boolean;
+  onQuickAdd?: () => void;
+  quickAddBlocked?: boolean;
 }
 
 type NavItem = {
@@ -64,8 +69,13 @@ const Layout = ({
   setLanguage,
   isPro,
   user,
+  onQuickAdd,
+  quickAddBlocked,
 }: LayoutProps) => {
   const t = translations[language];
+  const reducedMotion = usePrefersReducedMotion();
+  const isHome = activeView === AppView.DASHBOARD;
+  const quickAddLabel = language === 'pt-BR' ? 'Acesso rápido' : 'Quick actions';
   const current = activeNav(activeView);
   const item = SIDE_NAV.find((entry) => entry.id === current);
   const title = getViewTitle(activeView, language) ?? (item ? t[item.labelKey] : t.menu);
@@ -75,7 +85,7 @@ const Layout = ({
     activeView === AppView.EVENT_DETAIL;
 
   return (
-    <div className="fp-shell">
+    <div className={isHome ? 'fp-shell fp-shell--home' : 'fp-shell'}>
       <aside className="fp-side">
         <p className="fp-brand">Fiado Pro</p>
         {SIDE_NAV.map((entry) => {
@@ -93,6 +103,17 @@ const Layout = ({
             </button>
           );
         })}
+        {onQuickAdd && (
+          <button
+            type="button"
+            className="fp-side-add"
+            aria-disabled={quickAddBlocked || undefined}
+            onClick={quickAddBlocked ? undefined : onQuickAdd}
+          >
+            <Plus size={20} strokeWidth={1.5} />
+            {quickAddLabel}
+          </button>
+        )}
       </aside>
       <div className="fp-main">
         <header className="fp-top" hidden={activeView === AppView.DASHBOARD || internal}>
@@ -122,20 +143,39 @@ const Layout = ({
           <div className="fp-content">{children}</div>
         </main>
       </div>
-      <nav className="fp-tabbar" aria-label="Navegação principal">
+      <nav
+        className={onQuickAdd ? 'fp-tabbar fp-tabbar--with-add' : 'fp-tabbar'}
+        aria-label={language === 'pt-BR' ? 'Navegação principal' : 'Main navigation'}
+      >
         {MOBILE_NAV.map((entry) => {
           const Icon = entry.icon;
           const on = entry.id === current;
           return (
-            <button
-              key={entry.id}
-              type="button"
-              className={on ? 'on' : ''}
-              onClick={() => setActiveView(entry.id)}
-            >
-              <Icon size={22} strokeWidth={1.5} />
-              {t[entry.labelKey]}
-            </button>
+            <Fragment key={entry.id}>
+              {entry.id === AppView.STATEMENT && onQuickAdd && (
+                <motion.button
+                  type="button"
+                  className="fp-tabbar-add"
+                  aria-label={quickAddLabel}
+                  title={quickAddLabel}
+                  aria-disabled={quickAddBlocked || undefined}
+                  onClick={quickAddBlocked ? undefined : onQuickAdd}
+                  whileTap={reducedMotion || quickAddBlocked ? undefined : { scale: 0.96 }}
+                  transition={{ duration: 0.11, ease: [0.22, 0.75, 0.23, 1] }}
+                >
+                  <Plus size={26} strokeWidth={1.5} />
+                </motion.button>
+              )}
+              <button
+                type="button"
+                className={on ? 'on' : ''}
+                aria-current={on ? 'page' : undefined}
+                onClick={() => setActiveView(entry.id)}
+              >
+                <Icon size={21} strokeWidth={1.5} />
+                {isHome && entry.id === AppView.MENU && language === 'pt-BR' ? 'Mais' : t[entry.labelKey]}
+              </button>
+            </Fragment>
           );
         })}
       </nav>

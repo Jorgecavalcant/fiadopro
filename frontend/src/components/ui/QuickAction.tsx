@@ -1,4 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
+import { motion } from 'motion/react';
+import { usePrefersReducedMotion } from '../../utils/usePrefersReducedMotion';
 
 export function QuickAction({
   icon: Icon,
@@ -11,6 +13,7 @@ export function QuickAction({
   onClick?: () => void;
   tone?: 'debt' | 'paid';
 }) {
+  const reducedMotion = usePrefersReducedMotion();
   const pillClass =
     tone === 'debt'
       ? 'fp-quick-pill fp-quick-pill--debt'
@@ -19,11 +22,19 @@ export function QuickAction({
         : 'fp-quick-pill';
 
   return (
-    <button type="button" className="fp-quick" onClick={onClick} aria-label={label} title={label}>
+    <motion.button
+      type="button"
+      className="fp-quick"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      whileTap={reducedMotion ? undefined : { scale: 0.96 }}
+      transition={{ duration: 0.11, ease: [0.22, 0.75, 0.23, 1] }}
+    >
       <span className={pillClass}>
-        <Icon size={22} strokeWidth={1.5} color="#fff" />
+        <Icon size={19} strokeWidth={1.5} />
       </span>
       <span className="fp-quick-label">{label}</span>
-    </button>
+    </motion.button>
   );
 }

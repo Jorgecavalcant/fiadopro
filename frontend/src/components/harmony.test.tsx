@@ -5,7 +5,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { translations } from '../translations';
-import { showQuickFab } from '../utils/quickFab';
+import { showQuickActions } from '../utils/quickActions';
 import { AppView } from '../types';
 import { AiAsk } from './AiAsk';
 import { CustomerIdentity } from './CustomerIdentity';
@@ -96,11 +96,11 @@ describe('pergunta à IA', () => {
 });
 
 describe('acabamento', () => {
-  it('evita repetir os atalhos da home no botão flutuante', () => {
-    expect(showQuickFab(AppView.DASHBOARD)).toBe(false);
-    expect(showQuickFab(AppView.CUSTOMERS)).toBe(true);
-    expect(showQuickFab(AppView.STATEMENT)).toBe(true);
-    expect(showQuickFab(AppView.MENU)).toBe(false);
+  it('disponibiliza o acesso rápido na home e nas telas com lançamentos', () => {
+    expect(showQuickActions(AppView.DASHBOARD)).toBe(true);
+    expect(showQuickActions(AppView.CUSTOMERS)).toBe(true);
+    expect(showQuickActions(AppView.STATEMENT)).toBe(true);
+    expect(showQuickActions(AppView.MENU)).toBe(false);
   });
 
   it('não corta o nome do lançamento', () => {
