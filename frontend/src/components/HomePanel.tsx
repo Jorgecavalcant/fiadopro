@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { usePrefersReducedMotion } from '../utils/usePrefersReducedMotion';
 import './home.css';
-import { AlertTriangle, ArrowDownLeft, ArrowRight, Bell, ChevronRight, Clock, Eye, EyeOff, Plus, Search, SquareSplitHorizontal, Undo2, UserPlus, Wallet } from 'lucide-react';
+import { AppHeader } from './AppHeader';
+import { AlertTriangle, ArrowDownLeft, ArrowRight, ChevronRight, Clock, Eye, EyeOff, Plus, Search, SquareSplitHorizontal, Undo2, UserPlus } from 'lucide-react';
 import { HomeFull, HomeStrip, useHomeAds, type AdPlan } from './HomeAds';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis } from 'recharts';
 import { activeDebtorLabel } from '../utils/ledgerPeriod';
@@ -32,6 +33,7 @@ function Chart({ data }: { data: Point[] }) {
 }
 
 export function HomePanel({
+  showHeader = true,
   userName,
   initial,
   formatCurrency,
@@ -66,6 +68,7 @@ export function HomePanel({
   stillToReceive = 0,
   evolution = [],
 }: {
+  showHeader?: boolean;
   userName?: string;
   initial?: string;
   formatCurrency: (value: number) => string;
@@ -113,10 +116,6 @@ export function HomePanel({
   const ads = useHomeAds(adPlan ?? (isPro ? 'pro' : 'free'), flowOpen);
   const money = (value: number) => (hidden ? '••••' : formatCurrency(value));
   const first = userName?.trim().split(/\s+/)[0] || 'olá';
-  const letter = (initial || first).charAt(0).toUpperCase();
-  const badge = notificationCount && notificationCount > 0
-    ? (notificationCount > 99 ? '99+' : notificationCount)
-    : null;
   const balance = money(receivable);
   const currencyPrefix = balance.match(/^[^\d]+(?=\d)/)?.[0] ?? '';
 
@@ -140,31 +139,16 @@ export function HomePanel({
 
   return (
     <div className="fp-home">
-      <header className="fp-home-header">
-        <div className="fp-home-brand">
-          <span><Wallet size={23} strokeWidth={1.5} /></span>
-          Fiado Pro
-        </div>
-        <div className="fp-hello-end">
-          {onLanguage ? (
-            <button type="button" className="fp-lang" onClick={onLanguage}>
-              {language === 'pt-BR' ? 'PT' : 'EN'}
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="fp-bell"
-            onClick={onNotifications}
-            aria-label={badge ? `Notificações, ${badge} pendentes` : 'Notificações'}
-          >
-            <Bell size={20} strokeWidth={1.5} />
-            {badge && <span className="fp-bell-badge" aria-hidden="true">{badge}</span>}
-          </button>
-          <button type="button" className="fp-avatar" onClick={onAvatar} aria-label="Minha conta">
-            {letter}
-          </button>
-        </div>
-      </header>
+      {showHeader && (
+        <AppHeader
+          initial={initial || first}
+          language={language}
+          notificationCount={notificationCount}
+          onAvatar={onAvatar}
+          onLanguage={onLanguage}
+          onNotifications={onNotifications}
+        />
+      )}
 
       <div className={`fp-home-top${attention.length === 0 ? ' solo' : ''}`}>
         <div className="fp-home-left">

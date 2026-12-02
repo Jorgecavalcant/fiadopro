@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
-import { ArrowRight, ClipboardList, Download, ShieldAlert, UserRound, Wallet } from 'lucide-react';
+import { ArrowRight, ClipboardList, Download, Percent, ShieldAlert, UserRound, Wallet } from 'lucide-react';
 import type { User } from '../types';
 import { AppView } from '../types';
 import { formatBrazilPhone, isValidBrazilPhone, isValidPixKey, pixType, profileFieldChanged, type ProfileDraft } from './profileValidation';
@@ -104,9 +104,9 @@ export function MinhaConta({
 
   return (
     <div className="fp-account" aria-labelledby="account-title">
-      <header className="fp-account__header">
-        <div className="fp-account__avatar" aria-hidden="true">{(draft.name || user.email).charAt(0).toUpperCase()}</div>
-        <div><p className="fp-account__eyebrow">Seu perfil</p><h1 id="account-title">Minha conta</h1><p>Gerencie seus dados, recebimentos e preferências.</p></div>
+      <header className="fp-view-intro">
+        <h1 id="account-title" className="fp-view-title">Minha conta</h1>
+        <p className="fp-view-lead">Dados, recebimentos e preferências.</p>
       </header>
       {error && <div className="fp-account__error" role="alert" aria-live="assertive">{error}</div>}
       {savedAt && <p className="fp-account__saved" role="status" aria-live="polite">Salvo · {savedAt.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</p>}
@@ -126,7 +126,7 @@ export function MinhaConta({
               <p className="fp-account__helper">{draft.pixKey ? `Tipo identificado: ${pixType(draft.pixKey)}.` : 'A chave Pix será exibida para seus clientes quando você compartilhar uma cobrança.'}</p>
             </section>
             <section className="fp-account__section">
-              <div className="fp-account__section-title"><span>％</span><div><h2>Preferências</h2><p>Use a taxa padrão nos novos lançamentos.</p></div></div>
+              <div className="fp-account__section-title"><span aria-hidden="true"><Percent size={18} /></span><div><h2>Preferências</h2><p>Use a taxa padrão nos novos lançamentos.</p></div></div>
               <label className="fp-account__field">Juros padrão (% ao mês)<div className="fp-account__suffix"><input type="number" min="0" max="20" step="0.1" value={draft.defaultInterestRate ?? 0} onChange={(e) => editDraft({ ...draft, defaultInterestRate: e.target.value === '' ? 0 : Number(e.target.value) })} aria-describedby="interest-help" /><span>%</span></div><small id="interest-help">Informe um valor entre 0 e 20. A taxa pode ser ajustada em cada lançamento.</small></label>
             </section>
             <section className="fp-account__section fp-account__plan">

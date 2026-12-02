@@ -12,6 +12,7 @@ import {
   fetchNotificationReads,
 } from '../services/syncService';
 import { formatBrDate } from '../utils/formatBr';
+import { EmptyState } from './ui/EmptyState';
 import { AppDialog } from './ui/AppDialog';
 import { showToast } from '../utils/toast';
 import type { Language } from '../types';
@@ -115,78 +116,67 @@ export default function InboxAprovacoes({
   };
 
   return (
-    <div className="p-4 max-w-2xl mx-auto">
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="text-xl font-bold text-slate-800">Lembretes</h2>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => void markAllViewed()}
-            className="min-h-11 rounded-lg px-3 text-sm text-[color:var(--fp-navy)]"
-          >
-            Marcar todas como vistas
-          </button>
-          <button
-            type="button"
-            onClick={() => void reload()}
-            className="min-h-11 min-w-11 rounded-lg p-2 hover:bg-slate-100 text-slate-500"
-            title="Atualizar"
-            aria-label="Atualizar"
-          >
-            <RefreshCw size={18} />
-          </button>
+    <div className="fp-reminders">
+      <header className="fp-view-intro">
+        <div>
+          <h1 className="fp-view-title">Lembretes</h1>
+          <p className="fp-view-lead">Aprovações e lançamentos enviados.</p>
         </div>
-      </div>
+        <button
+          type="button"
+          onClick={() => void reload()}
+          title="Atualizar"
+          aria-label="Atualizar"
+        >
+          <RefreshCw size={18} strokeWidth={1.5} aria-hidden="true" />
+        </button>
+      </header>
+      <button
+        type="button"
+        onClick={() => void markAllViewed()}
+        className="fp-btn fp-btn-secondary fp-btn-block fp-reminders-mark"
+      >
+        Marcar todas como vistas
+      </button>
 
       {loading && <p className="text-slate-500 text-sm">Carregando…</p>}
 
       {!loading && items.length === 0 && sent.length === 0 && (
-        <div className="text-center py-12 text-slate-500">
-          <Clock size={40} className="mx-auto mb-3" />
-          <p>Nenhum lembrete pendente.</p>
-        </div>
+        <EmptyState
+          icon={Clock}
+          text="Nenhum lembrete pendente."
+          description="Novas aprovações e lançamentos enviados aparecem aqui."
+        />
       )}
 
       {items.length > 0 && (
         <section aria-labelledby="reminders-incoming-title">
-          <h3 id="reminders-incoming-title" className="mb-3 text-base font-semibold text-slate-900">
+          <h2 id="reminders-incoming-title" className="fp-section-title">
             Para você aprovar
-          </h3>
+          </h2>
           <div className="space-y-3">
             {items.map((item) => (
               <div key={item.id} className="fp-card p-4">
-                <div className="flex justify-between items-start gap-3">
-                  <div>
-                    <p className="text-sm font-semibold text-[color:var(--fp-text)]">
-                      {typeLabel[item.type] ?? item.type} por{' '}
-                      <span className="text-[color:var(--fp-navy)]">{item.counterpart_name}</span>
-                    </p>
-                    <p className="text-lg font-bold text-slate-900 mt-1">
-                      {formatCurrency(Number(item.amount))}
-                    </p>
-                    {item.description && (
-                      <p className="text-sm text-slate-500 mt-1">{item.description}</p>
-                    )}
-                    {item.attachment && (
-                      <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
-                        <Paperclip size={12} /> Comprovante anexado — confira antes de aprovar
-                      </p>
-                    )}
-                    <p className="text-xs text-fp-small mt-1">
-                      {formatBrDate(item.occurred_at)}
-                      {item.due_date ? ` · vence ${formatBrDate(item.due_date)}` : ''}
-                    </p>
-                  </div>
+                <div className="fp-reminder-title">
+                  <h3>
+                    {typeLabel[item.type] ?? item.type} por {item.counterpart_name}
+                  </h3>
+                  <span className="fp-status-pill pending">Pendente</span>
                 </div>
-                {!readIds.has(item.id) ? (
-                  <button
-                    type="button"
-                    onClick={() => void markViewed(item.id)}
-                    className="mt-2 min-h-11 text-sm text-[color:var(--fp-navy)]"
-                  >
-                    Marcar como vista
-                  </button>
-                ) : null}
+                <div className="fp-reminder-meta">
+                  <span>
+                    {formatBrDate(item.occurred_at)}
+                    {item.due_date ? ` · vence ${formatBrDate(item.due_date)}` : ''}
+                  </span>
+                  <strong>{formatCurrency(Number(item.amount))}</strong>
+                </div>
+                {item.description && <p className="fp-reminder-description">{item.description}</p>}
+                {item.attachment && (
+                  <p className="text-sm mt-2 flex items-center gap-1">
+                    <Paperclip size={14} aria-hidden="true" /> Comprovante anexado — confira antes
+                    de aprovar
+                  </p>
+                )}
 
                 {rejectingId === item.id ? (
                   <AppDialog
@@ -222,7 +212,7 @@ export default function InboxAprovacoes({
                     <button
                       disabled={busyId === item.id}
                       onClick={() => void decide(item.id, true)}
-                      className="fp-btn fp-btn-primary min-h-11 flex-1 gap-2 disabled:opacity-50"
+                      className="fp-btn fp-btn-primary fp-reminders-approve min-h-11 flex-1 gap-2 disabled:opacity-50"
                     >
                       <CheckCircle size={16} /> Aprovar
                     </button>
@@ -235,6 +225,15 @@ export default function InboxAprovacoes({
                     </button>
                   </div>
                 )}
+                {!readIds.has(item.id) ? (
+                  <button
+                    type="button"
+                    onClick={() => void markViewed(item.id)}
+                    className="mt-2 min-h-11 text-sm text-[color:var(--fp-navy)]"
+                  >
+                    Marcar como vista
+                  </button>
+                ) : null}
               </div>
             ))}
           </div>
@@ -242,10 +241,10 @@ export default function InboxAprovacoes({
       )}
 
       {sent.length > 0 && (
-        <section aria-labelledby="reminders-sent-title" className="mt-8">
-          <h3 id="reminders-sent-title" className="mb-3 text-base font-semibold text-slate-900">
+        <section aria-labelledby="reminders-sent-title" className="mt-5">
+          <h2 id="reminders-sent-title" className="fp-section-title">
             Lançamentos que você criou
-          </h3>
+          </h2>
           <div className="space-y-3">
             {sent.map((item) => (
               <article key={item.id} className="fp-card p-4">

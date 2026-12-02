@@ -1,96 +1,9 @@
-body:has(.fp-shell--home),
-.fp-app-frame:has(.fp-shell--home),
-.fp-shell--home {
-  background: var(--fp-canvas);
-}
-
-.fp-shell--home .fp-content {
-  padding: 0 clamp(16px, 5.13vw, 20px) 24px;
-}
-
-.fp-shell--home .fp-tabbar {
-  background: var(--fp-nav-surface);
-  border-color: var(--fp-divider);
-  box-shadow: var(--fp-shadow-nav);
-}
-
-.fp-shell--home .fp-tabbar button {
-  color: var(--fp-copy-muted);
-  font-size: 11px;
-}
-
-.fp-shell--home .fp-tabbar button.on {
-  color: var(--fp-brand);
-  font-weight: 600;
-}
-
-.fp-shell--home .fp-tabbar .fp-tabbar-add {
-  position: relative;
-  top: -7px;
-  color: var(--fp-paper);
-}
-
-.fp-shell--home .fp-tabbar button:focus-visible,
-.fp-home button:focus-visible,
-.fp-side .fp-side-add:focus-visible {
-  outline: 2px solid var(--fp-brand);
-  outline-offset: 3px;
-}
-
 .fp-home {
   gap: 15px;
+  padding-top: 15px;
   color: var(--fp-ink);
   font-family: var(--fp-roboto);
   line-height: 1.4;
-}
-
-.fp-home-header, .fp-home-brand {
-  display: flex;
-  align-items: center;
-}
-
-.fp-home-header { min-height: 55px; }
-
-.fp-home-brand {
-  gap: 9px;
-  color: var(--fp-ink);
-  font-size: 19px;
-  font-weight: 600;
-  letter-spacing: -.018em;
-}
-
-.fp-home-brand > span {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  place-items: center;
-  border-radius: var(--fp-control-radius);
-  background: var(--fp-brand-soft);
-  color: var(--fp-brand);
-}
-
-.fp-home-header .fp-hello-end { gap: 0; }
-.fp-home-header :is(.fp-lang, .fp-bell, .fp-avatar) {
-  min-width: 44px;
-  min-height: 44px;
-}
-
-.fp-home-header .fp-lang {
-  padding: 0;
-  background: transparent;
-  color: var(--fp-copy-muted);
-}
-
-.fp-home-header .fp-bell-badge {
-  top: 2px;
-  right: 1px;
-  background: var(--fp-brand);
-  border: 1px solid var(--fp-paper);
-}
-
-.fp-home-header .fp-avatar {
-  background: radial-gradient(circle closest-side, var(--fp-brand-soft) 76%, transparent 77%);
-  color: var(--fp-brand);
 }
 
 .fp-home-left { gap: 0; }
@@ -198,8 +111,6 @@ body:has(.fp-shell--home),
   background: var(--fp-brand);
 }
 
-.fp-home .fp-shortcuts .fp-quick-pill--debt { background: var(--fp-action-debt); }
-.fp-home .fp-shortcuts .fp-quick-pill--paid { background: var(--fp-action-paid); }
 .fp-home .fp-shortcuts .fp-quick-label { font-size: clamp(10px, 3vw, 12px); }
 .fp-home .fp-quick-pill--debt + .fp-quick-label { color: var(--fp-action-debt); }
 .fp-home .fp-quick-pill--paid + .fp-quick-label { color: var(--fp-action-paid); }

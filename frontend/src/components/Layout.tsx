@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useLayoutEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { usePrefersReducedMotion } from '../utils/usePrefersReducedMotion';
 import {
@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { AppView, Language, User } from '../types';
 import { translations } from '../translations';
+import { AppHeader } from './AppHeader';
 import { getViewTitle } from '../utils/viewTitles';
 
 interface LayoutProps {
@@ -29,6 +30,8 @@ interface LayoutProps {
   isAdmin?: boolean;
   onQuickAdd?: () => void;
   quickAddBlocked?: boolean;
+  quickAddOpen?: boolean;
+  notificationCount?: number;
 }
 
 type NavItem = {
@@ -57,7 +60,13 @@ function activeNav(view: AppView): AppView {
     return AppView.CUSTOMERS;
   if (view === AppView.STATEMENT) return AppView.STATEMENT;
   if (view === AppView.SPLIT_BILL) return AppView.SPLIT_BILL;
-  if (view === AppView.DASHBOARD) return AppView.DASHBOARD;
+  if (
+    view === AppView.DASHBOARD ||
+    view === AppView.RECEIVABLES_LIST ||
+    view === AppView.RECEIVED_LIST ||
+    view === AppView.OVERDUE_LIST
+  )
+    return AppView.DASHBOARD;
   return AppView.MENU;
 }
 
@@ -67,14 +76,23 @@ const Layout = ({
   setActiveView,
   language,
   setLanguage,
-  isPro,
   user,
   onQuickAdd,
   quickAddBlocked,
+  quickAddOpen,
+  notificationCount,
 }: LayoutProps) => {
   const t = translations[language];
   const reducedMotion = usePrefersReducedMotion();
-  const isHome = activeView === AppView.DASHBOARD;
+  const scrollRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [activeView]);
+  const openQuickAdd = (event: MouseEvent<HTMLButtonElement>) => {
+    // Safari does not focus a button on pointer activation.
+    event.currentTarget.focus({ preventScroll: true });
+    onQuickAdd?.();
+  };
   const quickAddLabel = language === 'pt-BR' ? 'Acesso rápido' : 'Quick actions';
   const current = activeNav(activeView);
   const item = SIDE_NAV.find((entry) => entry.id === current);
@@ -83,9 +101,31 @@ const Layout = ({
     activeView === AppView.CUSTOMER_DETAIL ||
     activeView === AppView.TRANSACTION_DETAIL ||
     activeView === AppView.EVENT_DETAIL;
+  const hasHeading =
+    activeView === AppView.DASHBOARD ||
+    activeView === AppView.CUSTOMERS ||
+    activeView === AppView.STATEMENT ||
+    activeView === AppView.SPLIT_BILL ||
+    activeView === AppView.MENU ||
+    activeView === AppView.PROFILE ||
+    activeView === AppView.NOTIFICATIONS ||
+    activeView === AppView.INBOX ||
+    activeView === AppView.RECEIVABLES_LIST ||
+    activeView === AppView.RECEIVED_LIST ||
+    activeView === AppView.OVERDUE_LIST ||
+    activeView === AppView.TO_PAY ||
+    activeView === AppView.MY_DEBTS ||
+    activeView === AppView.MY_EXPENSES ||
+    activeView === AppView.CUSTOMER_MANAGEMENT ||
+    activeView === AppView.INSIGHTS ||
+    activeView === AppView.HELP ||
+    activeView === AppView.AUDIT_LOG ||
+    activeView === AppView.CUSTOMER_DETAIL ||
+    activeView === AppView.TRANSACTION_DETAIL ||
+    activeView === AppView.EVENT_DETAIL;
 
   return (
-    <div className={isHome ? 'fp-shell fp-shell--home' : 'fp-shell'}>
+    <div className="fp-shell">
       <aside className="fp-side">
         <p className="fp-brand">Fiado Pro</p>
         {SIDE_NAV.map((entry) => {
@@ -108,7 +148,7 @@ const Layout = ({
             type="button"
             className="fp-side-add"
             aria-disabled={quickAddBlocked || undefined}
-            onClick={quickAddBlocked ? undefined : onQuickAdd}
+            onClick={quickAddBlocked ? undefined : openQuickAdd}
           >
             <Plus size={20} strokeWidth={1.5} />
             {quickAddLabel}
@@ -116,31 +156,23 @@ const Layout = ({
         )}
       </aside>
       <div className="fp-main">
-        <header className="fp-top" hidden={activeView === AppView.DASHBOARD || internal}>
-          <h1>{title}</h1>
-          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-            {isPro ? (
-              <span style={{ color: 'var(--fp-navy)', fontWeight: 600, fontSize: 13 }}>Pro</span>
-            ) : null}
-            <button
-              type="button"
-              className="fp-lang"
-              onClick={() => setLanguage(language === 'pt-BR' ? 'en' : 'pt-BR')}
-            >
-              {language === 'pt-BR' ? 'PT' : 'EN'}
-            </button>
-            <button
-              type="button"
-              className="fp-avatar"
-              onClick={() => setActiveView(AppView.PROFILE)}
-              aria-label="Minha conta"
-            >
-              {user?.name?.charAt(0)?.toUpperCase() ?? 'T'}
-            </button>
+        {!internal && (
+          <div className="fp-top">
+            <AppHeader
+              initial={user?.name?.trim()}
+              language={language}
+              notificationCount={notificationCount}
+              onLanguage={() => setLanguage(language === 'pt-BR' ? 'en' : 'pt-BR')}
+              onAvatar={() => setActiveView(AppView.PROFILE)}
+              onNotifications={() => setActiveView(AppView.NOTIFICATIONS)}
+            />
           </div>
-        </header>
-        <main className="fp-scroll">
-          <div className="fp-content">{children}</div>
+        )}
+        <main className="fp-scroll" ref={scrollRef}>
+          <div className="fp-content">
+            {!hasHeading && <h1 className="fp-view-title">{title}</h1>}
+            {children}
+          </div>
         </main>
       </div>
       <nav
@@ -149,7 +181,7 @@ const Layout = ({
       >
         {MOBILE_NAV.map((entry) => {
           const Icon = entry.icon;
-          const on = entry.id === current;
+          const on = entry.id === (current === AppView.SPLIT_BILL ? AppView.MENU : current);
           return (
             <Fragment key={entry.id}>
               {entry.id === AppView.STATEMENT && onQuickAdd && (
@@ -158,8 +190,10 @@ const Layout = ({
                   className="fp-tabbar-add"
                   aria-label={quickAddLabel}
                   title={quickAddLabel}
+                  aria-haspopup="dialog"
+                  aria-expanded={Boolean(quickAddOpen)}
                   aria-disabled={quickAddBlocked || undefined}
-                  onClick={quickAddBlocked ? undefined : onQuickAdd}
+                  onClick={quickAddBlocked ? undefined : openQuickAdd}
                   whileTap={reducedMotion || quickAddBlocked ? undefined : { scale: 0.96 }}
                   transition={{ duration: 0.11, ease: [0.22, 0.75, 0.23, 1] }}
                 >
@@ -172,8 +206,10 @@ const Layout = ({
                 aria-current={on ? 'page' : undefined}
                 onClick={() => setActiveView(entry.id)}
               >
-                <Icon size={21} strokeWidth={1.5} />
-                {isHome && entry.id === AppView.MENU && language === 'pt-BR' ? 'Mais' : t[entry.labelKey]}
+                <span aria-hidden="true">
+                  <Icon size={21} strokeWidth={1.5} />
+                </span>
+                {entry.id === AppView.MENU && language === 'pt-BR' ? 'Mais' : t[entry.labelKey]}
               </button>
             </Fragment>
           );

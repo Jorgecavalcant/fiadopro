@@ -3,10 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import {
   Plus,
   Search,
+  SquareSplitHorizontal,
   ChevronRight,
   ArrowUpRight,
   ArrowDownLeft,
-  UserPlus,
   History,
   Sparkles,
   CheckCircle2,
@@ -15,7 +15,6 @@ import {
   Users,
   TrendingUp,
   Receipt,
-  ArrowLeft,
   Share2,
   Wallet,
   XCircle,
@@ -25,7 +24,6 @@ import {
   CheckCircle,
   Loader2,
   RefreshCcw,
-  Filter,
   Upload,
   ClipboardList,
   Camera,
@@ -55,7 +53,9 @@ import Layout from './components/Layout';
 import TransactionDetailView from './components/TransactionDetailView';
 import AdminPanel from './components/AdminPanel';
 import { adminPanelFor } from './utils/adminAccess';
-import FullScreenModal from './components/FullScreenModal';
+import FullScreenModal, { closeTopFullscreenModal } from './components/FullScreenModal';
+import { showQuickActions } from './utils/quickActions';
+import { QuickEntrySheet } from './components/QuickEntrySheet';
 import { requestAccountDeletion, requestImmediateAccountDeletion } from './utils/deleteAccountFlow';
 import {
   getFinancialAdvice,
@@ -77,13 +77,15 @@ import CustomerInvitePanel from './components/CustomerInvitePanel';
 import { EmptyState } from './components/ui/EmptyState';
 import { PageHeader } from './components/ui/PageHeader';
 import { IconCircle } from './components/ui/IconCircle';
+import { BalanceSummary } from './components/ui/BalanceSummary';
+import { BottomSheet } from './components/ui/BottomSheet';
+import { QuickAction } from './components/ui/QuickAction';
 import { Chip } from './components/ui/Chip';
 import { LedgerTitle } from './components/ui/LedgerTitle';
 import { ledgerDueText } from './components/ui/ledgerDue';
 import { Switch } from './components/ui/Switch';
 import { esc } from './utils/escapeHtml';
 import { cumulativeThrough, periodRange, periodToReceive, sumConfirmed, sumConfirmedPaymentsByCustomer, type PeriodPreset } from './utils/ledgerPeriod';
-import { showQuickActions } from './utils/quickActions';
 import { persistCache } from './utils/persistCache';
 import { formatPhoneDisplay } from './utils/formatPhoneDisplay';
 import { SplitItemNameInput, SplitItemPriceInput, SplitItemQuantityInput } from './components/SplitItemFields';
@@ -257,33 +259,31 @@ const MyExpensesView = ({
   const pending = periodExpenses.filter((e) => !e.isPaid);
   const paid = periodExpenses.filter((e) => e.isPaid);
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
-      <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold text-slate-900">{t.myExpenses}</h2>
-        <span className="text-sm font-bold text-slate-400">
-          {ownerExpenses.length} despesa{ownerExpenses.length !== 1 ? 's' : ''}
-        </span>
-      </div>
-      <section className="rounded-2xl bg-[var(--fp-navy)] text-white p-5" aria-label="Resumo do período">
+    <section className="fp-balance-list fp-owner-expenses">
+      <header>
+        <h1 className="fp-view-title">{t.myExpenses}</h1>
+        <p className="fp-view-lead">Acompanhe a sua parte nas contas divididas.</p>
+      </header>
+      <section className="fp-balance-summary" aria-label="Resumo do período">
         <label htmlFor="expense-period" className="block text-sm opacity-90">Período</label>
-        <select id="expense-period" value={period} onChange={(event) => setPeriod(event.target.value as ExpensePeriod)} className="mt-2 min-h-11 rounded-lg px-3 text-slate-900">
+        <select className="fp-view-select" id="expense-period" value={period} onChange={(event) => setPeriod(event.target.value as ExpensePeriod)}>
           <option value="month">Este mês</option><option value="previous">Mês anterior</option><option value="custom">Personalizado</option>
         </select>
         {period === 'custom' && <div className="mt-3 flex flex-wrap gap-3"><label>De <input aria-label="Data inicial" type="date" value={customStart} onChange={(event) => setCustomStart(event.target.value)} className="min-h-11 rounded px-2 text-slate-900" /></label><label>Até <input aria-label="Data final" type="date" value={customEnd} onChange={(event) => setCustomEnd(event.target.value)} className="min-h-11 rounded px-2 text-slate-900" /></label></div>}
-        <p className="mt-4 text-sm">Total do período</p><p className="text-3xl font-bold">{formatCurrency(periodExpenses.reduce((sum, expense) => sum + Number(expense.amount || 0), 0))}</p>
+        <p className="mt-3">Total no período</p><strong>{formatCurrency(periodExpenses.reduce((sum, expense) => sum + Number(expense.amount || 0), 0))}</strong>
       </section>
       {pending.length > 0 && (
         <div className="space-y-3">
-          <h3 className="text-xs font-bold uppercase tracking-widest text-slate-400">
+          <h2 className="fp-view-section-title">
             {t.ownerExpensePending}
-          </h3>
+          </h2>
           {pending.map((exp) => (
             <div
               key={exp.id}
-              className="bg-white p-6 rounded-3xl border border-amber-200 shadow-sm flex items-center justify-between gap-4"
+              className="fp-card fp-expense-row"
             >
               <div className="flex-1 min-w-0">
-                <p className="font-bold text-slate-900 truncate">{exp.description}</p>
+                <p className="font-semibold break-words">{exp.description}</p>
                 <p className="text-xs text-slate-400 font-bold mt-1">
                   {exp.eventName} · {formatBrDate(exp.date)}
                 </p>
@@ -304,7 +304,7 @@ const MyExpensesView = ({
                       );
                     }
                   }}
-                  className="mt-2 px-4 py-2 bg-green-600 text-white text-xs font-bold rounded-xl hover:bg-green-700 transition-all"
+                  className="mt-2 fp-btn fp-btn-primary"
                 >
                   {t.payNow}
                 </button>
@@ -315,22 +315,22 @@ const MyExpensesView = ({
       )}
       {paid.length > 0 && (
         <div className="space-y-3">
-          <h3 className="text-xs font-bold uppercase tracking-widest text-slate-400">
+          <h2 className="fp-view-section-title">
             {t.ownerExpensePaid}
-          </h3>
+          </h2>
           {paid.map((exp) => (
             <div
               key={exp.id}
-              className="bg-slate-50 p-6 rounded-3xl border border-slate-100 flex items-center justify-between gap-4 opacity-70"
+              className="fp-card fp-expense-row"
             >
               <div className="flex-1 min-w-0">
-                <p className="font-bold text-slate-700 truncate">{exp.description}</p>
+                <p className="font-semibold break-words">{exp.description}</p>
                 <p className="text-xs text-slate-400 font-bold mt-1">
                   {exp.eventName} · {formatBrDate(exp.date)}
                 </p>
               </div>
               <div className="text-right shrink-0">
-                <p className="text-lg font-bold text-slate-400">{formatCurrency(exp.amount)}</p>
+                <p className="font-semibold">{formatCurrency(exp.amount)}</p>
                 <p className="text-xs text-green-600 font-bold mt-1">✓ {t.ownerExpensePaid}</p>
               </div>
             </div>
@@ -338,15 +338,9 @@ const MyExpensesView = ({
         </div>
       )}
       {ownerExpenses.length === 0 && (
-        <div className="py-20 text-center text-slate-400">
-          <Receipt className="w-12 h-12 mx-auto mb-4 opacity-30" />
-          <p className="font-bold">Nenhuma despesa pessoal registrada.</p>
-          <p className="text-sm mt-1">
-            Participe de um evento de divisão de conta para ver sua parte aqui.
-          </p>
-        </div>
+        <EmptyState icon={Receipt} text="Nenhuma despesa pessoal registrada." description="Participe de um evento de divisão de conta para ver sua parte aqui." />
       )}
-    </div>
+    </section>
   );
 };
 
@@ -369,9 +363,6 @@ const DashboardView = ({
   onUpgrade,
   canUpgrade,
   language,
-  onLanguage,
-  notificationCount = 0,
-  onNotifications,
 }: any) => {
   const month = sumConfirmed(transactions || [], periodRange('month', Date.now()));
   const receivedTotal = sumConfirmed(transactions || []).payment;
@@ -380,6 +371,7 @@ const DashboardView = ({
 
   return (
     <HomePanel
+      showHeader={false}
       userName={userName}
       initial={userName}
       formatCurrency={formatCurrency}
@@ -397,8 +389,6 @@ const DashboardView = ({
       onStatement={() => setActiveView(AppView.STATEMENT)}
       onOpenCustomer={onOpenCustomer}
       onSeeAll={() => setActiveView(AppView.CUSTOMERS)}
-      onAvatar={() => setActiveView(AppView.PROFILE)}
-      onLanguage={onLanguage}
       language={language}
       isPro={isPro}
       adPlan={adPlan}
@@ -411,8 +401,6 @@ const DashboardView = ({
       received={month.payment}
       stillToReceive={periodToReceive(month)}
       evolution={stats.evolutionData || []}
-      notificationCount={notificationCount}
-      onNotifications={onNotifications}
     />
   );
 };
@@ -656,99 +644,26 @@ const CustomerManagementView = ({
       className="animate-in fade-in slide-in-from-bottom-2 duration-200"
     >
       <header>
-        <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: '#141820' }}>Gestão de clientes</h1>
-        <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--fp-muted)' }}>Acompanhe saldos, atrasos e pontualidade em um só lugar.</p>
+        <h1 className="fp-view-title">Gestão de clientes</h1>
+        <p className="fp-view-lead">Veja saldos, atrasos e pontualidade.</p>
       </header>
-      {/* Stats row */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-          gap: 12,
-        }}
-      >
+      <div className="fp-statement-totals">
         {[
-          { label: 'Clientes', value: stats.total, color: '#2B2F77', bg: '#ECEDF7' },
-          {
-            label: 'A Receber',
-            value: formatCurrency(stats.totalReceivable),
-            color: '#B42318',
-            bg: '#FEF2F2',
-          },
-          { label: 'Em Atraso', value: stats.overdue, color: '#B54708', bg: '#FEF0C7' },
-          {
-            label: 'Score Médio',
-            value: stats.avgScore,
-            color: stats.avgScore >= 700 ? '#067647' : '#B54708',
-            bg: stats.avgScore >= 700 ? '#D1FADF' : '#FEF0C7',
-          },
-        ].map((s) => (
-          <div key={s.label} style={{ background: s.bg, borderRadius: 20, padding: '16px 20px' }}>
-            <p
-              style={{
-                fontSize: 12,
-                fontWeight: 800,
-                color: s.color,
-                letterSpacing: '0.08em',
-                textTransform: 'uppercase',
-                marginBottom: 4,
-              }}
-            >
-              {s.label}
-            </p>
-            <p style={{ fontSize: 22, fontWeight: 900, color: s.color }}>{s.value}</p>
+          { label: 'Clientes', value: stats.total },
+          { label: 'A receber', value: formatCurrency(stats.totalReceivable) },
+          { label: 'Clientes em atraso', value: stats.overdue, tone: 'fp-debt-accent' },
+          { label: 'Pontualidade média', value: `${stats.avgScore} / 1.000` },
+        ].map(({ label, value, tone }) => (
+          <div key={label}>
+            <p>{label}</p>
+            <strong className={tone}>{value}</strong>
           </div>
         ))}
       </div>
-
-      {/* Tabs */}
-      <div role="tablist" aria-label="Gestão de clientes" style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
+      <div role="tablist" aria-label="Gestão de clientes" className="fp-filter-tabs">
         {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            role="tab"
-            aria-selected={activeTab === tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            style={{
-              flexShrink: 0,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '8px 16px',
-              borderRadius: 14,
-              border: 'none',
-              cursor: 'pointer',
-              fontWeight: 800,
-              fontSize: 13,
-              background: activeTab === tab.id ? 'var(--fp-navy)' : 'white',
-              color: activeTab === tab.id ? 'white' : '#475569',
-              boxShadow:
-                activeTab === tab.id
-                  ? '0 4px 12px rgba(43,47,119,0.18)'
-                  : '0 1px 3px rgba(0,0,0,0.06)',
-              transition: 'all 150ms',
-            }}
-          >
-            {tab.label}
-            {tab.badge !== undefined && tab.badge > 0 && (
-              <span
-                style={{
-                  minWidth: 20,
-                  height: 20,
-                  borderRadius: 99,
-                  fontSize: 12,
-                  fontWeight: 900,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '0 5px',
-                  background: activeTab === tab.id ? 'rgba(255,255,255,0.25)' : 'var(--fp-navy-soft)',
-                  color: activeTab === tab.id ? 'white' : 'var(--fp-navy)',
-                }}
-              >
-                {tab.badge}
-              </span>
-            )}
+          <button key={tab.id} type="button" role="tab" aria-selected={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}>
+            {tab.label}{tab.badge !== undefined && tab.badge > 0 ? ` (${tab.badge})` : ''}
           </button>
         ))}
       </div>
@@ -1165,57 +1080,50 @@ const SplitBillView = ({
   const [eventToDelete, setEventToDelete] = useState<any>(null);
   return (
   <>
-  <div className="fp-flow" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-    <p style={{ margin: 0, fontSize: 13, color: 'var(--fp-muted)', overflowWrap: 'break-word' }}>
-      Divida uma conta entre clientes e acompanhe quem já pagou.
-    </p>
-    <p style={{ margin: 0, fontSize: 13, color: 'var(--fp-muted)' }}>{events.length} de {Number.isFinite(eventLimit) ? eventLimit : 'ilimitado'} eventos</p>
-    <button type="button" className="fp-btn fp-btn-primary fp-btn-block" onClick={() => setIsEventModalOpen(true)}>
-      <Plus size={18} strokeWidth={1.5} /> {t.newEvent}
+  <div className="fp-flow fp-events">
+    <header className="fp-view-intro">
+      <h1 className="fp-view-title">{t.splitBill}</h1>
+      <p className="fp-view-lead">Crie um evento, divida os itens e acompanhe os valores de cada pessoa.</p>
+    </header>
+    <button type="button" className="fp-btn fp-btn-primary fp-btn-block fp-events-create" onClick={() => setIsEventModalOpen(true)}>
+      <Plus size={18} strokeWidth={1.5} aria-hidden="true" /> {t.newEvent}
     </button>
 
-    {eventsLoading && <p role="status" style={{ color: 'var(--fp-muted)' }}>Carregando eventos...</p>}
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-      {events.length === 0 ? (
-        <EmptyState text="Nenhum evento criado ainda." />
-      ) : (
-        events.map((event: any) => {
-          const total = event.items.reduce((sum: number, i: any) => sum + i.price, 0);
-          return (
-            <div key={event.id} className="relative group">
-              <div
-                onClick={() => {
+    {eventsLoading && <p role="status" className="fp-view-lead">Carregando eventos...</p>}
+    <section aria-label="Seus eventos">
+      <div className="fp-card-head">
+        <h2 className="fp-section-title">Seus eventos</h2>
+        <span>{events.length} de {Number.isFinite(eventLimit) ? eventLimit : 'ilimitado'}</span>
+      </div>
+      {!events.length ? <EmptyState text="Nenhum evento por aqui" description="Crie um evento para começar a dividir contas." icon={SquareSplitHorizontal} /> : (
+        <div className="fp-list">
+          {events.map((event: BillEvent) => {
+            const total = event.items.reduce((sum, item) => sum + item.price, 0);
+            return (
+              <div key={event.id} className="fp-customer-row-wrap">
+                <button type="button" className="fp-list-row" onClick={() => {
                   setSelectedEventId(event.id);
                   setActiveView(AppView.EVENT_DETAIL);
-                }}
-                className="fp-list-row"
-                style={{ cursor: 'pointer', width: '100%', background: '#fff', border: '1px solid #eaeae5', borderRadius: 16, padding: 12 }}
-              >
-                <span className="fp-list-grow">
-                  <strong>{event.name}</strong>
-                  <span>{formatBrDate(event.date)}</span>
-                </span>
-                <span className="fp-chip">{event.isCompleted ? 'Quitado' : 'Aberto'}</span>
-                <strong style={{ fontSize: 15, fontWeight: 600 }}>{formatCurrency(total)}</strong>
-                <span style={{ display: 'flex', alignItems: 'center' }}>
-                    <button
-                      type="button"
-                      aria-label="Excluir"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setEventToDelete(event);
-                      }}
-                      style={{ border: 0, background: 'transparent', color: '#B3261E', padding: 4, cursor: 'pointer' }}
-                    >
-                      <Trash2 size={16} strokeWidth={1.5} />
-                    </button>
+                }}>
+                  <IconCircle icon={SquareSplitHorizontal} />
+                  <span className="fp-list-grow">
+                    <strong>{event.name}</strong>
+                    <span>{formatBrDate(event.date)} · {event.participants.length} {event.participants.length === 1 ? 'participante' : 'participantes'}</span>
                   </span>
+                  <span className="fp-customer-row-balance">
+                    <strong>{formatCurrency(total)}</strong>
+                    <small>{event.isCompleted ? 'Divisão confirmada' : 'Aberto'}</small>
+                  </span>
+                </button>
+                <button type="button" className="fp-customer-status-button" aria-label={`Excluir ${event.name}`} onClick={() => setEventToDelete(event)}>
+                  <Trash2 size={17} strokeWidth={1.5} aria-hidden="true" />
+                </button>
               </div>
-            </div>
-          );
-        })
+            );
+          })}
+        </div>
       )}
-    </div>
+    </section>
   </div>
   {eventToDelete && <AppDialog title="Excluir evento?" confirmText={eventToDelete.name} confirmLabel="Excluir" onCancel={() => setEventToDelete(null)} onConfirm={() => {
     void removeEvent(eventToDelete);
@@ -1642,23 +1550,10 @@ const EventDetailView = ({
   };
 
   return (
-    <div className="fp-flow fp-split-flow" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div className="fp-flow fp-split-flow">
       <PageHeader
-        title={event.name}
-        badge={
-          <button
-            type="button"
-            className="fp-chip"
-            onClick={() =>
-              {
-                const updated = { ...event, isCompleted: !event.isCompleted };
-                setEvents((prev: BillEvent[]) => prev.map((e) => e.id === event.id ? updated : e));
-              }
-            }
-          >
-            {event.isCompleted ? 'Quitado' : 'Aberto'}
-          </button>
-        }
+        title=""
+        backLabel={t.splitBill}
         onBack={() => setActiveView(AppView.SPLIT_BILL)}
         actions={
           <>
@@ -1689,21 +1584,36 @@ const EventDetailView = ({
           {t.confirmSplitQuestion || `${t.confirmSplit}?`}
         </AppDialog>
       )}
-      <div className="fp-card fp-split-content">
-        <div className="fp-split-overview">
-          <div className="fp-split-event-meta">
-            <h2>{event.name}</h2>
-            <p style={{ margin: 0, fontSize: 13, color: 'var(--fp-muted)' }}>{formatBrDate(event.date)}</p>
-          </div>
-          <div className="fp-split-overview-total">
-            <p style={{ margin: '0 0 4px', fontSize: 13, color: 'var(--fp-muted)' }}>
-              {t.totalBill}
-            </p>
-            <p>{formatCurrency(totalBill)}</p>
-            <span className="fp-split-status">{event.isCompleted ? 'Divisão confirmada' : 'Divisão em andamento'}</span>
-          </div>
+      <header className="fp-split-event-meta">
+        <h1 className="fp-view-title">{event.name}</h1>
+        <p className="fp-view-lead">{formatBrDate(event.date)}</p>
+      </header>
+      <div className="fp-split-overview">
+        <div className="fp-split-overview-total">
+          <p>{t.totalBill}</p>
+          <strong>{formatCurrency(totalBill)}</strong>
         </div>
-
+        <button
+            type="button"
+            className="fp-chip"
+            onClick={() =>
+              {
+                const updated = { ...event, isCompleted: !event.isCompleted };
+                setEvents((prev: BillEvent[]) => prev.map((e) => e.id === event.id ? updated : e));
+              }
+            }
+          >
+            {event.isCompleted ? 'Quitado' : 'Aberto'}
+          </button>
+      </div>
+      <div className="fp-split-content">
+        <nav className="fp-split-mobile-nav fp-filter-tabs" aria-label="Etapas da divisão">
+          {['Itens', 'Participantes', 'Resumo'].map((label, index) => (
+            <button key={label} type="button" className={splitStep === index ? 'on' : ''} onClick={() => setSplitStep(index)} aria-current={splitStep === index ? 'step' : undefined}>
+              {label}
+            </button>
+          ))}
+        </nav>
         <div className="fp-split-layout">
         <section className={`fp-split-step${splitStep === 0 ? ' is-active' : ''}`} aria-label="Passo 1: itens">
           <div className="space-y-8">
@@ -2235,17 +2145,10 @@ const EventDetailView = ({
           </div>
         </aside>
         </div>
-        <nav className="fp-split-mobile-nav" aria-label="Etapas da divisão">
-          {['Itens', 'Participantes', 'Resumo'].map((label, index) => (
-            <button key={label} type="button" className={splitStep === index ? 'on' : ''} onClick={() => setSplitStep(index)} aria-current={splitStep === index ? 'step' : undefined}>
-              <span>{index + 1}</span>{label}
-            </button>
-          ))}
-        </nav>
         <div className="fp-split-mobile-footer">
           {splitStep > 0 && <button type="button" className="fp-btn fp-btn-secondary" onClick={() => setSplitStep((step) => step - 1)}>Voltar</button>}
           {splitStep < 2 ? (
-            <button type="button" className="fp-btn fp-btn-primary" onClick={() => setSplitStep((step) => step + 1)}>Próximo</button>
+            <button type="button" className="fp-btn fp-btn-primary" onClick={() => setSplitStep((step) => step + 1)}>{splitStep === 0 ? 'Ir para participantes' : 'Revisar divisão'}</button>
           ) : (
             <button type="button" className="fp-btn fp-btn-primary" onClick={handleConfirmSplit} disabled={totalBill <= 0 || (event.isCompleted && !event.splitDirty)}>{event.isCompleted && !event.splitDirty ? 'Divisão já confirmada' : event.splitDirty ? 'Atualizar divisão' : 'Confirmar divisão'}</button>
           )}
@@ -2701,9 +2604,10 @@ const CustomerDetailView = ({
   };
 
   return (
-    <div className="fp-flow" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div className="fp-flow fp-customer-detail">
       <PageHeader
-        title={selectedCustomer.name}
+        title=""
+        backLabel={t.customers}
         onBack={() => setActiveView(AppView.CUSTOMERS)}
         actions={!selectedCustomer.isCounterpart ? (
           <>
@@ -2734,9 +2638,15 @@ const CustomerDetailView = ({
       <CustomerIdentity
         name={selectedCustomer.name}
         phone={selectedCustomer.phone}
-        balanceText={(selectedCustomer.isCounterpart ? counterpartBalanceDirection : balanceDirection)(selectedCustomer.rawBalance, formatCurrency).text}
-        balanceColor={(selectedCustomer.isCounterpart ? counterpartBalanceDirection : balanceDirection)(selectedCustomer.rawBalance, formatCurrency).color}
-        balanceLabel={selectedCustomer.isCounterpart ? 'Saldo da relação' : 'Dívida atual'}
+        email={selectedCustomer.email}
+        balanceText={selectedCustomer.rawBalance === 0
+          ? 'Em dia'
+          : (selectedCustomer.rawBalance > 0) !== Boolean(selectedCustomer.isCounterpart)
+            ? 'Cliente deve a você'
+            : 'Você deve ao cliente'}
+        balanceAmount={formatCurrency(Math.abs(selectedCustomer.rawBalance))}
+        overdue={selectedCustomer.isOverdue}
+        balanceLabel={selectedCustomer.isCounterpart ? 'Saldo da relação' : 'Saldo atual'}
         showScore={!selectedCustomer.isCounterpart}
         score={selectedCustomer.isCounterpart ? 0 : calculateScore(selectedCustomer, transactions)}
         scoreLabel={selectedCustomer.isCounterpart ? '' : getScoreCategory(calculateScore(selectedCustomer, transactions)).label}
@@ -2764,22 +2674,10 @@ const CustomerDetailView = ({
         </div>
       ) : (
         <div className="fp-shortcuts fp-detail-actions">
-          <button type="button" className="fp-quick" onClick={() => { setTransactionType('DEBT'); setEditTransactionData(null); setIsTransactionModalOpen(true); }} aria-label="Me devem" title="Me devem">
-            <span className="fp-quick-pill fp-quick-pill--debt"><ArrowUpRight size={22} strokeWidth={1.5} color="#fff" /></span>
-            <span className="fp-quick-label">Me devem</span>
-          </button>
-          <button type="button" className="fp-quick" onClick={() => { setTransactionType('PAYMENT'); setEditTransactionData(null); setIsTransactionModalOpen(true); }} aria-label="Recebi" title="Recebi">
-            <span className="fp-quick-pill fp-quick-pill--paid"><ArrowDownLeft size={22} strokeWidth={1.5} color="#fff" /></span>
-            <span className="fp-quick-label">Recebi</span>
-          </button>
-          <button type="button" className="fp-quick" onClick={() => { setTransactionType('ABATIMENTO'); setEditTransactionData(null); setIsTransactionModalOpen(true); }}>
-            <span className="fp-quick-pill"><RefreshCcw size={22} strokeWidth={1.5} color="#fff" /></span>
-            <span className="fp-quick-label">Dinheiro a devolver</span>
-          </button>
-          <button type="button" className="fp-quick" onClick={() => { setTransactionType('REFUND'); setEditTransactionData(null); setIsTransactionModalOpen(true); }}>
-            <span className="fp-quick-pill"><Undo2 size={22} strokeWidth={1.5} color="#fff" /></span>
-            <span className="fp-quick-label">Devolução</span>
-          </button>
+          <QuickAction icon={ArrowUpRight} label="Me devem" tone="debt" onClick={() => { setTransactionType('DEBT'); setEditTransactionData(null); setIsTransactionModalOpen(true); }} />
+          <QuickAction icon={ArrowDownLeft} label="Recebi" tone="paid" onClick={() => { setTransactionType('PAYMENT'); setEditTransactionData(null); setIsTransactionModalOpen(true); }} />
+          <QuickAction icon={RefreshCcw} label="Abatimento" onClick={() => { setTransactionType('ABATIMENTO'); setEditTransactionData(null); setIsTransactionModalOpen(true); }} />
+          <QuickAction icon={Undo2} label="Devolução" onClick={() => { setTransactionType('REFUND'); setEditTransactionData(null); setIsTransactionModalOpen(true); }} />
         </div>
       )}
 
@@ -2791,23 +2689,18 @@ const CustomerDetailView = ({
         )}
 
           <div className="fp-customer-detail-layout grid grid-cols-1 lg:grid-cols-3 gap-8 relative z-10">
-            <div className="fp-customer-hero">
-              <div className="fp-person-avatar">{selectedCustomer.name.trim().charAt(0).toUpperCase()}</div>
-              <div><strong>{selectedCustomer.name}</strong>{selectedCustomer.email ? <span>{selectedCustomer.email}</span> : null}</div>
-              {selectedCustomer.counterpartClosed ? <span className="fp-customer-closed">Conta encerrada</span> : null}
-            </div>
-          <div className="lg:col-span-2 space-y-8">
+          <div className="fp-customer-ledger">
             <div className="fp-card-head">
               <h2>Extrato</h2>
               <button type="button" onClick={handlePrintStatement}>Baixar PDF</button>
             </div>
-            <div className="fp-chips">
+            <div className="fp-filter-tabs" role="group" aria-label="Período do extrato">
                 {(
                   [
-                    { id: 'all', label: 'Tudo' },
+                    { id: 'all', label: 'Todos' },
+                    { id: 'month', label: 'Este mês' },
                     { id: '7', label: '7 dias' },
                     { id: '30', label: '30 dias' },
-                    { id: 'month', label: 'Este mês' },
                     { id: 'lastMonth', label: 'Mês passado' },
                     { id: 'custom', label: 'Personalizado' },
                   ] as const
@@ -2819,6 +2712,7 @@ const CustomerDetailView = ({
                     onClick={() => setLedgerPreset(item.id)}
                   />
                 ))}
+            </div>
                 {ledgerPreset === 'custom' ? (
                   <div className="flex items-center gap-2 flex-wrap">
                     <BrDateField value={startDate} onChange={setStartDate} ariaLabel={t.startDate} />
@@ -2836,7 +2730,6 @@ const CustomerDetailView = ({
                     Limpar filtro
                   </button>
                 )}
-              </div>
             {filteredTransactions.length > 0 && (
               <p className="text-xs text-slate-400 font-bold">
                 Mostrando {filteredTransactions.length} transaç
@@ -2868,7 +2761,7 @@ const CustomerDetailView = ({
                     <div key={tx.id}>
                     {day !== previousDay ? <p className="fp-day">{day}</p> : null}
                     <div className="fp-list-row fp-ledger">
-                      <div className="flex items-center gap-5">
+                      <div className="fp-ledger-copy">
                         <IconCircle
                           icon={
                             tx.type === 'DEBT'
@@ -2961,18 +2854,20 @@ const CustomerDetailView = ({
                             </button>
                           )}
                         <p
-                          className="text-lg whitespace-nowrap"
+                          className="fp-detail-amount"
                           style={{
                             fontWeight: 600,
                             color:
-                              tx.type === 'PAYMENT' || tx.type === 'ABATIMENTO' ? '#1F7A4D' : '#B3261E',
+                              tx.type === 'PAYMENT' || tx.type === 'ABATIMENTO' ? 'var(--fp-action-paid)' : 'var(--fp-action-debt)',
                           }}
                         >
                           {balanceSign(tx.type) < 0 ? '−' : '+'}
                           {formatCurrency(tx.amount)}
                         </p>
-                        {!selectedCustomer.isCounterpart && <div className="flex">
+                        {!selectedCustomer.isCounterpart && <div className="fp-ledger-actions">
                           <button
+                            type="button"
+                            aria-label="Editar lançamento"
                             onClick={() => {
                               setEditTransactionData(tx);
                               setTransactionType(tx.type);
@@ -2983,6 +2878,8 @@ const CustomerDetailView = ({
                             <Edit3 className="w-4 h-4" />
                           </button>
                           <button
+                            type="button"
+                            aria-label="Excluir lançamento"
                             onClick={() => handleDeleteTransaction(tx.id)}
                             className="p-2 text-slate-400 hover:text-red-600 transition-colors"
                           >
@@ -3041,7 +2938,10 @@ const CustomerDetailView = ({
               <div className="flex items-center justify-between">
                 <button
                   type="button"
-                  onClick={() => setIsNotesModalOpen(true)}
+                  onClick={(event) => {
+                    event.currentTarget.focus({ preventScroll: true });
+                    setIsNotesModalOpen(true);
+                  }}
                   className="flex items-center gap-3"
                   style={{ background: 'none', border: 0, padding: 0, color: 'inherit' }}
                 >
@@ -3050,7 +2950,10 @@ const CustomerDetailView = ({
                   </h3>
                 </button>
                 <button
-                  onClick={() => setIsNotesModalOpen(true)}
+                  onClick={(event) => {
+                    event.currentTarget.focus({ preventScroll: true });
+                    setIsNotesModalOpen(true);
+                  }}
                   className="p-2 bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 transition-all"
                 >
                   <History className="w-4 h-4" />
@@ -3161,7 +3064,10 @@ const CustomerDetailView = ({
                 )}
                 {(selectedCustomer.notes || []).length > 3 && (
                   <button
-                    onClick={() => setIsNotesModalOpen(true)}
+                    onClick={(event) => {
+                      event.currentTarget.focus({ preventScroll: true });
+                      setIsNotesModalOpen(true);
+                    }}
                     className="fp-help"
                     style={{ background: 'none', border: 0, width: '100%', cursor: 'pointer' }}
                   >
@@ -3246,45 +3152,26 @@ const ToPayView: React.FC<{
 }> = ({ customers, formatCurrency, navigateToCustomer, t, setTransactions }) => {
   const debtsToPay = customers.filter((c) => c.rawBalance < 0);
 
-  if (debtsToPay.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center h-full py-20 text-slate-400">
-        <CheckCircle2 className="w-24 h-24 mb-6" />
-        <p className="text-xl font-semibold">{t.noDebtsToPay}</p>
-        <p className="text-sm text-slate-500 mt-2">{t.allGoodHere}</p>
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
-      <h2 className="text-3xl font-bold text-slate-900 mb-6">{t.toPay}</h2>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+    <section className="fp-balance-list">
+      <header>
+        <h1 className="fp-view-title">{t.toPay}</h1>
+        <p className="fp-view-lead">Valores de clientes que ainda precisam ser devolvidos.</p>
+      </header>
+      <BalanceSummary label="Total a devolver" amount={formatCurrency(debtsToPay.reduce((total, customer) => total + Math.abs(customer.rawBalance), 0))} />
+      {!debtsToPay.length && <EmptyState text={t.noDebtsToPay} />}
+      <div className="fp-list">
         {debtsToPay.map((c) => (
-          <div
-            key={c.id}
-            className="bg-white p-8 rounded-t42xl border border-slate-200 hover:border-slate-300 transition-all group"
-          >
-            <div className="flex items-center gap-5 mb-8">
-              <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center text-[var(--fp-navy)] font-bold text-2xl group-hover:bg-[var(--fp-navy)] group-hover:text-white transition-all shadow-sm">
-                {c.name.charAt(0)}
+          <article className="fp-return-row" key={c.id}>
+            <div className="fp-list-row">
+              <IconCircle icon={ArrowDownLeft} />
+              <div className="fp-list-grow">
+                <strong>{c.name}</strong>
+                <span>{c.phone ? formatPhoneDisplay(c.phone) : 'Saldo a devolver'}</span>
               </div>
-              <div>
-                <h3 className="text-lg font-bold text-slate-900 group-hover:text-[var(--fp-navy)] transition-colors">
-                  {c.name}
-                </h3>
-                <p className="text-xs text-slate-600 font-bold">{c.phone ? formatPhoneDisplay(c.phone) : ''}</p>
-              </div>
+              <strong className="fp-list-amt">{formatCurrency(Math.abs(c.rawBalance))}</strong>
             </div>
-            <div className="pt-6 border-t border-slate-50 mb-6">
-              <p className="text-xs text-slate-400 font-bold uppercase tracking-[0.2em] mb-1">
-                {t.youOwe}
-              </p>
-              <p className="text-2xl font-bold text-emerald-600">
-                {formatCurrency(Math.abs(c.rawBalance))}
-              </p>
-            </div>
-            <div className="flex gap-2 flex-wrap">
+            <div className="fp-return-actions">
               <button
                 onClick={async () => {
                   if (
@@ -3307,21 +3194,21 @@ const ToPayView: React.FC<{
                     ]);
                   }
                 }}
-                className="flex-1 min-h-11 px-3 py-2 bg-green-800 text-white rounded-xl font-bold text-xs hover:bg-green-900 transition-all active:scale-95"
+                className="fp-btn fp-btn-primary"
               >
                 Devolver
               </button>
               <button
                 onClick={() => navigateToCustomer(c.id)}
-                className="flex-1 min-h-11 px-3 py-2 bg-slate-700 text-white rounded-xl font-bold text-xs hover:bg-slate-800 transition-all active:scale-95"
+                className="fp-btn fp-btn-secondary"
               >
                 Ver Extrato
               </button>
             </div>
-          </div>
+          </article>
         ))}
       </div>
-    </div>
+    </section>
   );
 };
 
@@ -3329,55 +3216,36 @@ const ToPayView: React.FC<{
 const AuditLogView = ({ auditLog, t }: { auditLog: AuditEntry[]; t: Translation }) => {
   const sorted = [...auditLog].sort((a, b) => b.timestamp - a.timestamp);
 
-  if (sorted.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center h-full py-20 text-slate-400">
-        <ClipboardList className="w-24 h-24 mb-6" />
-        <p className="text-xl font-semibold">{t.noAuditEntries}</p>
-      </div>
-    );
-  }
-
-  const actionColors: Record<string, string> = {
-    CREATE: 'bg-emerald-100 text-emerald-700',
-    UPDATE: 'bg-blue-100 text-blue-700',
-    DELETE: 'bg-red-100 text-red-700',
-    PAYMENT_CONFIRM: 'bg-emerald-100 text-emerald-700',
-    PAYMENT_REJECT: 'bg-red-100 text-red-700',
-    SPLIT_CONFIRMED: 'bg-slate-100 text-[var(--fp-navy)]',
-  };
-
   return (
-    <div className="space-y-4 animate-in fade-in duration-500">
-      <h2 className="text-3xl font-bold text-slate-900 mb-6 flex items-center gap-3">
-        <ClipboardList className="w-8 h-8 text-[var(--fp-navy)]" /> {t.auditLog}
-      </h2>
-      <div className="space-y-3">
-        {sorted.map((entry) => (
-          <div
-            key={entry.id}
-            className="bg-white p-6 rounded-t42lg border border-slate-100 flex items-center justify-between gap-4"
-          >
-            <div className="flex items-center gap-4">
-              <span
-                className={`px-3 py-1 rounded-xl text-xs font-bold uppercase tracking-widest ${actionColors[entry.action] || 'bg-slate-100 text-slate-600'}`}
-              >
-                {entry.action}
-              </span>
-              <div>
-                <p className="font-bold text-slate-800 text-sm">{entry.description}</p>
-                <p className="text-xs text-slate-400 mt-1">
-                  {t.editedBy}: <span className="font-bold text-slate-600">{entry.userName}</span>
-                </p>
+    <section className="fp-balance-list">
+      <header>
+        <h1 className="fp-view-title">{t.auditLog}</h1>
+        <p className="fp-view-lead">Mudanças registradas na sua conta.</p>
+      </header>
+      {sorted.length === 0 ? (
+        <EmptyState text={t.noAuditEntries} icon={ClipboardList} />
+      ) : (
+        <div className="fp-list fp-audit-list">
+          {sorted.map((entry, index) => {
+            const day = formatBrDate(entry.timestamp);
+            const previousDay = index > 0 ? formatBrDate(sorted[index - 1].timestamp) : '';
+            return (
+              <div key={entry.id}>
+                {day !== previousDay && <h2 className="fp-view-section-title">{day}</h2>}
+                <div className="fp-list-row">
+                  <IconCircle icon={ClipboardList} />
+                  <span className="fp-list-grow">
+                    <strong>{entry.description}</strong>
+                    <span>{t.editedBy} {entry.userName} · {formatBrDateTime(entry.timestamp).split(' ')[1] ?? ''}</span>
+                    <span>{entry.action}</span>
+                  </span>
+                </div>
               </div>
-            </div>
-            <p className="text-xs text-slate-400 font-bold whitespace-nowrap">
-              {formatBrDateTime(entry.timestamp)}
-            </p>
-          </div>
-        ))}
-      </div>
-    </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
   );
 };
 
@@ -3481,7 +3349,6 @@ const App: React.FC = () => {
   const googleBtnRef = useRef<HTMLDivElement>(null);
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [quickAddSearch, setQuickAddSearch] = useState('');
-  const quickAddSearchInput = useRef<HTMLInputElement>(null);
   const [quickAddStep, setQuickAddStep] = useState<1 | 2>(1);
   const [quickAddType, setQuickAddType] = useState<'DEBT' | 'PAYMENT'>('DEBT');
   const [pendingTransactionAfterCreate, setPendingTransactionAfterCreate] = useState(false);
@@ -3861,10 +3728,6 @@ const App: React.FC = () => {
   );
 
   useEffect(() => {
-    if (isQuickAddOpen && quickAddStep === 2) quickAddSearchInput.current?.focus();
-  }, [isQuickAddOpen, quickAddStep]);
-
-  useEffect(() => {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
       try {
@@ -3939,6 +3802,11 @@ const App: React.FC = () => {
           } catch {}
         });
         await CapacitorApp.addListener('backButton', ({ canGoBack }) => {
+          if (document.body.classList.contains('keyboard-open')) {
+            void Keyboard.hide().catch(() => {});
+            return;
+          }
+          if (closeTopFullscreenModal()) return;
           if (!canGoBack) CapacitorApp.exitApp();
         });
       } catch {}
@@ -5084,17 +4952,15 @@ const App: React.FC = () => {
         <Layout
           activeView={activeView}
           setActiveView={setActiveView}
-          onQuickAdd={
-            showQuickActions(activeView)
-              ? () => {
-                  setQuickAddStep(1);
-                  setQuickAddSearch('');
-                  setIsQuickAddOpen(true);
-                }
-              : undefined
-          }
+          onQuickAdd={() => {
+            setQuickAddStep(1);
+            setQuickAddSearch('');
+            setIsQuickAddOpen(true);
+          }}
+          quickAddOpen={isQuickAddOpen}
+          notificationCount={inboxCount}
           quickAddBlocked={
-            isQuickAddOpen || isTransactionModalOpen || isCustomerModalOpen || isEditCustomerModalOpen
+            !showQuickActions(activeView) || isQuickAddOpen || isTransactionModalOpen || isCustomerModalOpen || isEditCustomerModalOpen
           }
           language={language}
           setLanguage={setLanguage}
@@ -5154,10 +5020,6 @@ const App: React.FC = () => {
               formatCurrency={formatCurrency}
               navigateToCustomer={navigateToCustomer}
               setActiveView={setActiveView}
-          notificationCount={inboxCount}
-              onNotifications={() => {
-                setActiveView(AppView.NOTIFICATIONS);
-              }}
               isPro={isPro}
               adPlan={
                 user?.role === 'admin'
@@ -5198,11 +5060,11 @@ const App: React.FC = () => {
                 if (canShowCheckout()) setActiveView(AppView.SUBSCRIPTIONS);
               }}
               language={language}
-              onLanguage={() => setLanguage(language === 'pt-BR' ? 'en' : 'pt-BR')}
             />
           )}
           {activeView === AppView.CUSTOMERS && (
             <CustomersListView
+              title={t.customers}
               customers={customerListRows}
               search={searchTerm}
               onSearch={setSearchTerm}
@@ -5435,16 +5297,15 @@ const App: React.FC = () => {
           {activeView === AppView.MY_DEBTS && <MinhasDividas formatCurrency={formatCurrency} />}
           {activeView === AppView.AUDIT_LOG && <AuditLogView auditLog={auditLog} t={t} />}
           {activeView === AppView.INSIGHTS && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              <div className="bg-[var(--fp-navy)] text-white p-10 rounded-t42xl shadow-xl">
-                <h2 className="text-3xl font-bold mb-4 flex items-center gap-3">
-                  <Sparkles className="w-8 h-8 text-amber-400" /> {t.insights}
-                </h2>
-                <p className="text-slate-200 text-lg mb-8 leading-relaxed">
-                  {t.aiBusinessDescription}
-                </p>
-                <p className="text-sm text-slate-100 mb-5">Veja sinais do seu movimento e ideias para organizar as cobranças.</p>
-                <p className="text-sm text-slate-100 mb-5" role="note">Esta análise usa inteligência artificial e pode estar sujeita aos limites do seu plano. Não há cobrança adicional iniciada por esta tela.</p>
+            <section className="fp-balance-list">
+              <header>
+                <h1 className="fp-view-title">{t.insights}</h1>
+                <p className="fp-view-lead">Veja sinais do seu movimento e ideias para organizar as cobranças.</p>
+              </header>
+              <div className="fp-balance-summary fp-insight-panel">
+                <h2 className="fp-view-section-title"><Sparkles size={22} strokeWidth={1.5} aria-hidden="true" /> Análise do movimento</h2>
+                <p className="fp-view-lead">{t.aiBusinessDescription}</p>
+                <p className="fp-view-lead" role="note">A análise usa IA e segue os limites do seu plano. Não há cobrança adicional iniciada por esta tela.</p>
                 <button
                   onClick={async () => {
                     setIsAILoading(true);
@@ -5464,7 +5325,7 @@ const App: React.FC = () => {
                     }
                   }}
                   disabled={isAILoading}
-                  className="bg-[var(--fp-navy)] hover:bg-white text-white hover:text-[var(--fp-navy)] px-8 py-4 rounded-2xl font-bold transition-all flex items-center gap-3"
+                  className="fp-btn fp-btn-primary fp-btn-block"
                 >
                   {isAILoading ? (
                     <Loader2 className="w-5 h-5 animate-spin" />
@@ -5473,14 +5334,14 @@ const App: React.FC = () => {
                   )}
                   {t.generateTips}
                 </button>
-                {aiAdviceError && <p className="mt-4 text-sm text-amber-100" role="alert">{aiAdviceError}</p>}
+                {aiAdviceError && <p className="mt-4 text-sm text-red-800" role="alert">{aiAdviceError}</p>}
                 {aiAdvice && (
-                  <div className="mt-10 p-8 bg-white/5 rounded-3xl backdrop-blur-sm border border-white/10 whitespace-pre-wrap leading-loose text-slate-50">
+                  <div className="fp-card p-4 whitespace-pre-wrap break-words">
                     {aiAdvice}
                   </div>
                 )}
               </div>
-            </div>
+            </section>
           )}
 
           {activeView === AppView.PROFILE && user && (
@@ -5520,6 +5381,7 @@ const App: React.FC = () => {
           {activeView === AppView.HELP && <HelpView />}
           {activeView === AppView.STATEMENT && (
             <StatementView
+              title={t.statement}
               transactions={merchantTransactions}
               customers={customers.filter((customer) => !customer.isCounterpart)}
               formatCurrency={formatCurrency}
@@ -5527,6 +5389,8 @@ const App: React.FC = () => {
           )}
           {activeView === AppView.MENU && (
             <MenuView
+              title={language === 'pt-BR' ? 'Mais' : t.menu}
+              user={user ?? undefined}
               isAdmin={user?.role === 'admin'}
               isPro={plan.hasAI}
               onOpen={setActiveView}
@@ -5539,595 +5403,104 @@ const App: React.FC = () => {
           )}
         </Layout>
         {isQuickAddOpen && (
-          <FullScreenModal
-            initialFocusRef={quickAddSearchInput}
-            onClose={() => { setIsQuickAddOpen(false); setQuickAddSearch(''); setQuickAddStep(1); }}
-          >
-            <div
-              className="fp-page-slide"
-              style={{
-                position: 'fixed',
-                top: 0,
-                right: 0,
-                bottom: 76,
-                left: 0,
-                zIndex: 29,
-                background: 'var(--fp-bg)',
-                display: 'flex',
-                flexDirection: 'column',
-              }}
-            >
-              <PageHeader
-                title={
-                  quickAddStep === 1
-                    ? 'Acesso rápido'
-                    : quickAddType === 'DEBT'
-                      ? 'Me devem — selecione o cliente'
-                      : 'Recebi — selecione o cliente'
-                }
-                onBack={() => {
-                  if (quickAddStep === 2) {
-                    setQuickAddStep(1);
-                  } else {
-                    setIsQuickAddOpen(false);
-                    setQuickAddSearch('');
-                    setQuickAddStep(1);
-                  }
-                }}
-              />
-              {/* Content */}
-              <div style={{ flex: 1, overflowY: 'auto' }}>
-                <div style={{ maxWidth: 520, margin: '0 auto', padding: '24px 16px' }}>
-                  {quickAddStep === 1 ? (
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-                      {[
-                        {
-                          type: 'DEBT' as const,
-                          icon: <ArrowUpRight size={22} strokeWidth={1.5} color="#fff" />,
-                          label: 'Me devem',
-                          sub: 'Registrar fiado',
-                          pillClass: 'fp-quick-pill fp-quick-pill--debt',
-                        },
-                        {
-                          type: 'PAYMENT' as const,
-                          icon: <ArrowDownLeft size={22} strokeWidth={1.5} color="#fff" />,
-                          label: 'Recebi',
-                          sub: 'Registrar recebimento',
-                          pillClass: 'fp-quick-pill fp-quick-pill--paid',
-                        },
-                      ].map((btn) => (
-                        <button
-                          key={btn.type}
-                          type="button"
-                          aria-label={btn.label}
-                          title={btn.label}
-                          onClick={() => {
-                            setQuickAddType(btn.type);
-                            setQuickAddStep(2);
-                          }}
-                          style={{
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                            gap: 12,
-                            padding: '28px 16px',
-                            background: '#fff',
-                            border: '2px solid #E2E8F0',
-                            borderRadius: 24,
-                            cursor: 'pointer',
-                            color: 'inherit',
-                            transition: 'transform 150ms',
-                          }}
-                          onMouseEnter={(e) => (e.currentTarget.style.transform = 'scale(0.97)')}
-                          onMouseLeave={(e) => (e.currentTarget.style.transform = 'none')}
-                        >
-                          <span className={btn.pillClass}>{btn.icon}</span>
-                          <div>
-                            <p style={{ fontWeight: 900, fontSize: 15, margin: 0 }}>{btn.label}</p>
-                            <p style={{ fontSize: 12, color: '#6B7280', margin: '2px 0 0' }}>
-                              {btn.sub}
-                            </p>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  ) : (
-                    <div>
-                      <div style={{ position: 'relative', marginBottom: 16 }}>
-                        <Search
-                          style={{
-                            position: 'absolute',
-                            left: 14,
-                            top: '50%',
-                            transform: 'translateY(-50%)',
-                            width: 18,
-                            height: 18,
-                            color: 'var(--fp-text-muted)',
-                          }}
-                        />
-                        <input
-                          ref={quickAddSearchInput}
-                          type="text"
-                          placeholder="Buscar cliente pelo nome..."
-                          value={quickAddSearch}
-                          onChange={(e) => setQuickAddSearch(e.target.value)}
-                          style={{
-                            width: '100%',
-                            paddingLeft: 44,
-                            paddingRight: 16,
-                            paddingTop: 14,
-                            paddingBottom: 14,
-                            background: 'white',
-                            border: '1.5px solid #E2E8F0',
-                            borderRadius: 14,
-                            fontSize: 15,
-                            fontWeight: 600,
-                            outline: 'none',
-                            boxSizing: 'border-box',
-                          }}
-                          className="fp-quick-search"
-                        />
-                      </div>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        {customers
-                          .filter(
-                            (c) =>
-                              !c.isCounterpart &&
-                              (!quickAddSearch.trim() || matchesCustomerSearch(c, quickAddSearch)),
-                          )
-                          .slice(0, 12)
-                          .map((c) => (
-                            <button
-                              key={c.id}
-                              onClick={() => {
-                                setIsQuickAddOpen(false);
-                                setQuickAddSearch('');
-                                setQuickAddStep(1);
-                                if (c.counterpartClosed) {
-                                  showToast(`${c.name} encerrou a conta. Não é possível criar um lançamento.`);
-                                  return;
-                                }
-                                openQuickTransactionForCustomer(c.id, quickAddType);
-                              }}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 14,
-                                padding: '14px 16px',
-                                background: 'white',
-                                border: '1px solid #EAEAE5',
-                                borderRadius: 16,
-                                cursor: 'pointer',
-                                textAlign: 'left',
-                                transition: 'all 150ms',
-                              }}
-                              onMouseEnter={(e) => {
-                                (e.currentTarget as HTMLButtonElement).style.borderColor =
-                                  '#C7D2FE';
-                                (e.currentTarget as HTMLButtonElement).style.boxShadow =
-                                  '0 2px 8px rgba(43,47,119,0.1)';
-                              }}
-                              onMouseLeave={(e) => {
-                                (e.currentTarget as HTMLButtonElement).style.borderColor =
-                                  '#F1F5F9';
-                                (e.currentTarget as HTMLButtonElement).style.boxShadow = 'none';
-                              }}
-                            >
-                              <div
-                                style={{
-                                  width: 44,
-                                  height: 44,
-                                  borderRadius: 14,
-                                  background: '#ECEDF7',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  fontWeight: 600,
-                                  fontSize: 15,
-                                  color: '#2B2F77',
-                                  flexShrink: 0,
-                                }}
-                              >
-                                {c.name.charAt(0).toUpperCase()}
-                              </div>
-                              <div style={{ flex: 1 }}>
-                                <p
-                                  style={{
-                                    fontWeight: 600,
-                                    fontSize: 15,
-                                    color: '#1A1A1A',
-                                    margin: 0,
-                                  }}
-                                >
-                                  {c.name}
-                                </p>
-                                <p style={{ fontSize: 13, color: '#5C5C5C', margin: '2px 0 0' }}>
-                                  {c.counterpartClosed
-                                    ? 'conta encerrada'
-                                    : c.phone ? formatPhoneDisplay(c.phone) : 'Sem telefone'}
-                                </p>
-                              </div>
-                              <ChevronRight
-                                style={{ width: 16, height: 16, color: '#CBD5E1', flexShrink: 0 }}
-                              />
-                            </button>
-                          ))}
-                        {quickAddSearch.trim() &&
-                          customers.filter((c) =>
-                            !c.isCounterpart && matchesCustomerSearch(c, quickAddSearch),
-                          ).length === 0 && (
-                            <button
-                              onClick={() => {
-                                setPendingNewCustomerName(quickAddSearch);
-                                setPendingTransactionAfterCreate(true);
-                                setIsQuickAddOpen(false);
-                                setQuickAddSearch('');
-                                setQuickAddStep(1);
-                                setIsCustomerModalOpen(true);
-                              }}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 14,
-                                padding: '14px 16px',
-                                background: 'var(--fp-navy-soft)',
-                                border: '2px dashed var(--fp-border)',
-                                borderRadius: 16,
-                                cursor: 'pointer',
-                                textAlign: 'left',
-                              }}
-                            >
-                              <div
-                                style={{
-                                  width: 44,
-                                  height: 44,
-                                  borderRadius: 14,
-                                  background: 'var(--fp-navy)',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  flexShrink: 0,
-                                }}
-                              >
-                                <UserPlus style={{ width: 20, height: 20, color: 'white' }} />
-                              </div>
-                              <div>
-                                <p style={{ fontWeight: 800, color: 'var(--fp-navy)', margin: 0 }}>
-                                  Cadastrar &quot;{quickAddSearch}&quot;
-                                </p>
-                                <p style={{ fontSize: 12, color: 'var(--fp-navy)', margin: '2px 0 0' }}>
-                                  Novo cliente
-                                </p>
-                              </div>
-                            </button>
-                          )}
-                        {!quickAddSearch.trim() && customers.length === 0 && (
-                          <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--fp-text-muted)' }}>
-                            <Users style={{ width: 40, height: 40, margin: '0 auto 8px' }} />
-                            <p style={{ fontWeight: 700 }}>Nenhum cliente cadastrado ainda</p>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </FullScreenModal>
+          <QuickEntrySheet
+            step={quickAddStep}
+            type={quickAddType}
+            search={quickAddSearch}
+            customers={customersWithBalance
+              .filter((customer) =>
+                !customer.isCounterpart &&
+                (!quickAddSearch.trim() || matchesCustomerSearch(customer, quickAddSearch)),
+              )}
+            formatCurrency={formatCurrency}
+            onType={(type) => {
+              setQuickAddType(type);
+              setQuickAddStep(2);
+            }}
+            onBack={() => setQuickAddStep(1)}
+            onSearch={setQuickAddSearch}
+            onCustomer={(customer) => {
+              setIsQuickAddOpen(false);
+              setQuickAddSearch('');
+              setQuickAddStep(1);
+              if (customer.counterpartClosed) {
+                showToast(`${customer.name} encerrou a conta. Não é possível criar um lançamento.`);
+                return;
+              }
+              openQuickTransactionForCustomer(customer.id, quickAddType);
+            }}
+            onNew={(name) => {
+              setPendingNewCustomerName(name);
+              setPendingTransactionAfterCreate(true);
+              setIsQuickAddOpen(false);
+              setQuickAddSearch('');
+              setQuickAddStep(1);
+              setIsCustomerModalOpen(true);
+            }}
+            onClose={() => {
+              setIsQuickAddOpen(false);
+              setQuickAddSearch('');
+              setQuickAddStep(1);
+            }}
+          />
         )}
 
         {isNotesModalOpen && selectedCustomer && (
-          <FullScreenModal onClose={() => setIsNotesModalOpen(false)}>
-            <div
-              className="fp-page-slide"
-              style={{
-                position: 'fixed',
-                inset: 0,
-                zIndex: 200,
-                background: '#F8FAFC',
-                display: 'flex',
-                flexDirection: 'column',
-              }}
-            >
-              {/* Header */}
-              <div
-                style={{
-                  position: 'sticky',
-                  top: 0,
-                  zIndex: 10,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 12,
-                  padding: '0 16px',
-                  height: 60,
-                  flexShrink: 0,
-                  background: '#2B2F77',
-                }}
-              >
-                <button
-                  onClick={() => setIsNotesModalOpen(false)}
-                  style={{
-                    width: 38,
-                    height: 38,
-                    borderRadius: 12,
-                    background: 'rgba(255,255,255,0.15)',
-                    border: 'none',
-                    cursor: 'pointer',
-                    color: 'white',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
-                >
-                  <ArrowLeft style={{ width: 20, height: 20 }} />
-                </button>
-                <div style={{ flex: 1 }}>
-                  <p
-                    style={{
-                      fontSize: 17,
-                      fontWeight: 900,
-                      color: 'white',
-                      margin: 0,
-                      lineHeight: 1.2,
-                    }}
-                  >
-                    {t.notesHistory}
-                  </p>
-                  <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)', margin: 0 }}>
-                    {selectedCustomer.name}
-                  </p>
-                </div>
-              </div>
-              <div style={{ flex: 1, overflowY: 'auto' }}>
-                <div style={{ maxWidth: 520, margin: '0 auto', padding: '24px 16px' }}>
-                  {/* Filter */}
-                  <div style={{ display: 'flex', gap: 12, marginBottom: 20, alignItems: 'center' }}>
-                    <div style={{ flex: 1, position: 'relative' }}>
-                      <Filter
-                        style={{
-                          position: 'absolute',
-                          left: 14,
-                          top: '50%',
-                          transform: 'translateY(-50%)',
-                          width: 16,
-                          height: 16,
-                          color: 'var(--fp-text-muted)',
-                        }}
-                      />
-                      <BrDateField
-                        ariaLabel="Filtrar anotações por data"
-                        value={noteFilterDate}
-                        onChange={setNoteFilterDate}
-                        style={{
-                          width: '100%',
-                          paddingLeft: 40,
-                          paddingRight: 16,
-                          paddingTop: 12,
-                          paddingBottom: 12,
-                          background: 'white',
-                          border: '1.5px solid #E2E8F0',
-                          borderRadius: 12,
-                          fontWeight: 700,
-                          outline: 'none',
-                          boxSizing: 'border-box',
-                        }}
-                      />
-                    </div>
-                    {noteFilterDate && (
-                      <button
-                        onClick={() => setNoteFilterDate('')}
-                        style={{
-                          padding: '8px 16px',
-                          fontSize: 12,
-                          fontWeight: 900,
-                          color: 'var(--fp-navy)',
-                          background: 'var(--fp-navy-soft)',
-                          border: 'none',
-                          borderRadius: 10,
-                          cursor: 'pointer',
-                          textTransform: 'uppercase',
-                        }}
-                      >
-                        Limpar
-                      </button>
-                    )}
-                  </div>
-                  {/* Notes list */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    {(selectedCustomer.notes || [])
-                      .filter(
-                        (n) =>
-                          !noteFilterDate ||
-                          formatBrDate(n.createdAt) === formatBrDate(noteFilterDate),
-                      )
-                      .slice()
-                      .reverse()
-                      .map((note: CustomerNote) => (
-                        <div
-                          key={note.id}
-                          style={{
-                            background: 'white',
-                            borderRadius: 16,
-                            border: '1px solid #E2E8F0',
-                            padding: '20px 20px 16px',
-                            position: 'relative',
-                          }}
-                        >
-                          {editingNoteId === note.id ? (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                              <textarea
-                                value={editingNoteText}
-                                onChange={(e) => setEditingNoteText(e.target.value)}
-                                autoFocus
-                                style={{
-                                  width: '100%',
-                                  padding: 14,
-                                  background: '#F8FAFC',
-                                  border: '1.5px solid var(--fp-navy)',
-                                  borderRadius: 12,
-                                  fontWeight: 700,
-                                  fontSize: 14,
-                                  outline: 'none',
-                                  minHeight: 80,
-                                  resize: 'none',
-                                  boxSizing: 'border-box',
-                                }}
-                              />
-                              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-                                <button
-                                  onClick={() => setEditingNoteId(null)}
-                                  style={{
-                                    padding: '8px 16px',
-                                    fontSize: 12,
-                                    fontWeight: 900,
-                                    color: 'var(--fp-text-muted)',
-                                    background: 'none',
-                                    border: 'none',
-                                    cursor: 'pointer',
-                                    textTransform: 'uppercase',
-                                  }}
-                                >
-                                  Cancelar
-                                </button>
-                                <button
-                                  onClick={() => handleUpdateNote(note.id)}
-                                  style={{
-                                    padding: '8px 16px',
-                                    fontSize: 12,
-                                    fontWeight: 900,
-                                    color: 'white',
-                                    background: 'var(--fp-navy)',
-                                    border: 'none',
-                                    borderRadius: 10,
-                                    cursor: 'pointer',
-                                    textTransform: 'uppercase',
-                                  }}
-                                >
-                                  Salvar
-                                </button>
-                              </div>
-                            </div>
-                          ) : (
-                            <>
-                              <p
-                                style={{
-                                  color: '#334155',
-                                  fontWeight: 700,
-                                  lineHeight: 1.6,
-                                  whiteSpace: 'pre-wrap',
-                                  paddingRight: 56,
-                                  margin: 0,
-                                }}
-                              >
-                                {note.text}
-                              </p>
-                              <p
-                                style={{
-                                  fontSize: 12,
-                                  color: 'var(--fp-text-muted)',
-                                  marginTop: 10,
-                                  fontWeight: 800,
-                                  textTransform: 'uppercase',
-                                  letterSpacing: '0.08em',
-                                  marginBottom: 0,
-                                }}
-                              >
-                                {formatBrDateTime(note.createdAt)}
-                              </p>
-                              <div
-                                style={{
-                                  position: 'absolute',
-                                  top: 16,
-                                  right: 16,
-                                  display: 'flex',
-                                  gap: 4,
-                                }}
-                              >
-                                <button
-                                  onClick={() => {
-                                    setEditingNoteId(note.id);
-                                    setEditingNoteText(note.text);
-                                  }}
-                                  style={{
-                                    padding: 8,
-                                    background: '#F1F5F9',
-                                    border: 'none',
-                                    borderRadius: 8,
-                                    cursor: 'pointer',
-                                    color: 'var(--fp-navy)',
-                                    display: 'flex',
-                                  }}
-                                >
-                                  <Edit3 style={{ width: 14, height: 14 }} />
-                                </button>
-                                <button
-                                  onClick={async () => {
-                                    if (await confirmDialog(t.confirmDelete, 'Excluir'))
-                                      setCustomers((prev) =>
-                                        prev.map((c) =>
-                                          c.id === selectedCustomer.id
-                                            ? {
-                                                ...c,
-                                                notes: (c.notes || []).filter(
-                                                  (n) => n.id !== note.id,
-                                                ),
-                                              }
-                                            : c,
-                                        ),
-                                      );
-                                  }}
-                                  style={{
-                                    padding: 8,
-                                    background: '#FEF2F2',
-                                    border: 'none',
-                                    borderRadius: 8,
-                                    cursor: 'pointer',
-                                    color: '#EF4444',
-                                    display: 'flex',
-                                  }}
-                                >
-                                  <Trash2 style={{ width: 14, height: 14 }} />
-                                </button>
-                              </div>
-                            </>
-                          )}
+          <BottomSheet title={t.notesHistory} subtitle={selectedCustomer.name} onClose={() => setIsNotesModalOpen(false)}>
+            <label className="fp-field fp-sheet-date">
+              Filtrar pela data
+              <BrDateField ariaLabel="Filtrar anotações por data" value={noteFilterDate} onChange={setNoteFilterDate} />
+            </label>
+            {noteFilterDate && <button type="button" className="fp-text-link" onClick={() => setNoteFilterDate('')}>Limpar</button>}
+            <div className="fp-note-list">
+              {(selectedCustomer.notes || [])
+                .filter((note) => !noteFilterDate || formatBrDate(note.createdAt) === formatBrDate(noteFilterDate))
+                .slice()
+                .reverse()
+                .map((note: CustomerNote) => (
+                  <article key={note.id} className="fp-note-card">
+                    {editingNoteId === note.id ? (
+                      <>
+                        <textarea aria-label="Editar nota" className="fp-input w-full" value={editingNoteText} onChange={(event) => setEditingNoteText(event.target.value)} autoFocus />
+                        <div className="fp-note-actions">
+                          <button type="button" className="fp-btn fp-btn-secondary" onClick={() => setEditingNoteId(null)}>Cancelar</button>
+                          <button type="button" className="fp-btn fp-btn-primary" onClick={() => handleUpdateNote(note.id)}>Salvar</button>
                         </div>
-                      ))}
-                    {(selectedCustomer.notes || []).length === 0 && (
-                      <div
-                        style={{
-                          padding: '60px 0',
-                          textAlign: 'center',
-                          color: 'var(--fp-text-muted)',
-                          fontStyle: 'italic',
-                        }}
-                      >
-                        Nenhuma nota encontrada.
-                      </div>
+                      </>
+                    ) : (
+                      <>
+                        <time>{formatBrDateTime(note.createdAt)}</time>
+                        <p>{note.text}</p>
+                        <div className="fp-note-actions">
+                          <button type="button" className="fp-note-icon" aria-label="Editar nota" onClick={() => {
+                            setEditingNoteId(note.id);
+                            setEditingNoteText(note.text);
+                          }}><Edit3 size={18} strokeWidth={1.5} aria-hidden="true" /></button>
+                          <button type="button" className="fp-note-icon" aria-label="Excluir nota" onClick={async () => {
+                            if (await confirmDialog(t.confirmDelete, 'Excluir')) {
+                              setCustomers((prev) => prev.map((customer) =>
+                                customer.id === selectedCustomer.id
+                                  ? { ...customer, notes: (customer.notes || []).filter((item) => item.id !== note.id) }
+                                  : customer,
+                              ));
+                            }
+                          }}><Trash2 size={18} strokeWidth={1.5} aria-hidden="true" /></button>
+                        </div>
+                      </>
                     )}
-                  </div>
-                </div>
-              </div>
+                  </article>
+                ))}
             </div>
-          </FullScreenModal>
+            {(selectedCustomer.notes || []).length === 0 && <EmptyState text="Nenhuma nota encontrada." />}
+          </BottomSheet>
         )}
 
         {(isCustomerModalOpen || isEditCustomerModalOpen) && (
-          <FullScreenModal onClose={() => { setDuplicateCustomer(null); setCustomerFormWarning(''); setIsCustomerModalOpen(false); setIsEditCustomerModalOpen(false); setPendingTransactionAfterCreate(false); setPendingNewCustomerName(''); }}>
-            <div
-              className="fp-page-slide fp-customer-form-page"
-              style={{
-                position: 'fixed',
-                inset: 0,
-                zIndex: 200,
-                background: '#F8FAFC',
-                display: 'flex',
-                flexDirection: 'column',
-              }}
-            >
+          <FullScreenModal variant="form" label={isEditCustomerModalOpen ? t.editCustomer : t.addNewCustomer} onClose={() => { setDuplicateCustomer(null); setCustomerFormWarning(''); setIsCustomerModalOpen(false); setIsEditCustomerModalOpen(false); setPendingTransactionAfterCreate(false); setPendingNewCustomerName(''); }}>
+            <div className="fp-entry-page" data-variant="customer">
               <PageHeader
-                title={isEditCustomerModalOpen ? t.editCustomer : t.addNewCustomer}
+                title=""
+                backLabel={t.customers}
                 onBack={() => {
                   setDuplicateCustomer(null);
                   setCustomerFormWarning('');
@@ -6137,8 +5510,11 @@ const App: React.FC = () => {
                   setPendingNewCustomerName('');
                 }}
               />
-              <div className="fp-customer-form-scroll">
-                <div className="fp-customer-form-content">
+              <div className="fp-entry-scroll">
+                <header className="fp-entry-heading">
+                  <h1 className="fp-view-title">{isEditCustomerModalOpen ? t.editCustomer : t.addNewCustomer}</h1>
+                </header>
+                <div className="fp-entry-content">
                   <form
                     noValidate
                     onSubmit={async (e) => {
@@ -6295,7 +5671,7 @@ const App: React.FC = () => {
                         setSavingCustomer(false);
                       }
                     }}
-                    className="fp-customer-form"
+                    id="customer-entry" className="fp-entry fp-customer-form"
                   >
                     {[
                       {
@@ -6395,79 +5771,54 @@ const App: React.FC = () => {
                         onOpen={() => openExistingCustomer(duplicateCustomer.id)}
                       />
                     )}
-                    <div className="fp-save-dock fp-customer-form-dock">
-                    <SaveButton
-                      saving={savingCustomer}
-                      label={isEditCustomerModalOpen ? 'Salvar alterações' : 'Salvar'}
-                      style={{
-                        width: '100%',
-                        padding: '16px',
-                        borderRadius: 16,
-                        border: 'none',
-                        cursor: savingCustomer ? 'not-allowed' : 'pointer',
-                        fontWeight: 600,
-                        fontSize: 15,
-                        color: 'white',
-                        background: 'var(--fp-navy)',
-                        boxShadow: 'none',
-                        marginTop: 8,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 8,
-                        opacity: savingCustomer ? 0.7 : 1,
-                      }}
-                    />
-                    </div>
                   </form>
                 </div>
               </div>
+              <footer className="fp-entry-dock">
+                <SaveButton
+                  form="customer-entry"
+                  className="fp-btn fp-btn-primary fp-btn-block"
+                  saving={savingCustomer}
+                  label={isEditCustomerModalOpen ? 'Salvar alterações' : 'Salvar cliente'}
+                />
+              </footer>
             </div>
           </FullScreenModal>
         )}
 
         {isTransactionModalOpen && (
-          <FullScreenModal onClose={() => { setIsTransactionModalOpen(false); setInstallmentPreFill(null); }}>
-            <div
-              className="fp-page-slide"
-              style={{
-                position: 'fixed',
-                inset: 0,
-                zIndex: 200,
-                background: '#F8FAFC',
-                display: 'flex',
-                flexDirection: 'column',
-              }}
-            >
+          <FullScreenModal variant="form" onClose={() => { setIsTransactionModalOpen(false); setInstallmentPreFill(null); }}>
+            <div className="fp-entry-page" data-variant={!editTransactionData ? transactionType : 'edit'}>
               <PageHeader
-                title={
-                  editTransactionData
-                    ? 'Editar lançamento'
-                    : transactionType === 'DEBT'
-                      ? 'Me devem'
-                      : transactionType === 'PAYMENT'
-                        ? 'Recebi'
-                        : transactionType === 'ABATIMENTO'
-                          ? 'Dinheiro a devolver'
-                          : transactionType === 'REFUND'
-                            ? 'Devolução'
-                            : t.addPayment
-                }
-                subtitle={selectedCustomer?.name || ''}
+                title=""
+                backLabel="Voltar"
                 onBack={() => {
                   setIsTransactionModalOpen(false);
                   setInstallmentPreFill(null);
                 }}
               />
-              <div style={{ flex: 1, overflowY: 'auto' }}>
-                <div style={{ maxWidth: 520, margin: '0 auto', padding: '24px 16px' }}>
+              <div className="fp-entry-scroll">
+                <header className="fp-entry-heading">
+                  <h1 className="fp-view-title">{
+                    editTransactionData ? 'Editar lançamento'
+                      : transactionType === 'DEBT' ? 'Novo lançamento'
+                        : transactionType === 'PAYMENT' ? 'Registrar recebimento'
+                          : transactionType === 'ABATIMENTO' ? 'Abatimento'
+                            : 'Devolução'
+                  }</h1>
+                  {!editTransactionData && (transactionType === 'DEBT' || transactionType === 'PAYMENT') && (
+                    <p className="fp-view-lead">{transactionType === 'DEBT' ? 'Me devem' : 'Recebi'}</p>
+                  )}
+                </header>
+                <div className="fp-entry-content">
                   {selectedCustomer && (
                     <CurrentBalanceBanner
+                      customerName={selectedCustomer.name}
                       rawBalance={selectedCustomer.rawBalance}
                       formatCurrency={formatCurrency}
                     />
                   )}
-                  <form noValidate onSubmit={addTransaction} className="fp-entry space-y-6">
+                  <form id="transaction-entry" noValidate onSubmit={addTransaction} className="fp-entry">
                     {installmentPreFill && (
                       <div className="flex items-center gap-3 p-4 bg-slate-100 rounded-2xl border border-slate-200">
                         <svg
@@ -6498,16 +5849,21 @@ const App: React.FC = () => {
                       <label className="fp-label">
                         {t.amount} (R$)
                       </label>
-                      <CurrencyInput
-                        aria-label={t.amount}
-                        value={currentAmountValue}
-                        autoFocus
-                        onChange={(next) => {
-                          setCurrentAmountValue(next);
-                          if (amountError) setAmountError('');
-                        }}
-                        className="w-full px-5 py-4 bg-white border border-[#EAEAE5] rounded-xl text-base font-medium focus:outline-none focus:border-[#1B2450]"
-                      />
+                      <div className="fp-money-field">
+                        <span aria-hidden="true">R$</span>
+                        <CurrencyInput
+                          aria-label={t.amount}
+                          value={currentAmountValue}
+                          showSymbol={false}
+                          placeholder="0,00"
+                          autoFocus
+                          onChange={(next) => {
+                            setCurrentAmountValue(next);
+                            if (amountError) setAmountError('');
+                          }}
+                          className="w-full"
+                        />
+                      </div>
                       {amountError ? (
                         <p role="alert" className="text-sm font-bold text-red-600 mt-2">
                           {amountError}
@@ -6523,10 +5879,9 @@ const App: React.FC = () => {
                               setCurrentAmountValue(valor);
                               setAmountError('');
                             }}
-                            className="mt-3 w-full min-h-12 py-3 rounded-full font-semibold text-base text-white"
-                            style={{ background: 'var(--fp-navy)' }}
+                            className="fp-btn fp-btn-secondary fp-btn-block"
                           >
-                            Quitar
+                            Quitar saldo
                           </button>
                         )}
                       {selectedCustomer && (
@@ -6563,13 +5918,13 @@ const App: React.FC = () => {
                       ) : null}
                       {transactionType === 'ABATIMENTO' && (
                           <p className="text-xs text-slate-600 font-bold mt-1">
-                          Ex: Recebido em mercadoria, serviço prestado, troca, etc.
+                          O abatimento reduz o saldo sem registrar entrada de dinheiro.
                         </p>
                       )}
                     </div>
                     </div>
                     <div className="fp-form-card">
-                      <h2>Vencimento e evento</h2>
+                      <h2>{transactionType === 'DEBT' ? 'Vencimento e evento' : 'Evento e pagamento'}</h2>
                       <label className="fp-label">
                         {t.relatedEvent}
                       </label>
@@ -6754,55 +6109,33 @@ const App: React.FC = () => {
                         )}
                       </div>
                     )}
-                    <div className="fp-save-dock">
-                    <SaveButton
-                      saving={savingTransaction}
-                      label={editTransactionData ? 'Salvar alterações' : t.confirmTransaction}
-                      aria-label={savingTransaction ? 'Aguarde enquanto o lançamento é enviado' : undefined}
-                      style={{
-                        width: '100%',
-                        padding: '16px',
-                        borderRadius: 14,
-                        border: 'none',
-                        cursor: savingTransaction ? 'not-allowed' : 'pointer',
-                        fontWeight: 600,
-                        fontSize: 15,
-                        color: 'white',
-                        background: '#2B2F77',
-                        boxShadow: 'none',
-                        marginTop: 8,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 8,
-                        opacity: savingTransaction ? 0.7 : 1,
-                      }}
-                    />
-                    </div>
                   </form>
                 </div>
               </div>
+              <footer className="fp-entry-dock">
+                <SaveButton
+                  form="transaction-entry"
+                  className="fp-btn fp-btn-primary fp-btn-block"
+                  saving={savingTransaction}
+                  label={editTransactionData ? 'Salvar alterações' : t.confirmTransaction}
+                  aria-label={savingTransaction ? 'Aguarde enquanto o lançamento é enviado' : undefined}
+                />
+              </footer>
             </div>
           </FullScreenModal>
         )}
 
         {isEventModalOpen && (
-          <FullScreenModal onClose={() => setIsEventModalOpen(false)}>
-            <div
-              className="fp-page-slide"
-              style={{
-                position: 'fixed',
-                inset: 0,
-                zIndex: 200,
-                background: '#F8FAFC',
-                display: 'flex',
-                flexDirection: 'column',
-              }}
-            >
-              <PageHeader title={t.newEvent} onBack={() => setIsEventModalOpen(false)} />
-              <div style={{ flex: 1, overflowY: 'auto' }}>
-                <div style={{ maxWidth: 520, margin: '0 auto', padding: '24px 16px' }}>
-                  <form
+          <FullScreenModal variant="form" label={t.newEvent} onClose={() => setIsEventModalOpen(false)}>
+            <div className="fp-entry-page">
+              <PageHeader title="" backLabel={t.splitBill} onBack={() => setIsEventModalOpen(false)} />
+              <div className="fp-entry-scroll">
+                <header className="fp-entry-heading">
+                  <h1 className="fp-view-title">{t.newEvent}</h1>
+                  <p className="fp-view-lead">Dê um nome à conta que você quer dividir.</p>
+                </header>
+                <div className="fp-entry-content">
+                  <form id="event-entry" className="fp-entry"
                     noValidate
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -6880,32 +6213,12 @@ const App: React.FC = () => {
                         {eventNameError}
                       </p>
                     ) : null}
-                    <div className="fp-save-dock">
-                    <SaveButton
-                      saving={savingEvent}
-                      label="Criar evento"
-                      style={{
-                        width: '100%',
-                        padding: '16px',
-                        borderRadius: 16,
-                        border: 'none',
-                        cursor: savingEvent ? 'not-allowed' : 'pointer',
-                        fontWeight: 600,
-                        fontSize: 15,
-                        color: 'white',
-                        background: '#2B2F77',
-                        boxShadow: 'none',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 8,
-                        opacity: savingEvent ? 0.7 : 1,
-                      }}
-                    />
-                    </div>
                   </form>
                 </div>
               </div>
+              <footer className="fp-entry-dock">
+                <SaveButton form="event-entry" className="fp-btn fp-btn-primary fp-btn-block" saving={savingEvent} label="Criar evento" />
+              </footer>
             </div>
           </FullScreenModal>
         )}

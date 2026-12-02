@@ -100,7 +100,8 @@ describe('acabamento', () => {
     expect(showQuickActions(AppView.DASHBOARD)).toBe(true);
     expect(showQuickActions(AppView.CUSTOMERS)).toBe(true);
     expect(showQuickActions(AppView.STATEMENT)).toBe(true);
-    expect(showQuickActions(AppView.MENU)).toBe(false);
+    expect(showQuickActions(AppView.MENU)).toBe(true);
+    expect(showQuickActions(AppView.SUBSCRIPTIONS)).toBe(false);
   });
 
   it('não corta o nome do lançamento', () => {

@@ -1,12 +1,16 @@
 import type { ReactNode } from 'react';
+import { Initials } from './ui/Initials';
 import { formatPhoneDisplay } from '../utils/formatPhoneDisplay';
 
 /** Cartão do cliente sem repetir o nome, que fica só no cabeçalho. */
 export function CustomerIdentity({
   name,
   phone,
+  email,
   balanceText,
-  balanceColor,
+  balanceColor = 'var(--fp-ink)',
+  balanceAmount,
+  overdue,
   score,
   scoreLabel,
   trusted,
@@ -17,8 +21,11 @@ export function CustomerIdentity({
 }: {
   name: string;
   phone?: string;
+  email?: string;
   balanceText: string;
-  balanceColor: string;
+  balanceColor?: string;
+  balanceAmount?: string;
+  overdue?: boolean;
   score: number;
   scoreLabel: string;
   trusted?: boolean;
@@ -28,38 +35,56 @@ export function CustomerIdentity({
   children?: ReactNode;
 }) {
   return (
-    <article className="fp-card fp-identity">
+    <>
       <div className="fp-identity-top">
-        <span className="fp-avatar" aria-hidden="true">
-          {name.charAt(0).toUpperCase()}
-        </span>
+        <Initials name={name} />
         <div>
+          {balanceAmount !== undefined && <h1 className="fp-view-title">{name}</h1>}
           {phone ? (
             <p>{formatPhoneDisplay(phone)}</p>
           ) : (
             <p>Telefone pendente — adicione para não perder este cadastro</p>
           )}
+          {email && <p>{email}</p>}
         </div>
       </div>
-      <p className="fp-kicker">{balanceLabel}</p>
-      <p className="fp-identity-balance" style={{ color: balanceColor }}>
-        {balanceText}
-      </p>
-      {showScore && <div className="fp-score">
-        <span className="fp-score-title">Pontualidade</span>
-        <div className="fp-score-track" aria-hidden="true">
-          <span style={{ width: `${Math.min(100, score / 10)}%` }} />
+      <article className="fp-card fp-identity">
+        <div className="fp-identity-label">
+          <span>{balanceLabel}</span>
+          {overdue && <span className="fp-status-pill danger">Em atraso</span>}
         </div>
-        <strong aria-label={`${score} ${scoreLabel}`}>{score}</strong>
-        <span className="fp-score-label">{scoreLabel}</span>
-        {onToggleTrusted ? (
-          <button type="button" className="fp-text-link min-h-11 px-2" onClick={onToggleTrusted} title="Marcar cliente como confiável">
-            {trusted ? 'Confiável' : 'Marcar confiável'}
-          </button>
-        ) : null}
-      </div>}
-      {showScore && <p className="fp-score-help">A marcação é manual e não altera a pontuação.</p>}
-      {children}
-    </article>
+        {balanceAmount === undefined ? (
+          <p className="fp-identity-balance" style={{ color: balanceColor }}>
+            {balanceText}
+          </p>
+        ) : (
+          <>
+            <strong className="fp-identity-balance">{balanceAmount}</strong>
+            <p className="fp-identity-direction">{balanceText}</p>
+          </>
+        )}
+        {showScore && (
+          <div className="fp-score">
+            <span className="fp-score-title">Pontualidade</span>
+            <strong aria-label={`${score} de 1000, ${scoreLabel}`}>{score} / 1.000</strong>
+            <div className="fp-score-track" aria-hidden="true">
+              <span style={{ width: `${Math.min(100, score / 10)}%` }} />
+            </div>
+            <span className="fp-score-label">{scoreLabel}</span>
+            {onToggleTrusted ? (
+              <button
+                type="button"
+                className="fp-text-link min-h-11 px-2"
+                onClick={onToggleTrusted}
+                title="A marcação é manual e não altera a pontuação."
+              >
+                {trusted ? 'Confiável' : 'Marcar como confiável'}
+              </button>
+            ) : null}
+          </div>
+        )}
+        {children}
+      </article>
+    </>
   );
 }

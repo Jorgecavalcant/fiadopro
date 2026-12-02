@@ -3,6 +3,9 @@ import { Wallet, MessageCircle, RefreshCw, ChevronRight } from 'lucide-react';
 import { Counterpart, fetchCounterparts } from '../services/syncService';
 import { normalizeWhatsAppPhone } from '../utils/credit';
 import CounterpartDetail from './CounterpartDetail';
+import { BalanceSummary } from './ui/BalanceSummary';
+import { EmptyState } from './ui/EmptyState';
+import { IconCircle } from './ui/IconCircle';
 
 interface MinhasDividasProps {
   formatCurrency: (v: number) => string;
@@ -47,89 +50,98 @@ export default function MinhasDividas({ formatCurrency }: MinhasDividasProps) {
   }
 
   return (
-    <div className="p-4 max-w-2xl mx-auto">
-      <section className="mb-5 rounded-2xl bg-[var(--fp-navy)] text-white p-5" aria-label="Resumo das dívidas">
-        <p className="text-sm opacity-90">Total que devo</p>
-        <p className="text-3xl font-bold mt-1">{formatCurrency(counterparts.reduce((sum, cp) => sum + Math.max(0, Number(cp.balance) || 0), 0))}</p>
-      </section>
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="text-xl font-bold text-slate-800">Minhas dívidas</h2>
+    <section className="fp-balance-list fp-linked-debts">
+      <header className="fp-view-intro">
+        <h1 className="fp-view-title">Minhas dívidas</h1>
+        <p className="fp-view-lead">Saldos nos cadastros vinculados à sua conta.</p>
+      </header>
+      <BalanceSummary
+        label="Total que devo"
+        amount={formatCurrency(
+          counterparts.reduce((sum, cp) => sum + Math.max(0, Number(cp.balance) || 0), 0),
+        )}
+      />
+      <div className="fp-card-head">
+        <h2 className="fp-view-section-title">Seus vínculos</h2>
         <button
+          type="button"
+          className="fp-btn fp-btn-secondary"
           onClick={() => void reload()}
-          className="min-h-11 inline-flex items-center gap-2 px-3 rounded-lg hover:bg-slate-100 text-slate-700"
           aria-label="Atualizar dívidas"
         >
-          <RefreshCw size={18} /> Atualizar
+          <RefreshCw size={16} strokeWidth={1.5} aria-hidden="true" /> Atualizar
         </button>
       </div>
-
-      {loading && <p className="text-slate-500 text-sm">Carregando…</p>}
-
+      {loading && (
+        <p role="status" className="fp-view-lead">
+          Carregando…
+        </p>
+      )}
       {!loading && counterparts.length === 0 && (
-        <div className="text-center py-12 text-slate-400">
-          <Wallet size={40} className="mx-auto mb-3" />
-          <p>Você ainda não está vinculado como cliente de ninguém.</p>
-          <p className="text-xs mt-2">
-            Quando alguém cadastrar seu telefone ou e-mail, você verá aqui: o saldo (a partir dos
-            lançamentos já aprovados) e as pendências aguardando sua aprovação.
-          </p>
+        <EmptyState
+          icon={Wallet}
+          text="Nenhum vínculo por aqui"
+          description="Quando alguém cadastrar seu telefone ou e-mail, você verá aqui seu saldo e lançamentos aguardando aprovação."
+        />
+      )}
+      {counterparts.length > 0 && (
+        <div className="fp-list">
+          {counterparts.map((counterpart) => {
+            const balance = Number(counterpart.balance);
+            const pending = Number(counterpart.pending_count);
+            const whatsApp = counterpart.owner_phone
+              ? normalizeWhatsAppPhone(counterpart.owner_phone)
+              : null;
+            const status = balance > 0 ? 'Você deve' : balance < 0 ? 'A receber' : 'Em dia';
+            return (
+              <article key={counterpart.customer_id} className="fp-linked-row">
+                <button
+                  type="button"
+                  className="fp-list-row"
+                  onClick={() => setSelected(counterpart)}
+                >
+                  <IconCircle icon={Wallet} />
+                  <span className="fp-list-grow">
+                    <strong>{counterpart.owner_name}</strong>
+                    <span>
+                      {pending > 0
+                        ? `${pending} ${pending === 1 ? 'lançamento aguardando' : 'lançamentos aguardando'} aprovação`
+                        : status}
+                    </span>
+                  </span>
+                  {balance !== 0 && (
+                    <span
+                      className="fp-list-amt"
+                      aria-label={`${status}: ${formatCurrency(Math.abs(balance))}`}
+                    >
+                      {formatCurrency(Math.abs(balance))}
+                    </span>
+                  )}
+                  <ChevronRight
+                    className="fp-chev"
+                    size={16}
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                </button>
+                {whatsApp && (
+                  <a
+                    className="fp-text-link fp-linked-action"
+                    href={`https://wa.me/${whatsApp}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <MessageCircle size={16} strokeWidth={1.5} aria-hidden="true" /> WhatsApp
+                  </a>
+                )}
+                {counterpart.owner_pix_key && (
+                  <p className="fp-linked-pix">Pix para pagamento: {counterpart.owner_pix_key}</p>
+                )}
+              </article>
+            );
+          })}
         </div>
       )}
-
-      <div className="space-y-3">
-        {counterparts.map((cp) => {
-          const balance = Number(cp.balance);
-          const devo = balance > 0;
-          const wa = cp.owner_phone ? normalizeWhatsAppPhone(cp.owner_phone) : null;
-          return (
-            <div
-              key={cp.customer_id}
-              onClick={() => setSelected(cp)}
-              className="bg-white rounded-xl shadow-sm border border-slate-100 p-4 cursor-pointer hover:border-[var(--fp-navy)] transition-colors"
-            >
-              <div className="flex justify-between items-center gap-3">
-                <div>
-                  <p className="font-semibold text-slate-800">{cp.owner_name}</p>
-                  <p
-                    className={`text-lg font-bold mt-1 ${devo ? 'text-red-600' : balance < 0 ? 'text-emerald-600' : 'text-slate-500'}`}
-                  >
-                    {devo
-                      ? `Você deve ${formatCurrency(balance)}`
-                      : balance < 0
-                        ? `A receber ${formatCurrency(-balance)}`
-                        : 'Em dia'}
-                  </p>
-                  {Number(cp.pending_count) > 0 && (
-                    <p className="text-xs text-amber-600 mt-1">
-                      {cp.pending_count} lançamento(s) aguardando sua aprovação
-                    </p>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  {wa && (
-                    <a
-                      href={`https://wa.me/${wa}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(e) => e.stopPropagation()}
-                      className="flex items-center gap-1 text-emerald-600 bg-emerald-50 rounded-lg px-3 py-2 text-sm font-semibold"
-                    >
-                      <MessageCircle size={16} /> WhatsApp
-                    </a>
-                  )}
-                  <ChevronRight size={18} className="text-slate-300" />
-                </div>
-              </div>
-              {cp.owner_pix_key && (
-                <p className="text-xs text-slate-400 mt-2">
-                  PIX para pagamento:{' '}
-                  <span className="font-mono text-slate-600">{cp.owner_pix_key}</span>
-                </p>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
+    </section>
   );
 }
