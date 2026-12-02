@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 describe('cadastro CPF/CNPJ', () => {
   it('valida formato, dígitos e repetições', () => {
     expect(RegistrationDataSchema.safeParse({ personType: 'PF', cpf: '529.982.247-25' }).success).toBe(true);
+    expect(RegistrationDataSchema.safeParse({ personType: 'PF', cpf: '' }).success).toBe(true);
     expect(RegistrationDataSchema.safeParse({ personType: 'PF', cpf: '111.111.111-11' }).success).toBe(false);
     expect(RegistrationDataSchema.safeParse({ personType: 'PF', cpf: '529x98224725' }).success).toBe(false);
     expect(validCnpj('12.ABC.345/01DE-35')).toBe(true);

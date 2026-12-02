@@ -11,7 +11,10 @@ const emptyCompany = (): RegistrationData => ({ personType: 'PJ', cnpj: '', raza
 export type RegistrationErrors = Record<string, string>;
 export function registrationErrors(data: RegistrationData): RegistrationErrors {
   const errors: RegistrationErrors = {};
-  if (data.personType === 'PF') { if (!isValidCpf(data.cpf)) errors.cpf = 'Confira o CPF.'; return errors; }
+  if (data.personType === 'PF') {
+    if (data.cpf.replace(/\D/g, '') && !isValidCpf(data.cpf)) errors.cpf = 'Confira o CPF.';
+    return errors;
+  }
   if (!isValidCnpj(data.cnpj)) errors.cnpj = 'Confira o CNPJ.';
   if (!data.razaoSocial.trim()) errors.razaoSocial = 'Informe a razão social.';
   for (const key of ['cep','rua','numero','complemento','bairro','cidade','uf'] as const) {

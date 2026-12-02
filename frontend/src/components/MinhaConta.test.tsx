@@ -78,6 +78,25 @@ describe('MinhaConta', () => {
     expect(document.querySelector('#account-title')?.textContent).toBe('Minha conta');
   });
 
+  it('aceita CPF vazio na Minha Conta e rejeita CPF inválido', async () => {
+    vi.mocked(updateProfile).mockResolvedValue(true);
+    await mount({ ...baseUser, registrationData: { personType: 'PF', cpf: '' } });
+    expect(document.body.textContent).toContain('CPF (opcional)');
+    const name = document.querySelector<HTMLInputElement>('input[autocomplete="name"]')!;
+    await act(async () => setValue(name, 'João Sem Cpf'));
+    await act(async () => document.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(updateProfile).toHaveBeenCalledWith(expect.objectContaining({
+      registration_data: { personType: 'PF', cpf: '' },
+      full_name: 'João Sem Cpf',
+    }));
+
+    const cpf = document.querySelector<HTMLInputElement>('[data-registration-field="cpf"]')!;
+    await act(async () => setValue(cpf, '111.111.111-11'));
+    await act(async () => document.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(document.body.textContent).toContain('Confira o CPF.');
+    expect(updateProfile).toHaveBeenCalledTimes(1);
+  });
+
   it('mantém telefone e Pix PJ nos dados do titular da conta', async () => {
     vi.mocked(updateProfile).mockResolvedValue(true);
     await mount({

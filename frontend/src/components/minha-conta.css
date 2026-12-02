@@ -1,4 +1,4 @@
-.fp-account { --account-line: var(--fp-line, #e4e8ee); --account-muted: var(--fp-muted, #64748b); max-width: 1120px; margin: 0 auto; padding: 0 0 100px; color: var(--fp-text, #172033); }
+.fp-account { --account-line: var(--fp-line, #e4e8ee); --account-muted: var(--fp-muted, #64748b); max-width: 1120px; margin: 0 auto; padding: 0; color: var(--fp-text, #172033); }
 .fp-account__eyebrow { margin: 0 0 4px !important; color: var(--account-muted) !important; font-size: 12px !important; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .fp-account__grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); align-items: start; gap: 16px; }
 .fp-account__stack { display: grid; gap: 16px; }

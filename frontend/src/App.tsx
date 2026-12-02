@@ -5680,7 +5680,6 @@ const App: React.FC = () => {
                   <div className="fp-registration-width fp-registration-stack">
                     <CustomerRegistrationFields
                       value={registrationData} onChange={setRegistrationData} errors={registrationFieldErrors}
-                      cpfRequired
                       defaultName={isEditCustomerModalOpen
                         ? customers.find(c => c.id === selectedCustomerId)?.name
                         : pendingTransactionAfterCreate ? pendingNewCustomerName : undefined}

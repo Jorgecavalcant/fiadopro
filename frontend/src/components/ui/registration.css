@@ -125,6 +125,21 @@
 }
 body:has(.fp-registration) { background: var(--fp-brand); }
 .fp-registration-main { flex: 1; min-height: 0; overflow: hidden; }
+.fp-registration-main > .fp-content {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+.fp-registration-main > .fp-content > .fp-registration {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
 
 @media (min-width: 1100px) {
   .fp-fullscreen-modal:has(> .fp-registration) { left: calc(var(--sidebar-width) + env(safe-area-inset-left)); }

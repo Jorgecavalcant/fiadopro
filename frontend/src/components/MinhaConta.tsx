@@ -151,7 +151,7 @@ export function MinhaConta({
           <RegistrationHeading id="account-title" title="Minha conta" subtitle="Dados, recebimentos e preferências." />
           <div className="fp-registration-width fp-registration-stack">
             <RegistrationFields
-              value={registrationData} onChange={setRegistrationData} errors={registrationFieldErrors} account cpfRequired
+              value={registrationData} onChange={setRegistrationData} errors={registrationFieldErrors} account
               personalName={nameField}
               personalDetails={<>{emailField}{phoneField()}
                 <label className="fp-registration-field">Endereço
