@@ -1,4 +1,4 @@
-import { RegistrationFields, emptyRegistration, registrationError } from './RegistrationFields';
+import { RegistrationFields, emptyRegistration, registrationErrors, focusRegistrationError } from './RegistrationFields';
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { ArrowRight, ClipboardList, Download, Percent, ShieldAlert, UserRound, Wallet } from 'lucide-react';
 import type { User } from '../types';
@@ -31,6 +31,7 @@ export function MinhaConta({
   }), [user]);
   const [draft, setDraft] = useState<ProfileDraft>(original);
   const [registrationData, setRegistrationData] = useState(user.registrationData ?? emptyRegistration());
+  const [registrationFieldErrors, setRegistrationFieldErrors] = useState<import('./RegistrationFields').RegistrationErrors>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [savedAt, setSavedAt] = useState<Date | null>(null);
@@ -78,11 +79,13 @@ export function MinhaConta({
     else callback();
   };
 
-  const save = async (event?: FormEvent) => {
+  const save = async (event?: FormEvent<HTMLFormElement>) => {
     event?.preventDefault();
     setError('');
-    const registrationIssue = registrationError(registrationData);
-    if (registrationIssue) return setError(registrationIssue);
+    const legacyBlank = !user.registrationData && registrationData.personType === 'PF' && !registrationData.cpf;
+    const fieldErrors = legacyBlank ? {} : registrationErrors(registrationData);
+    setRegistrationFieldErrors(fieldErrors);
+    if (Object.keys(fieldErrors).length) { focusRegistrationError(event?.currentTarget ?? null, fieldErrors); return; }
     if (draft.name.trim().length < 2) return setError('Informe um nome com pelo menos 2 caracteres.');
     if (phoneInvalid) return setError('Confira o DDD e o formato do telefone com 11 dígitos.');
     if (pixInvalid) return setError('Confira sua chave Pix. Ela deve ter ao menos 3 caracteres e não pode conter espaços.');
@@ -90,13 +93,13 @@ export function MinhaConta({
     setSaving(true);
     try {
       const synced = await updateProfile({
-        registration_data: registrationData,
+        registration_data: legacyBlank ? undefined : registrationData,
         full_name: draft.name.trim(), phone: draft.phone?.replace(/\D/g, '') || null,
         address: draft.address?.trim() || null, pix_key: draft.pixKey?.trim() || null,
         default_interest_rate: interest,
       });
       if (!synced) throw new Error('Não foi possível salvar no servidor. Verifique sua conexão e tente novamente.');
-      const updated: User = { ...user, ...draft, registrationData, name: draft.name.trim(), phone: draft.phone?.replace(/\D/g, ''), address: draft.address?.trim(), pixKey: draft.pixKey?.trim(), defaultInterestRate: interest };
+      const updated: User = { ...user, ...draft, registrationData: legacyBlank ? undefined : registrationData, name: draft.name.trim(), phone: draft.phone?.replace(/\D/g, ''), address: draft.address?.trim(), pixKey: draft.pixKey?.trim(), defaultInterestRate: interest };
       setUser(updated);
       setDraft({ ...draft, phone: formatBrazilPhone(draft.phone || '') });
       setSavedAt(new Date());
@@ -119,7 +122,7 @@ export function MinhaConta({
         <div className="fp-account__grid">
           <section className="fp-account__section">
             <div className="fp-account__section-title"><span><UserRound size={18} /></span><div><h2>Dados pessoais</h2><p>Como podemos identificar e contatar você.</p></div></div>
-            <RegistrationFields value={registrationData} onChange={setRegistrationData} />
+            <RegistrationFields value={registrationData} onChange={setRegistrationData} errors={registrationFieldErrors} account />
             <label className="fp-account__field">Nome completo<input autoComplete="name" value={draft.name} onChange={(e) => editDraft({ ...draft, name: e.target.value })} /></label>
             <label className="fp-account__field">E-mail<input value={user.email} readOnly aria-describedby="email-help" /><small id="email-help">Para alterar seu e-mail, fale com o suporte pelo menu Ajuda.</small></label>
             <label className="fp-account__field">Telefone<input inputMode="tel" autoComplete="tel-national" value={draft.phone || ''} onChange={(e) => editDraft({ ...draft, phone: formatBrazilPhone(e.target.value) })} placeholder="(11) 91234-5678" aria-invalid={phoneInvalid} aria-describedby="phone-help" /><small id="phone-help">DDD e celular com 11 dígitos. Ex.: (11) 91234-5678.</small></label>

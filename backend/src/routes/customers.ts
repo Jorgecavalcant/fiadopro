@@ -323,7 +323,6 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
   let body: z.infer<typeof CustomerSchema> | undefined;
   try {
     body = CustomerSchema.parse(req.body);
-    if (req.get('X-Registration-Flow') === '1' && !body.registration_data) throw new ApiError(400, 'Informe os dados de cadastro.', 'VALIDATION_ERROR');
     if (body.phone !== undefined && body.phone !== null && String(body.phone).trim() !== '') {
       const phoneValidation = assertValidBrPhoneOrEmpty(body.phone);
       if (!phoneValidation.ok)
@@ -442,7 +441,6 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
   let emailForDup: string | null | undefined;
   try {
     const body = CustomerSchema.partial().omit({ id: true }).parse(req.body);
-    if (req.get('X-Registration-Flow') === '1' && !body.registration_data) throw new ApiError(400, 'Informe os dados de cadastro.', 'VALIDATION_ERROR');
     if (body.phone !== undefined && body.phone !== null && String(body.phone).trim() !== '') {
       const phoneValidation = assertValidBrPhoneOrEmpty(body.phone);
       if (!phoneValidation.ok)

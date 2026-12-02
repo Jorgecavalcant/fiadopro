@@ -1,6 +1,6 @@
 export type RegistrationData =
   | { personType: 'PF'; cpf: string }
-  | { personType: 'PJ'; cnpj: string; razaoSocial: string; nomeFantasia: string; cnae: string; atividade: string; endereco: { cep: string; rua: string; numero: string; complemento: string; bairro: string; cidade: string; uf: string }; socio: { nome: string; cpf: string } };
+  | { personType: 'PJ'; cnpj: string; razaoSocial: string; nomeFantasia: string; cnae: string; atividade: string; endereco: { cep: string; rua: string; numero: string; complemento: string; bairro: string; cidade: string; uf: string }; socio: { nome: string; cpf: string; email?: string }; outrosSocios?: string[] };
 
 export type TransactionType = 'DEBT' | 'PAYMENT' | 'REFUND' | 'ABATIMENTO';
 export type TransactionStatus = 'CONFIRMED' | 'PENDING' | 'REJECTED' | 'CANCELLED';

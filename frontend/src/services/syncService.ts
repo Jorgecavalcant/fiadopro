@@ -784,7 +784,7 @@ export async function saveCustomerToServer(
     const res = await fetch(`${API_URL}${path}`, {
       method,
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json', 'X-Registration-Flow': '1' },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
     let data: {
@@ -920,5 +920,5 @@ export interface ProfileUpdateInput {
  * cadastre você certinho pelo telefone.
  */
 export async function updateProfile(input: ProfileUpdateInput): Promise<boolean> {
-  return (await jsonFetch('/users/me', { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Registration-Flow': '1' }, body: JSON.stringify(input) })) !== null;
+  return (await jsonFetch('/users/me', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) })) !== null;
 }

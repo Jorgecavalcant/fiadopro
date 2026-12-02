@@ -38,7 +38,6 @@ const UpdateProfileSchema = z.object({
 router.patch('/me', requireAuth, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const body = UpdateProfileSchema.parse(req.body);
-    if (req.get('X-Registration-Flow') === '1' && !body.registration_data) throw new ApiError(400, 'Informe os dados de cadastro.', 'VALIDATION_ERROR');
     if (body.phone !== undefined) {
       if (!isValidProfileMobile(body.phone))
         return next(new ApiError(400, 'Informe um celular válido com DDD no formato (DD) 9XXXX-XXXX.', 'VALIDATION_ERROR'));

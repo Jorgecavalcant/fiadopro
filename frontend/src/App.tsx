@@ -1,4 +1,4 @@
-import { RegistrationFields, emptyRegistration, registrationError } from './components/RegistrationFields';
+import { RegistrationFields, emptyRegistration, registrationErrors, focusRegistrationError } from './components/RegistrationFields';
 import React, { useState, useEffect, useMemo, useCallback, useRef, useReducer } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -3292,6 +3292,7 @@ const App: React.FC = () => {
   }>(null);
   const [customerFormWarning, setCustomerFormWarning] = useState('');
   const [registrationData, setRegistrationData] = useState<import('./types').RegistrationData>(emptyRegistration);
+  const [registrationFieldErrors, setRegistrationFieldErrors] = useState<import('./components/RegistrationFields').RegistrationErrors>({});
   const [duplicateCustomer, setDuplicateCustomer] = useState<{
     id: string;
     message: string;
@@ -5534,8 +5535,10 @@ const App: React.FC = () => {
                         return;
                       }
                       setCustomerNameError('');
-                      const registrationIssue = registrationError(registrationData);
-                      if (registrationIssue) { setCustomerFormWarning(registrationIssue); return; }
+                      const legacyBlank = isEditCustomerModalOpen && !customers.find(c => c.id === selectedCustomerId)?.registrationData && registrationData.personType === 'PF' && !registrationData.cpf;
+                      const fieldErrors = legacyBlank ? {} : registrationErrors(registrationData);
+                      setRegistrationFieldErrors(fieldErrors);
+                      if (Object.keys(fieldErrors).length) { focusRegistrationError(e.currentTarget, fieldErrors); return; }
                       savingCustomerRef.current = true;
                       setSavingCustomer(true);
                       try {
@@ -5549,7 +5552,7 @@ const App: React.FC = () => {
                         const phone =
                           previousPhone.replace(/\D/g, '') === typedDigits ? previousPhone : typedDigits;
                         const cData = {
-                          registrationData,
+                          registrationData: legacyBlank ? undefined : registrationData,
                           name,
                           phone,
                           email: fd.get('email') as string,
@@ -5682,7 +5685,7 @@ const App: React.FC = () => {
                     }}
                     id="customer-entry" className="fp-entry fp-customer-form"
                   >
-                    <RegistrationFields value={registrationData} onChange={setRegistrationData} />
+                    <RegistrationFields value={registrationData} onChange={setRegistrationData} errors={registrationFieldErrors} />
                     {[
                       {
                         title: 'Dados do cliente',
