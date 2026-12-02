@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { remainingDebtCents } from '../utils/pixCharge';
+import { getStablePixChargeId, remainingDebtCents, stablePixChargeId } from '../utils/pixCharge';
 import type { Transaction } from '../types';
 
 const debt: Transaction = {
@@ -23,5 +23,38 @@ describe('remainingDebtCents', () => {
       { ...debt, id: 'deleted', type: 'PAYMENT', amount: 100, deletedAt: Date.now(), appliesToTransactionId: debt.id },
     ];
     expect(remainingDebtCents(debt, payments)).toBe(0);
+  });
+
+  it('uses reconciled installment balance including legacy group payments', () => {
+    const installment: Transaction = { ...debt, installmentGroupId: 'group-1', installmentNumber: 1 };
+    const transactions: Transaction[] = [
+      installment,
+      { ...debt, id: 'group-payment', type: 'PAYMENT', amount: 40, installmentGroupId: 'group-1' },
+    ];
+    expect(remainingDebtCents(installment, transactions)).toBe(6000);
+  });
+
+  it('allocates a new stable ID when the previous receipt was cancelled', () => {
+    const key = 'pix-charge';
+    const previousId = '123e4567-e89b-12d3-a456-426614174000';
+    const nextId = '123e4567-e89b-12d3-a456-426614174001';
+    const values = new Map([[key, previousId]]);
+    const storage = {
+      getItem: (item: string) => values.get(item) ?? null,
+      setItem: (item: string, value: string) => { values.set(item, value); },
+    };
+    const cancelled: Transaction = { ...debt, id: previousId, type: 'PAYMENT', status: 'CANCELLED' };
+    expect(stablePixChargeId(key, [cancelled], storage, () => nextId)).toBe(nextId);
+    expect(values.get(key)).toBe(nextId);
+  });
+
+  it('keeps one charge ID for the open flow if storage is unavailable', () => {
+    const ref = { current: { key: '', id: '' } };
+    const ids = ['123e4567-e89b-12d3-a456-426614174000', '123e4567-e89b-12d3-a456-426614174001'];
+    const createId = () => ids.shift()!;
+    const first = getStablePixChargeId(ref, 'same-charge', [], null, createId);
+    const nextRender = getStablePixChargeId(ref, 'same-charge', [{ ...debt, id: 'unrelated' }], null, createId);
+    expect(nextRender).toBe(first);
+    expect(ids).toHaveLength(1);
   });
 });

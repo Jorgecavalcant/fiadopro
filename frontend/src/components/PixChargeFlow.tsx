@@ -4,22 +4,13 @@ import { ArrowLeft, Check, Copy, ExternalLink, QrCode, ShieldAlert, X } from 'lu
 import type { Customer, Transaction, User } from '../types';
 import { getPixSettings } from '../services/pix';
 import { buildPixPayload, buildPixWhatsAppMessage, pixTxidFromChargeId, type PixSettings } from '../utils/pix';
-import { remainingDebtCents } from '../utils/pixCharge';
+import { getStablePixChargeId, remainingDebtCents } from '../utils/pixCharge';
 import { encodePixQr, pixQrQuietZonePx } from '../utils/pixQr';
+import { buildWhatsAppUrl } from '../utils/credit';
 import './pix.css';
 
 const chargeStorageKey = (userId: string, customerId: string, debtId: string, cents: number) =>
   `fiadopro.pix-charge:${userId}:${customerId}:${debtId}:${cents}`;
-
-function stableChargeId(key: string) {
-  try {
-    const stored = localStorage.getItem(key);
-    if (stored && /^[0-9a-f-]{36}$/i.test(stored)) return stored;
-  } catch { /* storage may be unavailable in a restricted webview */ }
-  const id = crypto.randomUUID();
-  try { localStorage.setItem(key, id); } catch { /* keep this charge usable for the current session */ }
-  return id;
-}
 
 export default function PixChargeFlow({
   user, customer, debt, transactions, onClose, onGoAccount, onReceive,
@@ -36,10 +27,12 @@ export default function PixChargeFlow({
   const [done, setDone] = useState(false);
   const [confirmStep, setConfirmStep] = useState(false);
   const dialogRef = useRef<HTMLElement>(null);
+  const chargeRef = useRef<{ key: string; id: string }>({ key: '', id: '' });
   const reduceMotion = useReducedMotion();
   const cents = remainingDebtCents(debt, transactions);
   const amount = useMemo(() => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), [cents]);
-  const chargeId = useMemo(() => stableChargeId(chargeStorageKey(user.id, customer.id, debt.id, cents)), [user.id, customer.id, debt.id, cents]);
+  const chargeKey = chargeStorageKey(user.id, customer.id, debt.id, cents);
+  const chargeId = useMemo(() => getStablePixChargeId(chargeRef, chargeKey, transactions), [chargeKey, transactions]);
   const txid = useMemo(() => pixTxidFromChargeId(chargeId), [chargeId]);
   const payload = useMemo(() => settings && cents > 0 ? buildPixPayload({ settings, amountCents: cents, txid }) : '', [settings, cents, txid]);
   const matrix = useMemo(() => payload ? encodePixQr(payload) : [], [payload]);
@@ -101,7 +94,7 @@ export default function PixChargeFlow({
     try { localStorage.setItem(`${chargeStorageKey(user.id, customer.id, debt.id, cents)}:received`, '1'); } catch { /* the queued transaction remains the source of truth */ }
   };
 
-  const whatsappUrl = `https://wa.me/${(customer.phone || '').replace(/\D/g, '')}?text=${encodeURIComponent(buildPixWhatsAppMessage(customer.name, payload))}`;
+  const whatsappUrl = buildWhatsAppUrl(customer.phone || '', buildPixWhatsAppMessage(customer.name, payload));
 
   return <motion.div className="fp-pix-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }} initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }} transition={{ duration: reduceMotion ? 0.12 : 0.2, ease: 'easeOut' }}>
     <section ref={dialogRef} className="fp-pix-sheet" role="dialog" aria-modal="true" aria-labelledby="pix-charge-title" tabIndex={-1}>
