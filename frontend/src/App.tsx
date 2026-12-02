@@ -1,3 +1,4 @@
+import { RegistrationFields, emptyRegistration, registrationError } from './components/RegistrationFields';
 import React, { useState, useEffect, useMemo, useCallback, useRef, useReducer } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -3290,6 +3291,7 @@ const App: React.FC = () => {
     idToken?: string;
   }>(null);
   const [customerFormWarning, setCustomerFormWarning] = useState('');
+  const [registrationData, setRegistrationData] = useState<import('./types').RegistrationData>(emptyRegistration);
   const [duplicateCustomer, setDuplicateCustomer] = useState<{
     id: string;
     message: string;
@@ -3370,6 +3372,10 @@ const App: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
   const [isEditCustomerModalOpen, setIsEditCustomerModalOpen] = useState(false);
+  useEffect(() => {
+    if (isCustomerModalOpen || isEditCustomerModalOpen) setRegistrationData((isEditCustomerModalOpen ? customers.find(c => c.id === selectedCustomerId)?.registrationData : undefined) ?? emptyRegistration());
+  }, [isCustomerModalOpen, isEditCustomerModalOpen, selectedCustomerId]);
+
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
   const [dueDateInput, setDueDateInput] = useState('');
   const [isEventModalOpen, setIsEventModalOpen] = useState(false);
@@ -5528,6 +5534,8 @@ const App: React.FC = () => {
                         return;
                       }
                       setCustomerNameError('');
+                      const registrationIssue = registrationError(registrationData);
+                      if (registrationIssue) { setCustomerFormWarning(registrationIssue); return; }
                       savingCustomerRef.current = true;
                       setSavingCustomer(true);
                       try {
@@ -5541,6 +5549,7 @@ const App: React.FC = () => {
                         const phone =
                           previousPhone.replace(/\D/g, '') === typedDigits ? previousPhone : typedDigits;
                         const cData = {
+                          registrationData,
                           name,
                           phone,
                           email: fd.get('email') as string,
@@ -5673,6 +5682,7 @@ const App: React.FC = () => {
                     }}
                     id="customer-entry" className="fp-entry fp-customer-form"
                   >
+                    <RegistrationFields value={registrationData} onChange={setRegistrationData} />
                     {[
                       {
                         title: 'Dados do cliente',
