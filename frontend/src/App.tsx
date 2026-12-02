@@ -5532,6 +5532,7 @@ const App: React.FC = () => {
                       const nameError = validateCustomerName(name);
                       if (nameError) {
                         setCustomerNameError(nameError);
+                        e.currentTarget.querySelector<HTMLInputElement>('[name="name"]')?.focus();
                         return;
                       }
                       setCustomerNameError('');

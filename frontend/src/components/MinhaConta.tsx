@@ -118,7 +118,7 @@ export function MinhaConta({
       </header>
       {error && <div className="fp-account__error" role="alert" aria-live="assertive">{error}</div>}
       {savedAt && <p className="fp-account__saved" role="status" aria-live="polite">Salvo · {savedAt.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</p>}
-      <form onSubmit={save}>
+      <form noValidate onSubmit={save}>
         <div className="fp-account__grid">
           <section className="fp-account__section">
             <div className="fp-account__section-title"><span><UserRound size={18} /></span><div><h2>Dados pessoais</h2><p>Como podemos identificar e contatar você.</p></div></div>
