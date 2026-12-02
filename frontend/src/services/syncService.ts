@@ -265,9 +265,18 @@ function readServerDataEpoch(me: Record<string, unknown> | null): string | null 
 export async function bootstrapSync(
   localCustomers: Customer[],
   localTransactions: Transaction[],
+  mayContinue: () => boolean = () => true,
 ): Promise<BootstrapResult> {
+  const cancelledResult = (): BootstrapResult => ({
+    customers: localCustomers,
+    transactions: localTransactions,
+    online: false,
+    cacheReset: false,
+  });
+  if (!mayContinue()) return cancelledResult();
   // 0. Epoch do servidor — reset de dados em produção invalida o cache local
   const me = await jsonFetch('/auth/me');
+  if (!mayContinue()) return cancelledResult();
   const serverEpoch = readServerDataEpoch(me);
   const localEpoch = localStorage.getItem(DATA_EPOCH_KEY);
   const epochMismatch = Boolean(serverEpoch && serverEpoch !== localEpoch);
@@ -292,6 +301,7 @@ export async function bootstrapSync(
     !localStorage.getItem(MIGRATED_FLAG) &&
     (workingCustomers.length > 0 || workingTransactions.length > 0)
   ) {
+    if (!mayContinue()) return cancelledResult();
     const imported = await jsonFetch('/sync/import', {
       method: 'POST',
       body: JSON.stringify({
@@ -327,6 +337,7 @@ export async function bootstrapSync(
         })),
       }),
     });
+    if (!mayContinue()) return cancelledResult();
     if (imported) {
       localStorage.setItem(MIGRATED_FLAG, '1');
       const held = imported.creditConfirmationRequired;
@@ -337,10 +348,12 @@ export async function bootstrapSync(
   }
 
   // 2. Pull do servidor (fonte de verdade)
+  if (!mayContinue()) return cancelledResult();
   const [customersData, transactionsData] = await Promise.all([
     jsonFetch('/customers'),
     jsonFetch('/transactions'),
   ]);
+  if (!mayContinue()) return cancelledResult();
   if (!customersData || !transactionsData) {
     return {
       customers: workingCustomers,
