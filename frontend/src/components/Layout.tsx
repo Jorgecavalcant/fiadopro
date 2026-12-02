@@ -60,7 +60,13 @@ function activeNav(view: AppView): AppView {
     return AppView.CUSTOMERS;
   if (view === AppView.STATEMENT) return AppView.STATEMENT;
   if (view === AppView.SPLIT_BILL) return AppView.SPLIT_BILL;
-  if (view === AppView.DASHBOARD) return AppView.DASHBOARD;
+  if (
+    view === AppView.DASHBOARD ||
+    view === AppView.RECEIVABLES_LIST ||
+    view === AppView.RECEIVED_LIST ||
+    view === AppView.OVERDUE_LIST
+  )
+    return AppView.DASHBOARD;
   return AppView.MENU;
 }
 
@@ -86,19 +92,29 @@ const Layout = ({
   const current = activeNav(activeView);
   const item = SIDE_NAV.find((entry) => entry.id === current);
   const title = getViewTitle(activeView, language) ?? (item ? t[item.labelKey] : t.menu);
+  const internal =
+    activeView === AppView.CUSTOMER_DETAIL ||
+    activeView === AppView.TRANSACTION_DETAIL ||
+    activeView === AppView.EVENT_DETAIL;
   const hasHeading =
     activeView === AppView.DASHBOARD ||
     activeView === AppView.CUSTOMERS ||
     activeView === AppView.STATEMENT ||
+    activeView === AppView.SPLIT_BILL ||
     activeView === AppView.MENU ||
     activeView === AppView.PROFILE ||
     activeView === AppView.NOTIFICATIONS ||
+    activeView === AppView.INBOX ||
+    activeView === AppView.RECEIVABLES_LIST ||
+    activeView === AppView.RECEIVED_LIST ||
+    activeView === AppView.OVERDUE_LIST ||
+    activeView === AppView.TO_PAY ||
     activeView === AppView.CUSTOMER_DETAIL ||
     activeView === AppView.TRANSACTION_DETAIL ||
     activeView === AppView.EVENT_DETAIL;
 
   return (
-    <div className="fp-shell" data-view={activeView}>
+    <div className="fp-shell">
       <aside className="fp-side">
         <p className="fp-brand">Fiado Pro</p>
         {SIDE_NAV.map((entry) => {
@@ -129,16 +145,18 @@ const Layout = ({
         )}
       </aside>
       <div className="fp-main">
-        <div className="fp-top">
-          <AppHeader
-            initial={user?.name?.trim()}
-            language={language}
-            notificationCount={notificationCount}
-            onLanguage={() => setLanguage(language === 'pt-BR' ? 'en' : 'pt-BR')}
-            onAvatar={() => setActiveView(AppView.PROFILE)}
-            onNotifications={() => setActiveView(AppView.NOTIFICATIONS)}
-          />
-        </div>
+        {!internal && (
+          <div className="fp-top">
+            <AppHeader
+              initial={user?.name?.trim()}
+              language={language}
+              notificationCount={notificationCount}
+              onLanguage={() => setLanguage(language === 'pt-BR' ? 'en' : 'pt-BR')}
+              onAvatar={() => setActiveView(AppView.PROFILE)}
+              onNotifications={() => setActiveView(AppView.NOTIFICATIONS)}
+            />
+          </div>
+        )}
         <main className="fp-scroll" ref={scrollRef}>
           <div className="fp-content">
             {!hasHeading && <h1 className="fp-view-title">{title}</h1>}
@@ -152,7 +170,7 @@ const Layout = ({
       >
         {MOBILE_NAV.map((entry) => {
           const Icon = entry.icon;
-          const on = entry.id === current;
+          const on = entry.id === (current === AppView.SPLIT_BILL ? AppView.MENU : current);
           return (
             <Fragment key={entry.id}>
               {entry.id === AppView.STATEMENT && onQuickAdd && (
@@ -176,7 +194,9 @@ const Layout = ({
                 aria-current={on ? 'page' : undefined}
                 onClick={() => setActiveView(entry.id)}
               >
-                <Icon size={21} strokeWidth={1.5} />
+                <span aria-hidden="true">
+                  <Icon size={21} strokeWidth={1.5} />
+                </span>
                 {entry.id === AppView.MENU && language === 'pt-BR' ? 'Mais' : t[entry.labelKey]}
               </button>
             </Fragment>
