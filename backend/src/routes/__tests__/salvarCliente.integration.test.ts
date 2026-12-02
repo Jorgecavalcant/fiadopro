@@ -129,6 +129,7 @@ beforeAll(async () => {
   await applyFile('006_billing.sql');
   await applyFile('013_plan_model.sql');
   await applyFile('026_customer_active_status.sql');
+  await applyFile('027_registration_data.sql');
 
   await query(
     `INSERT INTO users (id, email, full_name, phone, role, is_active)
@@ -184,6 +185,21 @@ describe('medição do POST /api/customers com 20 clientes', () => {
     const body = await res.json() as { error?: { code?: string } };
     expect(res.status).toBe(400);
     expect(body.error?.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('exige documento no fluxo novo e preserva chamadas legadas', async () => {
+    const res = await fetch(`${baseUrl}/api/customers`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: `fiado_token=${token}`,
+        'X-Registration-Flow': 'v1',
+      },
+      body: JSON.stringify({ name: 'Cadastro novo', phone: '11971000999' }),
+    });
+    const body = await res.json() as { error?: { code?: string } };
+    expect(res.status).toBe(400);
+    expect(body.error?.code).toBe('REGISTRATION_REQUIRED');
   });
 
   it('mede o tempo do POST e o plano das consultas', async () => {

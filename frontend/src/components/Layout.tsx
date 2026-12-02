@@ -93,6 +93,8 @@ const Layout = ({
     event.currentTarget.focus({ preventScroll: true });
     onQuickAdd?.();
   };
+  const isHome = activeView === AppView.DASHBOARD;
+  const isRegistration = activeView === AppView.PROFILE;
   const quickAddLabel = language === 'pt-BR' ? 'Acesso rápido' : 'Quick actions';
   const current = activeNav(activeView);
   const item = SIDE_NAV.find((entry) => entry.id === current);
@@ -125,7 +127,7 @@ const Layout = ({
     activeView === AppView.EVENT_DETAIL;
 
   return (
-    <div className="fp-shell">
+    <div className={isHome ? 'fp-shell fp-shell--home' : isRegistration ? 'fp-shell fp-shell--registration' : 'fp-shell'}>
       <aside className="fp-side">
         <p className="fp-brand">Fiado Pro</p>
         {SIDE_NAV.map((entry) => {
@@ -156,7 +158,7 @@ const Layout = ({
         )}
       </aside>
       <div className="fp-main">
-        {!internal && (
+        {!internal && !isRegistration && (
           <div className="fp-top">
             <AppHeader
               initial={user?.name?.trim()}
@@ -168,14 +170,15 @@ const Layout = ({
             />
           </div>
         )}
-        <main className="fp-scroll" ref={scrollRef}>
+        <main className={isRegistration ? 'fp-registration-main' : 'fp-scroll'} ref={scrollRef}>
           <div className="fp-content">
-            {!hasHeading && <h1 className="fp-view-title">{title}</h1>}
+            {!hasHeading && !isRegistration && <h1 className="fp-view-title">{title}</h1>}
             {children}
           </div>
         </main>
       </div>
       <nav
+        hidden={isRegistration}
         className={onQuickAdd ? 'fp-tabbar fp-tabbar--with-add' : 'fp-tabbar'}
         aria-label={language === 'pt-BR' ? 'Navegação principal' : 'Main navigation'}
       >

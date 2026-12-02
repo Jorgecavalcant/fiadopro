@@ -1,3 +1,4 @@
+import { emptyRegistration, registrationErrors, focusRegistrationError } from './components/RegistrationFields';
 import React, { useState, useEffect, useMemo, useCallback, useRef, useReducer } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -56,6 +57,8 @@ import { adminPanelFor } from './utils/adminAccess';
 import FullScreenModal, { closeTopFullscreenModal } from './components/FullScreenModal';
 import { showQuickActions } from './utils/quickActions';
 import { QuickEntrySheet } from './components/QuickEntrySheet';
+import { CustomerRegistrationFields } from './components/CustomerRegistrationFields';
+import { RegistrationBack, RegistrationDock, RegistrationHeading } from './components/ui/RegistrationLayout';
 import { requestAccountDeletion, requestImmediateAccountDeletion } from './utils/deleteAccountFlow';
 import {
   getFinancialAdvice,
@@ -3290,6 +3293,8 @@ const App: React.FC = () => {
     idToken?: string;
   }>(null);
   const [customerFormWarning, setCustomerFormWarning] = useState('');
+  const [registrationData, setRegistrationData] = useState<import('./types').RegistrationData>(emptyRegistration);
+  const [registrationFieldErrors, setRegistrationFieldErrors] = useState<import('./components/RegistrationFields').RegistrationErrors>({});
   const [duplicateCustomer, setDuplicateCustomer] = useState<{
     id: string;
     message: string;
@@ -3370,6 +3375,10 @@ const App: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
   const [isEditCustomerModalOpen, setIsEditCustomerModalOpen] = useState(false);
+  useEffect(() => {
+    if (isCustomerModalOpen || isEditCustomerModalOpen) setRegistrationData((isEditCustomerModalOpen ? customers.find(c => c.id === selectedCustomerId)?.registrationData : undefined) ?? emptyRegistration());
+  }, [isCustomerModalOpen, isEditCustomerModalOpen, selectedCustomerId]);
+
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
   const [dueDateInput, setDueDateInput] = useState('');
   const [isEventModalOpen, setIsEventModalOpen] = useState(false);
@@ -5496,26 +5505,11 @@ const App: React.FC = () => {
         )}
 
         {(isCustomerModalOpen || isEditCustomerModalOpen) && (
-          <FullScreenModal variant="form" label={isEditCustomerModalOpen ? t.editCustomer : t.addNewCustomer} onClose={() => { setDuplicateCustomer(null); setCustomerFormWarning(''); setIsCustomerModalOpen(false); setIsEditCustomerModalOpen(false); setPendingTransactionAfterCreate(false); setPendingNewCustomerName(''); }}>
-            <div className="fp-entry-page" data-variant="customer">
-              <PageHeader
-                title=""
-                backLabel={t.customers}
-                onBack={() => {
-                  setDuplicateCustomer(null);
-                  setCustomerFormWarning('');
-                  setIsCustomerModalOpen(false);
-                  setIsEditCustomerModalOpen(false);
-                  setPendingTransactionAfterCreate(false);
-                  setPendingNewCustomerName('');
-                }}
-              />
-              <div className="fp-entry-scroll">
-                <header className="fp-entry-heading">
-                  <h1 className="fp-view-title">{isEditCustomerModalOpen ? t.editCustomer : t.addNewCustomer}</h1>
-                </header>
-                <div className="fp-entry-content">
-                  <form
+          <FullScreenModal onClose={() => { setDuplicateCustomer(null); setCustomerFormWarning(''); setIsCustomerModalOpen(false); setIsEditCustomerModalOpen(false); setPendingTransactionAfterCreate(false); setPendingNewCustomerName(''); }}>
+            <div className="fp-registration" role="dialog" aria-modal="true" aria-labelledby="customer-registration-title">
+              <RegistrationBack label={(isEditCustomerModalOpen && customers.find(c => c.id === selectedCustomerId)?.name) || t.customers}
+                onBack={() => { setDuplicateCustomer(null); setCustomerFormWarning(''); setIsCustomerModalOpen(false); setIsEditCustomerModalOpen(false); setPendingTransactionAfterCreate(false); setPendingNewCustomerName(''); }} />
+              <form
                     noValidate
                     onSubmit={async (e) => {
                       e.preventDefault();
@@ -5525,9 +5519,13 @@ const App: React.FC = () => {
                       const nameError = validateCustomerName(name);
                       if (nameError) {
                         setCustomerNameError(nameError);
+                        e.currentTarget.querySelector<HTMLInputElement>('[name="name"]')?.focus();
                         return;
                       }
                       setCustomerNameError('');
+                      const fieldErrors = registrationErrors(registrationData);
+                      setRegistrationFieldErrors(fieldErrors);
+                      if (Object.keys(fieldErrors).length) { focusRegistrationError(e.currentTarget, fieldErrors); return; }
                       savingCustomerRef.current = true;
                       setSavingCustomer(true);
                       try {
@@ -5541,6 +5539,7 @@ const App: React.FC = () => {
                         const phone =
                           previousPhone.replace(/\D/g, '') === typedDigits ? previousPhone : typedDigits;
                         const cData = {
+                          registrationData,
                           name,
                           phone,
                           email: fd.get('email') as string,
@@ -5599,6 +5598,7 @@ const App: React.FC = () => {
                           const saved = await saveCustomerToServer(
                             draft,
                             editing && Boolean(existing),
+                            true,
                           );
                           if (saved && saved !== 'offline') {
                             if (
@@ -5671,96 +5671,28 @@ const App: React.FC = () => {
                         setSavingCustomer(false);
                       }
                     }}
-                    id="customer-entry" className="fp-entry fp-customer-form"
-                  >
-                    {[
-                      {
-                        title: 'Dados do cliente',
-                        fields: [
-                          {
-                            label: t.fullName,
-                            name: 'name',
-                            type: 'text',
-                            defaultValue: isEditCustomerModalOpen
-                              ? customers.find((c) => c.id === selectedCustomerId)?.name
-                              : pendingTransactionAfterCreate
-                                ? pendingNewCustomerName
-                                : '',
-                            placeholder: 'Nome completo',
-                            autoFocus: true,
-                            help: 'Como você chama este cliente.',
-                          },
-                          {
-                            label: t.phoneNumber,
-                            name: 'phone',
-                            type: 'tel',
-                            defaultValue: isEditCustomerModalOpen
-                              ? formatPhoneDisplay(customers.find((c) => c.id === selectedCustomerId)?.phone)
-                              : '',
-                            placeholder: '(00) 00000-0000',
-                            autoFocus: false,
-                            help: 'Com DDD, para não perder o cadastro.',
-                          },
-                        ],
-                      },
-                      {
-                        title: 'Contato e Pix',
-                        fields: [
-                          {
-                            label: t.email,
-                            name: 'email',
-                            type: 'email',
-                            defaultValue: isEditCustomerModalOpen
-                              ? customers.find((c) => c.id === selectedCustomerId)?.email
-                              : '',
-                            placeholder: 'email@exemplo.com',
-                            autoFocus: false,
-                            help: 'Opcional.',
-                          },
-                          {
-                            label: t.pixKeyLabel,
-                            name: 'pixKey',
-                            type: 'text',
-                            defaultValue: isEditCustomerModalOpen
-                              ? customers.find((c) => c.id === selectedCustomerId)?.pixKey
-                              : '',
-                            placeholder: t.pixKeyPlaceholder,
-                            autoFocus: false,
-                            help: 'Opcional.',
-                          },
-                        ],
-                      },
-                    ].map((section) => (
-                      <div key={section.title} className="fp-form-card">
-                        <h2>{section.title}</h2>
-                        {section.fields.map((field) => (
-                          <label key={field.name} className="fp-field">
-                            {field.label}
-                            <input
-                              name={field.name}
-                              aria-label={field.label}
-                              onInput={() => {
-                                if (field.name === 'name') setCustomerNameError('');
-                              }}
-                              type={field.type}
-                              defaultValue={field.defaultValue || ''}
-                              placeholder={field.placeholder}
-                              autoFocus={field.autoFocus}
-                            />
-                            <small>{field.help}</small>
-                            {field.name === 'name' && customerNameError ? (
-                              <p role="alert" style={{ color: '#DC2626', fontWeight: 700, marginTop: 8 }}>
-                                {customerNameError}
-                              </p>
-                            ) : null}
-                          </label>
-                        ))}
-                      </div>
-                    ))}
+                className="fp-registration-form"
+              >
+                <div className="fp-registration-scroll">
+                  <RegistrationHeading id="customer-registration-title"
+                    title={isEditCustomerModalOpen ? t.editCustomer : t.addNewCustomer}
+                    subtitle="Escolha o tipo de cadastro." />
+                  <div className="fp-registration-width fp-registration-stack">
+                    <CustomerRegistrationFields
+                      value={registrationData} onChange={setRegistrationData} errors={registrationFieldErrors}
+                      cpfRequired
+                      defaultName={isEditCustomerModalOpen
+                        ? customers.find(c => c.id === selectedCustomerId)?.name
+                        : pendingTransactionAfterCreate ? pendingNewCustomerName : undefined}
+                      defaultPhone={isEditCustomerModalOpen ? formatPhoneDisplay(customers.find(c => c.id === selectedCustomerId)?.phone) : undefined}
+                      defaultEmail={isEditCustomerModalOpen ? customers.find(c => c.id === selectedCustomerId)?.email : undefined}
+                      defaultPix={isEditCustomerModalOpen ? customers.find(c => c.id === selectedCustomerId)?.pixKey : undefined}
+                      nameLabel={t.fullName} nameError={customerNameError} clearNameError={() => setCustomerNameError('')}
+                    />
                     {customerFormWarning && (
                       <p
                         role="alert"
-                        style={{ color: '#b45309', fontWeight: 700, marginBottom: 12 }}
+                        className="fp-registration-notice" data-tone="error"
                       >
                         {customerFormWarning}
                       </p>
@@ -5771,17 +5703,13 @@ const App: React.FC = () => {
                         onOpen={() => openExistingCustomer(duplicateCustomer.id)}
                       />
                     )}
-                  </form>
+                  </div>
                 </div>
-              </div>
-              <footer className="fp-entry-dock">
-                <SaveButton
-                  form="customer-entry"
-                  className="fp-btn fp-btn-primary fp-btn-block"
-                  saving={savingCustomer}
-                  label={isEditCustomerModalOpen ? 'Salvar alterações' : 'Salvar cliente'}
-                />
-              </footer>
+                <RegistrationDock>
+                  <SaveButton className="fp-btn fp-btn-primary" saving={savingCustomer}
+                    label={isEditCustomerModalOpen ? 'Salvar alterações' : 'Salvar cliente'} />
+                </RegistrationDock>
+              </form>
             </div>
           </FullScreenModal>
         )}

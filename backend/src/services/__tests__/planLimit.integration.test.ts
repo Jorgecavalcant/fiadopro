@@ -72,6 +72,7 @@ async function createCustomersSchema() {
   );
   await query(`
     CREATE TABLE users (
+      registration_data JSONB,
       id UUID PRIMARY KEY,
       email TEXT NOT NULL UNIQUE,
       full_name TEXT,
@@ -85,6 +86,7 @@ async function createCustomersSchema() {
   `);
   await query(`
     CREATE TABLE customers (
+      registration_data JSONB,
       id UUID PRIMARY KEY,
       owner_user_id UUID NOT NULL REFERENCES users(id),
       linked_user_id UUID,

@@ -12,6 +12,7 @@ import {
   confirmImmediateDeletion,
   purgeUserDataNow,
 } from '../services/accountPurge.js';
+import { RegistrationDataSchema } from '../domain/registrationData.js';
 import { isLastActiveAdmin, LAST_ADMIN_DELETE_MESSAGE } from '../services/lastAdmin.js';
 
 const router = Router();
@@ -24,6 +25,7 @@ function isValidProfileMobile(phone: string | null | undefined) {
 }
 
 const UpdateProfileSchema = z.object({
+  registration_data: RegistrationDataSchema.optional(),
   full_name: z.string().trim().min(2).max(100).optional(),
   phone: z.string().max(30).optional().nullable(),
   address: z.string().trim().max(300).optional().nullable(),
@@ -36,6 +38,8 @@ const UpdateProfileSchema = z.object({
 router.patch('/me', requireAuth, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const body = UpdateProfileSchema.parse(req.body);
+    if (req.headers?.['x-registration-flow'] === 'v1' && !body.registration_data)
+      return next(new ApiError(400, 'Informe os dados cadastrais obrigatórios.', 'REGISTRATION_REQUIRED'));
     if (body.phone !== undefined) {
       if (!isValidProfileMobile(body.phone))
         return next(new ApiError(400, 'Informe um celular válido com DDD no formato (DD) 9XXXX-XXXX.', 'VALIDATION_ERROR'));
@@ -48,14 +52,14 @@ router.patch('/me', requireAuth, async (req: AuthRequest, res: Response, next: N
     if (fields.length === 0)
       return next(new ApiError(400, 'Nenhum campo para atualizar', 'EMPTY_UPDATE'));
 
-    const setClause = fields.map(([k], i) => `${k} = $${i + 2}`).join(', ');
+    const setClause = fields.map(([k], i) => `${k} = $${i + 2}${k === 'registration_data' ? '::jsonb' : ''}`).join(', ');
     const phoneChanged = body.phone !== undefined;
     // Trocar telefone limpa a verificação — celular só vincula se verificado (confirm-email) ou se o e-mail também bater.
     const result = await query(
       `UPDATE users SET ${setClause}${phoneChanged ? ', phone_verified_at = NULL' : ''}
         WHERE id = $1 AND deleted_at IS NULL
-        RETURNING id, email, full_name, phone, address, pix_key, default_interest_rate, avatar_url, role`,
-      [req.user!.sub, ...fields.map(([, v]) => v)],
+        RETURNING id, email, full_name, phone, address, pix_key, default_interest_rate, avatar_url, role, registration_data`,
+      [req.user!.sub, ...fields.map(([k, v]) => k === 'registration_data' ? JSON.stringify(v) : v)],
     );
     if (!result.rows[0]) return next(new ApiError(404, 'Usuario nao encontrado', 'USER_NOT_FOUND'));
 
@@ -137,6 +141,7 @@ router.delete('/me', requireAuth, async (req: AuthRequest, res: Response, next: 
         purge_after = ${body.mode === 'immediate' ? 'NOW()' : "NOW() + INTERVAL '30 days'"},
         deleted_reason = $1,
         cpf = NULL,
+        registration_data = NULL,
         pix_key = NULL,
         is_active = false,
         login_retained = true

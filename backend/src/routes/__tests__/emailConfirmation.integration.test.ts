@@ -159,11 +159,15 @@ beforeAll(async () => {
 
   await query(`
     CREATE TABLE IF NOT EXISTS users (
+      registration_data JSONB,
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       email VARCHAR(255) NOT NULL UNIQUE,
       password_hash VARCHAR(255),
       full_name VARCHAR(255),
       phone VARCHAR(30),
+      address TEXT,
+      pix_key VARCHAR(140),
+      default_interest_rate NUMERIC(5,2) NOT NULL DEFAULT 0,
       avatar_url VARCHAR(500),
       google_id VARCHAR(255),
       is_active BOOLEAN DEFAULT TRUE,

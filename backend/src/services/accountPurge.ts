@@ -80,6 +80,7 @@ export async function purgeUserDataNow(userId: string): Promise<void> {
               avatar_url = NULL,
               google_id = NULL,
               cpf = NULL,
+              registration_data = NULL,
               pix_key = NULL,
               password_hash = NULL,
               login_retained = false,

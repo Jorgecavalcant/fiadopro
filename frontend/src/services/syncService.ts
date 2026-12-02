@@ -16,6 +16,7 @@ const PUSH_DEBOUNCE_MS = 4000;
 
 interface ServerCustomer {
   id: string;
+  registration_data?: Customer['registrationData'] | null;
   linked_user_id: string | null;
   is_active?: boolean;
   name: string;
@@ -148,6 +149,7 @@ const jsonFetch = async (
 const toClientCustomer = (s: ServerCustomer, local?: Customer): Customer => ({
   ...(local ?? {}),
   id: s.id,
+  registrationData: s.is_counterpart ? undefined : s.registration_data ?? undefined,
   isActive: s.is_active !== false,
   linkedUserId: s.linked_user_id,
   name: s.name,
@@ -210,6 +212,7 @@ const toServerTransactionBody = (t: Transaction) => ({
 
 const toServerCustomerBody = (c: Customer) => ({
   id: c.id,
+  ...(c.registrationData ? { registration_data: c.registrationData } : {}),
   name: c.name,
   phone: c.phone,
   email: c.email || null,
@@ -307,6 +310,7 @@ export async function bootstrapSync(
       body: JSON.stringify({
         customers: workingCustomers.map((c) => ({
           id: c.id,
+          registrationData: c.registrationData,
           name: c.name,
           phone: c.phone || '',
           email: c.email || null,
@@ -774,13 +778,14 @@ export interface CustomerSaveError {
 export async function saveCustomerToServer(
   customer: Customer,
   editing: boolean,
+  registrationFlow = false,
 ): Promise<CustomerSaveError | 'offline' | null> {
   const body = toServerCustomerBody(customer);
   const send = async (method: 'POST' | 'PATCH', path: string) => {
     const res = await fetch(`${API_URL}${path}`, {
       method,
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(registrationFlow ? { 'X-Registration-Flow': 'v1' } : {}) },
       body: JSON.stringify(body),
     });
     let data: {
@@ -901,6 +906,7 @@ export async function resendTransaction(id: string): Promise<boolean> {
 }
 
 export interface ProfileUpdateInput {
+  registration_data?: Customer['registrationData'];
   full_name?: string;
   phone?: string | null;
   address?: string | null;
@@ -915,5 +921,5 @@ export interface ProfileUpdateInput {
  * cadastre você certinho pelo telefone.
  */
 export async function updateProfile(input: ProfileUpdateInput): Promise<boolean> {
-  return (await jsonFetch('/users/me', { method: 'PATCH', body: JSON.stringify(input) })) !== null;
+  return (await jsonFetch('/users/me', { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Registration-Flow': 'v1' }, body: JSON.stringify(input) })) !== null;
 }
