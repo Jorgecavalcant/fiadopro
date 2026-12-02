@@ -3,7 +3,7 @@
  */
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ArrowDownLeft, Undo2, Users } from 'lucide-react';
 import { AppView } from '../../types';
 import Layout from '../Layout';
@@ -79,6 +79,7 @@ describe('componentes da base visual', () => {
   });
 
   it('a navegação tem Clientes e Dividir conta, com ícones diferentes', () => {
+    const onQuickAdd = vi.fn();
     render(
       <Layout
         activeView={AppView.DASHBOARD}
@@ -89,6 +90,7 @@ describe('componentes da base visual', () => {
         onUpgrade={() => undefined}
         user={{ id: '1', name: 'TESTE Ana', email: 'teste.ana@example.test' }}
         onLogout={() => undefined}
+        onQuickAdd={onQuickAdd}
       >
         <p>conteúdo</p>
       </Layout>,
@@ -96,8 +98,11 @@ describe('componentes da base visual', () => {
 
     const tabs = [...document.querySelectorAll('.fp-tabbar button')].map((button) => button.textContent);
     const side = [...document.querySelectorAll('.fp-side button')].map((button) => button.textContent);
-    expect(tabs).toEqual(['Início', 'Clientes', 'Extrato', 'Menu']);
-    expect(side).toEqual(['Início', 'Clientes', 'Dividir conta', 'Extrato', 'Menu']);
+    expect(tabs).toEqual(['Início', 'Clientes', '', 'Extrato', 'Mais']);
+    const add = document.querySelector<HTMLButtonElement>('.fp-tabbar [aria-label="Acesso rápido"]');
+    act(() => add?.click());
+    expect(onQuickAdd).toHaveBeenCalledOnce();
+    expect(side).toEqual(['Início', 'Clientes', 'Dividir conta', 'Extrato', 'Menu', 'Acesso rápido']);
     const icons = [...document.querySelectorAll('.fp-side button svg')].map((icon) => icon.innerHTML);
     expect(new Set(icons).size).toBe(icons.length);
     const split = [...document.querySelectorAll('.fp-side button')].find((button) => button.textContent === 'Dividir conta') as HTMLButtonElement;

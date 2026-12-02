@@ -66,6 +66,7 @@ describe('início', () => {
     expect(document.body.textContent).toContain('••••');
     expect(document.body.textContent).not.toContain('R$ 350.00');
     expect(memory.get('fiado_pro_hide_values')).toBe('1');
+    expect(document.querySelector('.fp-chart')).toBeNull();
   });
 
   it('esconde a atenção quando não há itens e o Pro sem anúncio não reserva espaço', async () => {
@@ -131,13 +132,13 @@ describe('início', () => {
     expect(document.querySelector('.fp-balance-tile strong.danger')?.textContent).toContain('40.00');
 
     act(() => {
-      (document.querySelector('[aria-label="Ver valores que me devem"]') as HTMLButtonElement).click();
+      (document.querySelector('.fp-home-total') as HTMLButtonElement).click();
     });
     act(() => {
-      (document.querySelector('[aria-label="Ver pagamentos recebidos"]') as HTMLButtonElement).click();
+      (document.querySelector('.fp-home-received') as HTMLButtonElement).click();
     });
     act(() => {
-      (document.querySelector('[aria-label="Em atraso"]') as HTMLButtonElement).click();
+      (document.querySelector('.fp-balance-tile:last-child') as HTMLButtonElement).click();
     });
     expect(onReceivable).toHaveBeenCalledTimes(1);
     expect(onReceived).toHaveBeenCalledTimes(1);

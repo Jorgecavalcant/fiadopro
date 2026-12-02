@@ -1,3 +1,4 @@
+@import "./tokens.css";
 @import "./components/ui/ui.css";
 
 @font-face {
@@ -532,55 +533,6 @@ button.fp-kpi-card {
 }
 
 /* ============================================================
-   FAB
-   ============================================================ */
-.fp-fab {
-  position: fixed;
-  bottom: 84px;
-  right: 16px;
-  z-index: 40;
-}
-
-@media (min-width: 1100px) {
-  .fp-fab {
-    bottom: 28px;
-    right: 28px;
-  }
-}
-
-.fp-fab-btn {
-  width: 60px;
-  height: 60px;
-  border-radius: 20px;
-  background: linear-gradient(135deg, #4F46E5, #7C3AED);
-  color: white;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 8px 24px rgba(89,103,216,0.45);
-  transition: all var(--t-normal);
-  cursor: pointer;
-  border: none;
-}
-
-.fp-fab-btn:hover {
-  transform: translateY(-3px) scale(1.05);
-  box-shadow: 0 12px 32px rgba(89,103,216,.55);
-}
-
-.fp-fab-btn:active {
-  transform: scale(0.95);
-}
-
-.fp-fab-btn svg {
-  transition: transform var(--t-normal);
-}
-
-.fp-fab-btn.open svg {
-  transform: rotate(45deg);
-}
-
-/* ============================================================
    TABLE
    ============================================================ */
 .fp-table {
@@ -884,7 +836,7 @@ button.fp-kpi-card {
   .fp-split-mobile-nav button span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: white; }
   .fp-split-mobile-nav button.on { background: var(--fp-navy); color: white; }
   .fp-split-mobile-nav button.on span { color: var(--fp-navy); }
-  .fp-split-mobile-footer { position: fixed; z-index: 29; left: 0; right: 0; bottom: calc(64px + env(safe-area-inset-bottom)); display: flex; gap: 10px; padding: 10px 16px; padding-bottom: max(10px, env(safe-area-inset-bottom)); background: rgba(255,255,255,.98); border-top: 1px solid var(--fp-line); }
+  .fp-split-mobile-footer { position: fixed; z-index: 29; left: 0; right: 0; bottom: calc(var(--fp-tabbar-height) + env(safe-area-inset-bottom)); display: flex; gap: 10px; padding: 10px max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left)); padding-bottom: max(10px, env(safe-area-inset-bottom)); background: rgba(255,255,255,.98); border-top: 1px solid var(--fp-line); }
   .fp-split-mobile-footer .fp-btn { flex: 1; min-height: 48px; white-space: normal; }
   .fp-split-mobile-nav ~ .fp-split-mobile-footer .fp-btn:only-child { width: 100%; }
   .fp-split-summary { display: block; }

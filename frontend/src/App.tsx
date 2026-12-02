@@ -83,7 +83,7 @@ import { ledgerDueText } from './components/ui/ledgerDue';
 import { Switch } from './components/ui/Switch';
 import { esc } from './utils/escapeHtml';
 import { cumulativeThrough, periodRange, periodToReceive, sumConfirmed, sumConfirmedPaymentsByCustomer, type PeriodPreset } from './utils/ledgerPeriod';
-import { showQuickFab } from './utils/quickFab';
+import { showQuickActions } from './utils/quickActions';
 import { persistCache } from './utils/persistCache';
 import { formatPhoneDisplay } from './utils/formatPhoneDisplay';
 import { SplitItemNameInput, SplitItemPriceInput, SplitItemQuantityInput } from './components/SplitItemFields';
@@ -3481,6 +3481,7 @@ const App: React.FC = () => {
   const googleBtnRef = useRef<HTMLDivElement>(null);
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [quickAddSearch, setQuickAddSearch] = useState('');
+  const quickAddSearchInput = useRef<HTMLInputElement>(null);
   const [quickAddStep, setQuickAddStep] = useState<1 | 2>(1);
   const [quickAddType, setQuickAddType] = useState<'DEBT' | 'PAYMENT'>('DEBT');
   const [pendingTransactionAfterCreate, setPendingTransactionAfterCreate] = useState(false);
@@ -3860,6 +3861,10 @@ const App: React.FC = () => {
   );
 
   useEffect(() => {
+    if (isQuickAddOpen && quickAddStep === 2) quickAddSearchInput.current?.focus();
+  }, [isQuickAddOpen, quickAddStep]);
+
+  useEffect(() => {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
       try {
@@ -3914,8 +3919,11 @@ const App: React.FC = () => {
         await SplashScreen.hide();
       } catch {}
       try {
-        await StatusBar.setStyle({ style: Style.Dark });
-        await StatusBar.setBackgroundColor({ color: 'var(--fp-navy)' });
+        await StatusBar.setStyle({ style: Style.Light });
+        const statusBarColor = getComputedStyle(document.documentElement)
+          .getPropertyValue('--fp-canvas')
+          .trim();
+        await StatusBar.setBackgroundColor({ color: statusBarColor });
       } catch {}
       try {
         const status = await Network.getStatus();
@@ -5039,7 +5047,7 @@ const App: React.FC = () => {
   const selectedTransaction = transactions.find((tx) => tx.id === selectedTransactionId);
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden">
+    <div className="fp-app-frame flex flex-col overflow-hidden">
       {showsFullscreenAd(catalog?.adPolicy) && (
         <AdBanner
           onUpgrade={() => {
@@ -5057,7 +5065,10 @@ const App: React.FC = () => {
             background: '#ef4444',
             color: '#fff',
             textAlign: 'center',
-            padding: '8px',
+            paddingTop: 'calc(8px + env(safe-area-inset-top))',
+            paddingRight: 'max(8px, env(safe-area-inset-right))',
+            paddingBottom: 8,
+            paddingLeft: 'max(8px, env(safe-area-inset-left))',
             fontSize: 13,
             position: 'fixed',
             top: 0,
@@ -5073,6 +5084,18 @@ const App: React.FC = () => {
         <Layout
           activeView={activeView}
           setActiveView={setActiveView}
+          onQuickAdd={
+            showQuickActions(activeView)
+              ? () => {
+                  setQuickAddStep(1);
+                  setQuickAddSearch('');
+                  setIsQuickAddOpen(true);
+                }
+              : undefined
+          }
+          quickAddBlocked={
+            isQuickAddOpen || isTransactionModalOpen || isCustomerModalOpen || isEditCustomerModalOpen
+          }
           language={language}
           setLanguage={setLanguage}
           isPro={plan.hasAI}
@@ -5515,19 +5538,11 @@ const App: React.FC = () => {
             <AdminPanel currentUserId={user.id} />
           )}
         </Layout>
-        {showQuickFab(activeView) && !isQuickAddOpen && !isTransactionModalOpen && !isCustomerModalOpen && !isEditCustomerModalOpen && (
-          <button
-            onClick={() => setIsQuickAddOpen(true)}
-            className="fp-fab"
-            title="Acesso Rápido"
-            aria-label="Acesso rápido"
-          >
-            <Plus className="w-8 h-8" />
-          </button>
-        )}
-
         {isQuickAddOpen && (
-          <FullScreenModal onClose={() => { setIsQuickAddOpen(false); setQuickAddSearch(''); setQuickAddStep(1); }}>
+          <FullScreenModal
+            initialFocusRef={quickAddSearchInput}
+            onClose={() => { setIsQuickAddOpen(false); setQuickAddSearch(''); setQuickAddStep(1); }}
+          >
             <div
               className="fp-page-slide"
               style={{
@@ -5631,7 +5646,7 @@ const App: React.FC = () => {
                           }}
                         />
                         <input
-                          autoFocus
+                          ref={quickAddSearchInput}
                           type="text"
                           placeholder="Buscar cliente pelo nome..."
                           value={quickAddSearch}

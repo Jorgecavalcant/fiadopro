@@ -4,12 +4,13 @@ import { createPortal } from 'react-dom';
 interface FullScreenModalProps {
   children: React.ReactNode;
   onClose?: () => void;
+  initialFocusRef?: React.RefObject<HTMLElement>;
 }
 
 const dialogs: HTMLElement[] = [];
 const focusableSelector = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export default function FullScreenModal({ children, onClose }: FullScreenModalProps) {
+export default function FullScreenModal({ children, onClose, initialFocusRef }: FullScreenModalProps) {
   const ref = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -21,7 +22,9 @@ export default function FullScreenModal({ children, onClose }: FullScreenModalPr
     dialogs.push(dialog);
     const focusable = () => Array.from(dialog.querySelectorAll<HTMLElement>(focusableSelector))
       .filter((element) => !element.closest('[hidden], [inert], [aria-hidden="true"]'));
-    if (!dialog.contains(document.activeElement)) (focusable()[0] || dialog).focus();
+    if (!dialog.contains(document.activeElement)) {
+      (initialFocusRef?.current ?? focusable()[0] ?? dialog).focus();
+    }
     const handleKey = (event: KeyboardEvent) => {
       if (dialogs[dialogs.length - 1] !== dialog) return;
       if (event.key === 'Escape' && closeRef.current) {
@@ -43,7 +46,7 @@ export default function FullScreenModal({ children, onClose }: FullScreenModalPr
       if (index !== -1) dialogs.splice(index, 1);
       if (previous?.isConnected) previous.focus();
     };
-  }, []);
+  }, [initialFocusRef]);
 
   const hasDialog = React.isValidElement<{ role?: string }>(children) && children.props.role === 'dialog';
   return createPortal(
