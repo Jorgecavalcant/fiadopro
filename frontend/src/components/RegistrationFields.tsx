@@ -30,7 +30,7 @@ export function focusRegistrationError(form: HTMLFormElement | null, errors: Reg
   first?.focus();
 }
 export function RegistrationFields({
-  value, onChange, errors = {}, account = false, cpfRequired = false, personalName, personalDetails, partnerContact,
+  value, onChange, errors = {}, account = false, cpfRequired = false, personalName, personalDetails,
 }: {
   value: RegistrationData;
   onChange: (value: RegistrationData) => void;
@@ -39,7 +39,6 @@ export function RegistrationFields({
   cpfRequired?: boolean;
   personalName: ReactNode;
   personalDetails?: ReactNode;
-  partnerContact?: ReactNode;
 }) {
   const picker = useId();
   const initialCnpj = useRef(value.personType === 'PJ' ? value.cnpj : '');
@@ -118,7 +117,6 @@ export function RegistrationFields({
               placeholder="Nome completo" value={value.socio.nome} onChange={e => onChange({ ...value, socio: { ...value.socio, nome: e.target.value } })} />
             <CpfInput field="socio.cpf" error={errors['socio.cpf']} label="CPF do sócio" required
               value={value.socio.cpf} onChange={cpf => onChange({ ...value, socio: { ...value.socio, cpf } })} />
-            {partnerContact}
             {account && <RegistrationInput field="socio.email" label="E-mail do sócio (opcional)" error={errors['socio.email']}
               type="email" placeholder="nome@exemplo.com" value={value.socio.email ?? ''}
               onChange={e => onChange({ ...value, socio: { ...value.socio, email: e.target.value } })} />}

@@ -121,25 +121,25 @@ export function MinhaConta({
       <small id="email-help">Para alterar o e-mail, fale com o suporte pelo menu Ajuda.</small>
     </label>
   );
-  const phoneField = (partner = false) => (
-    <label className="fp-registration-field">{partner ? 'Telefone com DDD (opcional)' : 'Telefone'}
+  const phoneField = () => (
+    <label className="fp-registration-field">Telefone
       <input inputMode="tel" autoComplete="tel-national" value={formatBrazilPhone(draft.phone || '')}
         onChange={e => editDraft({ ...draft, phone: formatBrazilPhone(e.target.value) })}
-        placeholder="(00) 00000-0000" aria-invalid={phoneInvalid || undefined} aria-describedby={!partner || phoneInvalid ? "phone-help" : undefined} />
-      {(!partner || phoneInvalid) && <small id="phone-help" className={phoneInvalid ? 'fp-registration-error' : undefined}>
+        placeholder="(00) 00000-0000" aria-invalid={phoneInvalid || undefined} aria-describedby="phone-help" />
+      <small id="phone-help" className={phoneInvalid ? 'fp-registration-error' : undefined}>
         Informe o DDD e os 9 dígitos do celular.
-      </small>}
+      </small>
     </label>
   );
-  const pixField = (partner = false) => (
-    <label className="fp-registration-field">{partner ? 'Chave Pix do sócio (opcional)' : 'Chave Pix'}
+  const pixField = () => (
+    <label className="fp-registration-field">Chave Pix
       <input value={draft.pixKey || ''} onChange={e => editDraft({ ...draft, pixKey: e.target.value })}
         placeholder="Telefone, CPF, e-mail ou chave aleatória" maxLength={140} aria-invalid={pixInvalid || undefined} />
-      {(!partner || pixInvalid) && <small className={pixInvalid ? 'fp-registration-error' : undefined}>
+      <small className={pixInvalid ? 'fp-registration-error' : undefined}>
         {pixInvalid ? 'Confira a chave Pix. Ela deve ter pelo menos 3 caracteres e não pode conter espaços.'
           : draft.pixKey ? `Tipo identificado: ${pixType(draft.pixKey)}.`
           : 'A chave Pix será exibida para seus clientes quando você compartilhar uma cobrança.'}
-      </small>}
+      </small>
     </label>
   );
 
@@ -159,14 +159,18 @@ export function MinhaConta({
                     onChange={e => editDraft({ ...draft, address: e.target.value })} placeholder="Rua, número, bairro e cidade" />
                 </label>
               </>}
-              partnerContact={<>{phoneField(true)}{pixField(true)}</>}
             />
             {error && <p className="fp-registration-notice" data-tone="error" role="alert">{error}</p>}
             {savedAt && <p className="fp-registration-notice" data-tone="ok" role="status">
               Salvo · {savedAt.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}
             </p>}
             {registrationData.personType === 'PJ' ? (
-              <RegistrationCard title="Dados da conta">{nameField}{emailField}</RegistrationCard>
+              <>
+                <RegistrationCard title="Dados da conta">{nameField}{emailField}{phoneField()}</RegistrationCard>
+                <RegistrationCard title="Recebimentos" icon={<Wallet size={19} strokeWidth={1.5} aria-hidden="true" />}>
+                  {pixField()}
+                </RegistrationCard>
+              </>
             ) : (
               <RegistrationCard title="Recebimentos" icon={<Wallet size={19} strokeWidth={1.5} aria-hidden="true" />}>
                 {pixField()}

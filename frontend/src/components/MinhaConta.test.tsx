@@ -24,12 +24,12 @@ function setValue(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-async function mount() {
+async function mount(user = baseUser) {
   const host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
   const setUser = vi.fn();
-  await act(async () => root?.render(<MinhaConta user={baseUser} setUser={setUser} onExport={() => undefined} onImport={() => undefined} onAuditLog={() => undefined} onDeleteAccount={async () => null} onDeleteAccountNow={async () => null} onPlan={() => undefined} planName="Gratuito" onRegisterLeaveGuard={(guard) => { leaveGuard = guard; }} onForceNavigate={forceNavigate} />));
+  await act(async () => root?.render(<MinhaConta user={user} setUser={setUser} onExport={() => undefined} onImport={() => undefined} onAuditLog={() => undefined} onDeleteAccount={async () => null} onDeleteAccountNow={async () => null} onPlan={() => undefined} planName="Gratuito" onRegisterLeaveGuard={(guard) => { leaveGuard = guard; }} onForceNavigate={forceNavigate} />));
   return { setUser, requestNavigation: (next: AppView) => leaveGuard(next) };
 }
 
@@ -76,6 +76,25 @@ describe('MinhaConta', () => {
     expect(setUser).toHaveBeenCalledWith(expect.objectContaining({ name: 'João Novo', address: 'Rua Nova, 10', defaultInterestRate: 3.5 }));
     expect(document.body.textContent).toContain('Salvo');
     expect(document.querySelector('#account-title')?.textContent).toBe('Minha conta');
+  });
+
+  it('mantém telefone e Pix PJ nos dados do titular da conta', async () => {
+    vi.mocked(updateProfile).mockResolvedValue(true);
+    await mount({
+      ...baseUser,
+      registrationData: {
+        personType: 'PJ', cnpj: '11222333000181', razaoSocial: 'Empresa Teste', nomeFantasia: '', cnae: '', atividade: '',
+        endereco: { cep: '01001000', rua: 'Rua Teste', numero: '1', complemento: 'Sem complemento', bairro: 'Centro', cidade: 'São Paulo', uf: 'SP' },
+        socio: { nome: 'Pessoa Teste', cpf: '111.444.777-35' },
+      },
+    });
+    const phone = document.querySelector<HTMLInputElement>('input[autocomplete="tel-national"]')!;
+    const pix = document.querySelector<HTMLInputElement>('input[placeholder="Telefone, CPF, e-mail ou chave aleatória"]')!;
+    expect(document.body.textContent).not.toContain('Telefone com DDD (opcional)');
+    expect(document.body.textContent).not.toContain('Chave Pix do sócio');
+    await act(async () => { setValue(phone, '(21) 99876-5432'); setValue(pix, 'contato@example.test'); });
+    await act(async () => document.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(updateProfile).toHaveBeenCalledWith(expect.objectContaining({ phone: '21998765432', pix_key: 'contato@example.test' }));
   });
 
   it('asks before leaving with unsaved changes and navigates after confirmation', async () => {
