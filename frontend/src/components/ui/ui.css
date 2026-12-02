@@ -61,11 +61,11 @@
 }
 
 .fp-quick-pill--debt {
-  background: var(--fp-debt);
+  background: var(--fp-action-debt);
 }
 
 .fp-quick-pill--paid {
-  background: var(--fp-received);
+  background: var(--fp-action-paid);
 }
 
 .fp-received-accent { color: var(--fp-received); }
@@ -313,8 +313,27 @@
 .fp-empty { color: var(--fp-muted); font-size: 15px; margin: 8px 0; }
 
 html, body, #root { height: 100%; }
-body { --fp-tabbar-height: 64px; }
-body:has(.fp-shell--home) { --fp-tabbar-height: 66px; }
+body {
+  --fp-tabbar-height: 66px;
+  --fp-app-header-height: 63px;
+  --fp-page-gutter: clamp(16px, 5.13vw, 20px);
+}
+.fp-app-frame, .fp-fullscreen-modal {
+  --fp-navy: var(--fp-brand);
+  --fp-navy-soft: var(--fp-brand-soft);
+  --fp-bg: var(--fp-canvas);
+  --fp-tile: var(--fp-control-surface);
+  --fp-text: var(--fp-ink);
+  --fp-muted: var(--fp-copy-muted);
+  --fp-text-muted: var(--fp-copy-muted);
+  --fp-line: var(--fp-divider);
+  --fp-border: var(--fp-divider);
+  --fp-focus: var(--fp-brand);
+  --fp-radius: var(--fp-panel-radius);
+  font-family: var(--fp-roboto);
+  color: var(--fp-ink);
+}
+body:has(.fp-app-frame) { background: var(--fp-canvas); }
 #root {
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
@@ -327,18 +346,80 @@ body:has(.fp-shell--home) { --fp-tabbar-height: 66px; }
 .fp-fullscreen-modal { position: fixed; z-index: 29; left: env(safe-area-inset-left); right: env(safe-area-inset-right); top: env(safe-area-inset-top); bottom: calc(var(--fp-tabbar-height) + env(safe-area-inset-bottom)); overflow: auto; background: var(--fp-bg); }
 .fp-fullscreen-modal > .fp-page-slide { position: absolute !important; inset: 0 0 0 0 !important; min-height: 0; overflow: auto; }
 @media (min-width: 1100px) { .fp-fullscreen-modal { z-index: 29; left: calc(var(--sidebar-width) + env(safe-area-inset-left)); bottom: 0; } }
-.fp-content { width: 100%; max-width: 1120px; margin: 0 auto; padding: 8px 16px 24px; box-sizing: border-box; }
+.fp-content { width: 100%; max-width: 1120px; margin: 0 auto; padding: 16px var(--fp-page-gutter) 24px; box-sizing: border-box; }
 .fp-side { display: none; }
 .fp-main { flex: 1; min-width: 0; width: 100%; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .fp-top {
+  flex: none;
+  background: var(--fp-canvas);
+}
+.fp-home-header, .fp-home-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 16px 16px 8px;
-  background: var(--fp-bg);
 }
-.fp-top h1 { margin: 0; font-size: 20px; font-weight: 600; white-space: nowrap; }
-.fp-scroll { flex: 1; min-width: 0; width: 100%; overflow: auto; overflow-x: hidden; padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+
+.fp-home-header {
+  min-height: var(--fp-app-header-height, 63px);
+  max-width: 1120px;
+  margin-inline: auto;
+  padding-inline: var(--fp-page-gutter, 20px);
+}
+
+.fp-home-brand {
+  gap: 9px;
+  color: var(--fp-ink);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -.018em;
+}
+
+.fp-home-brand > span {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: var(--fp-control-radius);
+  background: var(--fp-brand-soft);
+  color: var(--fp-brand);
+}
+
+.fp-home-header .fp-hello-end { gap: 0; }
+.fp-home-header :is(.fp-lang, .fp-bell, .fp-avatar) {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.fp-home-header .fp-lang {
+  padding: 0;
+  background: transparent;
+  color: var(--fp-copy-muted);
+}
+
+.fp-home-header .fp-bell-badge {
+  top: 2px;
+  right: 1px;
+  background: var(--fp-brand);
+  border: 1px solid var(--fp-paper);
+}
+
+.fp-home-header .fp-avatar {
+  background: radial-gradient(circle closest-side, var(--fp-brand-soft) 76%, transparent 77%);
+  color: var(--fp-brand);
+}
+
+
+.fp-view-title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+}
+.fp-view-lead { margin: 6px 0 0; color: var(--fp-copy-muted); }
+.fp-content > .fp-view-title { margin-bottom: 12px; }
+.fp-content:has(> .fp-home) { padding-top: 0; }
+.fp-scroll { flex: 1; min-width: 0; width: 100%; overflow: auto; overflow-x: hidden; padding-bottom: calc(var(--fp-tabbar-height) + env(safe-area-inset-bottom)); }
 .fp-home, .fp-flow, .fp-ai, .fp-ai-pro { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
 .fp-ai-pro p { overflow-wrap: break-word; }
 .fp-pie { box-sizing: border-box; }
@@ -353,17 +434,20 @@ body:has(.fp-shell--home) { --fp-tabbar-height: 66px; }
   z-index: 30;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  background: #fff;
-  border-top: 1px solid var(--fp-line);
+  background: var(--fp-nav-surface);
+  border-top: 1px solid var(--fp-divider);
+  box-shadow: var(--fp-shadow-nav);
   padding: 5px max(10px, env(safe-area-inset-right))
     calc(5px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
   font-family: var(--fp-roboto);
 }
-.fp-tabbar { min-height: calc(var(--fp-tabbar-height) + env(safe-area-inset-bottom)); }
+.fp-tabbar { height: calc(var(--fp-tabbar-height) + env(safe-area-inset-bottom)); }
 .fp-tabbar--with-add {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 .fp-tabbar button.fp-tabbar-add {
+  position: relative;
+  top: -7px;
   width: min(53px, 100%);
   height: 53px;
   justify-self: center;
@@ -384,13 +468,14 @@ body:has(.fp-shell--home) { --fp-tabbar-height: 66px; }
   min-height: 48px;
   border: 0;
   background: transparent;
-  color: var(--fp-muted);
-  font-size: 12px;
+  color: var(--fp-copy-muted);
+  font-size: 11px;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
 }
-.fp-tabbar button.on { color: var(--fp-navy); }
+.fp-tabbar button.on { color: var(--fp-brand); font-weight: 600; }
+.fp-tabbar button.on svg { filter: drop-shadow(0 0 5px var(--fp-brand-soft)); }
 .fp-lang {
   border: 0;
   background: var(--fp-tile);
@@ -416,6 +501,7 @@ body:has(.fp-shell--home) { --fp-tabbar-height: 66px; }
   cursor: pointer;
 }
 
+.fp-home button:focus-visible,
 .fp-top :is(button, a):focus-visible,
 .fp-side button:focus-visible,
 .fp-tabbar button:focus-visible {

@@ -83,7 +83,6 @@ import { ledgerDueText } from './components/ui/ledgerDue';
 import { Switch } from './components/ui/Switch';
 import { esc } from './utils/escapeHtml';
 import { cumulativeThrough, periodRange, periodToReceive, sumConfirmed, sumConfirmedPaymentsByCustomer, type PeriodPreset } from './utils/ledgerPeriod';
-import { showQuickActions } from './utils/quickActions';
 import { persistCache } from './utils/persistCache';
 import { formatPhoneDisplay } from './utils/formatPhoneDisplay';
 import { SplitItemNameInput, SplitItemPriceInput, SplitItemQuantityInput } from './components/SplitItemFields';
@@ -369,9 +368,6 @@ const DashboardView = ({
   onUpgrade,
   canUpgrade,
   language,
-  onLanguage,
-  notificationCount = 0,
-  onNotifications,
 }: any) => {
   const month = sumConfirmed(transactions || [], periodRange('month', Date.now()));
   const receivedTotal = sumConfirmed(transactions || []).payment;
@@ -380,6 +376,7 @@ const DashboardView = ({
 
   return (
     <HomePanel
+      showHeader={false}
       userName={userName}
       initial={userName}
       formatCurrency={formatCurrency}
@@ -397,8 +394,6 @@ const DashboardView = ({
       onStatement={() => setActiveView(AppView.STATEMENT)}
       onOpenCustomer={onOpenCustomer}
       onSeeAll={() => setActiveView(AppView.CUSTOMERS)}
-      onAvatar={() => setActiveView(AppView.PROFILE)}
-      onLanguage={onLanguage}
       language={language}
       isPro={isPro}
       adPlan={adPlan}
@@ -411,8 +406,6 @@ const DashboardView = ({
       received={month.payment}
       stillToReceive={periodToReceive(month)}
       evolution={stats.evolutionData || []}
-      notificationCount={notificationCount}
-      onNotifications={onNotifications}
     />
   );
 };
@@ -5084,15 +5077,13 @@ const App: React.FC = () => {
         <Layout
           activeView={activeView}
           setActiveView={setActiveView}
-          onQuickAdd={
-            showQuickActions(activeView)
-              ? () => {
-                  setQuickAddStep(1);
-                  setQuickAddSearch('');
-                  setIsQuickAddOpen(true);
-                }
-              : undefined
-          }
+          onQuickAdd={() => {
+            setQuickAddStep(1);
+            setQuickAddSearch('');
+            setIsQuickAddOpen(true);
+          }}
+          quickAddOpen={isQuickAddOpen}
+          notificationCount={inboxCount}
           quickAddBlocked={
             isQuickAddOpen || isTransactionModalOpen || isCustomerModalOpen || isEditCustomerModalOpen
           }
@@ -5154,10 +5145,6 @@ const App: React.FC = () => {
               formatCurrency={formatCurrency}
               navigateToCustomer={navigateToCustomer}
               setActiveView={setActiveView}
-          notificationCount={inboxCount}
-              onNotifications={() => {
-                setActiveView(AppView.NOTIFICATIONS);
-              }}
               isPro={isPro}
               adPlan={
                 user?.role === 'admin'
@@ -5198,7 +5185,6 @@ const App: React.FC = () => {
                 if (canShowCheckout()) setActiveView(AppView.SUBSCRIPTIONS);
               }}
               language={language}
-              onLanguage={() => setLanguage(language === 'pt-BR' ? 'en' : 'pt-BR')}
             />
           )}
           {activeView === AppView.CUSTOMERS && (
