@@ -1,7 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode } from 'react';
+import { CircleAlert, CircleCheckBig, LoaderCircle, Search, UserRound } from 'lucide-react';
+import { Button } from './ui/Button';
+import { RegistrationCard } from './ui/RegistrationLayout';
 import type { RegistrationData } from '../types';
 import { useCnpjLookup } from '../hooks/useCnpjLookup';
-import { isValidCnpj, isValidCpf, maskCpf, redactCpf } from '../utils/documents';
+import { isValidCnpj, isValidCpf, maskCpf } from '../utils/documents';
 
 export const emptyRegistration = (): RegistrationData => ({ personType: 'PF', cpf: '' });
 const emptyCompany = (): RegistrationData => ({ personType: 'PJ', cnpj: '', razaoSocial: '', nomeFantasia: '', cnae: '', atividade: '', endereco: { cep: '', rua: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '' }, socio: { nome: '', cpf: '' } });
@@ -22,10 +25,23 @@ export function registrationErrors(data: RegistrationData): RegistrationErrors {
 }
 export function registrationError(data: RegistrationData): string | null { return Object.values(registrationErrors(data))[0] ?? null; }
 export function focusRegistrationError(form: HTMLFormElement | null, errors: RegistrationErrors) {
-  const first = Object.keys(errors)[0];
-  if (first) form?.querySelector<HTMLElement>(`[data-registration-field="${first}"]`)?.focus();
+  const fields = form?.querySelectorAll<HTMLElement>('[data-registration-field]');
+  const first = Array.from(fields ?? []).find(field => Object.prototype.hasOwnProperty.call(errors, field.dataset.registrationField ?? ''));
+  first?.focus();
 }
-export function RegistrationFields({ value, onChange, errors = {}, account = false }: { value: RegistrationData; onChange: (value: RegistrationData) => void; errors?: RegistrationErrors; account?: boolean }) {
+export function RegistrationFields({
+  value, onChange, errors = {}, account = false, cpfRequired = false, personalName, personalDetails, partnerContact,
+}: {
+  value: RegistrationData;
+  onChange: (value: RegistrationData) => void;
+  errors?: RegistrationErrors;
+  account?: boolean;
+  cpfRequired?: boolean;
+  personalName: ReactNode;
+  personalDetails?: ReactNode;
+  partnerContact?: ReactNode;
+}) {
+  const picker = useId();
   const initialCnpj = useRef(value.personType === 'PJ' ? value.cnpj : '');
   const lookup = useCnpjLookup(value.personType === 'PJ' && value.cnpj !== initialCnpj.current ? value.cnpj : '');
   useEffect(() => {
@@ -36,21 +52,125 @@ export function RegistrationFields({ value, onChange, errors = {}, account = fal
   // Apply each lookup result once, preserving manual edits and contacts.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lookup.company]);
-  return <section><label>Tipo de pessoa <select value={value.personType} onChange={e => onChange(e.target.value === 'PF' ? emptyRegistration() : emptyCompany())}><option value="PF">Pessoa física</option><option value="PJ">Pessoa jurídica</option></select></label>
-    {value.personType === 'PF' ? <CpfInput field="cpf" error={errors.cpf} label="CPF" value={value.cpf} onChange={cpf => onChange({ ...value, cpf })} /> : <>
-      <label>CNPJ<input data-registration-field="cnpj" aria-invalid={!!errors.cnpj} value={value.cnpj} onChange={e => onChange({ ...emptyCompany() as Extract<RegistrationData, { personType: 'PJ' }>, cnpj: e.target.value.toUpperCase(), socio: { ...value.socio } })} /></label>
-      <p role="status">{lookup.state === 'loading' ? 'Buscando empresa…' : lookup.state === 'not_found' ? 'Empresa não encontrada.' : lookup.state === 'error' ? 'Consulta indisponível.' : lookup.state === 'filled' ? 'Dados encontrados; confira e edite.' : lookup.state === 'manual' ? 'Preenchimento manual.' : ''}</p>
-      <button type="button" onClick={lookup.useManual}>Preencher manualmente</button><button type="button" onClick={lookup.retry}>Tentar novamente</button>
-      {(['razaoSocial','nomeFantasia','cnae','atividade'] as const).map(key => <label key={key}>{({ razaoSocial: 'Razão social', nomeFantasia: 'Nome fantasia', cnae: 'CNAE', atividade: 'Atividade' })[key]}<input data-registration-field={key} aria-invalid={!!errors[key]} value={value[key]} onChange={e => onChange({ ...value, [key]: e.target.value })} /></label>)}
-      {(['cep','rua','numero','complemento','bairro','cidade','uf'] as const).map(key => <label key={key}>{({ cep: 'CEP', rua: 'Rua', numero: 'Número', complemento: 'Complemento', bairro: 'Bairro', cidade: 'Cidade', uf: 'UF' })[key]}<input data-registration-field={`endereco.${key}`} aria-invalid={!!errors[`endereco.${key}`]} value={value.endereco[key]} onChange={e => onChange({ ...value, endereco: { ...value.endereco, [key]: e.target.value } })} /></label>)}
-      <label>Nome do sócio<input data-registration-field="socio.nome" aria-invalid={!!errors["socio.nome"]} value={value.socio.nome} onChange={e => onChange({ ...value, socio: { ...value.socio, nome: e.target.value } })} /></label>
-      <CpfInput field="socio.cpf" error={errors["socio.cpf"]} label="CPF do sócio" value={value.socio.cpf} onChange={cpf => onChange({ ...value, socio: { ...value.socio, cpf } })} />
-      <label>Outros sócios (um por linha)<textarea value={(value.outrosSocios ?? []).join('\n')} onChange={e => onChange({ ...value, outrosSocios: e.target.value.split('\n').slice(0, 29) })} /></label>
-      {account && <label>E-mail do sócio<input type="email" data-registration-field="socio.email" aria-invalid={!!errors['socio.email']} value={value.socio.email ?? ''} onChange={e => onChange({ ...value, socio: { ...value.socio, email: e.target.value } })} /></label>}
-    </>}
-    {Object.entries(errors).map(([key, message]) => <p role="alert" key={key}>{message}</p>)}
-  </section>;
+  const company = value.personType === 'PJ' ? value : null;
+  const isTyping = company && company.cnpj.replace(/[^A-Z0-9]/gi, '').length < 14;
+  const status = {
+    idle: isTyping ? { icon: Search, text: 'Continue digitando. O CNPJ tem 14 posições.', tone: 'neutral' } : null,
+    loading: { icon: LoaderCircle, text: 'Buscando dados da empresa…', tone: 'busy' },
+    filled: { icon: CircleCheckBig, text: 'Dados encontrados. Confira antes de salvar.', tone: 'ok' },
+    not_found: { icon: CircleAlert, text: 'CNPJ não encontrado. Preencha os dados manualmente.', tone: 'error' },
+    error: { icon: CircleAlert, text: 'A consulta falhou. Tente de novo ou preencha os dados manualmente.', tone: 'error' },
+    manual: { icon: Search, text: 'Preencha os dados da empresa manualmente.', tone: 'neutral' },
+  }[lookup.state];
+
+  const addressField = (key: keyof NonNullable<typeof company>['endereco'], label: string, placeholder: string, help?: string) =>
+    company && <RegistrationInput field={`endereco.${key}`} error={errors[`endereco.${key}`]} label={label} required
+      placeholder={placeholder} help={help} inputMode={key === 'cep' ? 'numeric' : undefined}
+      value={company.endereco[key]} onChange={event => onChange({ ...company, endereco: { ...company.endereco, [key]: event.target.value } })} />;
+
+  return (
+    <>
+      <fieldset className="fp-registration-picker">
+        <legend className="sr-only">Tipo de cadastro</legend>
+        <label><input type="radio" name={picker} checked={!company} onChange={() => onChange(emptyRegistration())} /><span>Pessoa física (CPF)</span></label>
+        <label><input type="radio" name={picker} checked={!!company} onChange={() => onChange(emptyCompany())} /><span>Pessoa jurídica (CNPJ)</span></label>
+      </fieldset>
+      {value.personType === 'PF' ? (
+        <RegistrationCard title="Dados pessoais" icon={account ? <UserRound size={19} strokeWidth={1.5} aria-hidden="true" /> : undefined}>
+          {personalName}
+          <CpfInput field="cpf" error={errors.cpf} label={cpfRequired ? "CPF" : "CPF (opcional)"} required={cpfRequired} value={value.cpf} onChange={cpf => onChange({ ...value, cpf })} />
+          {personalDetails}
+        </RegistrationCard>
+      ) : (
+        <>
+          <RegistrationCard title="Dados da empresa">
+            <RegistrationInput field="cnpj" error={errors.cnpj} label="CNPJ" required
+              autoCapitalize="characters" spellCheck={false} autoComplete="off" placeholder="00.000.000/0000-00"
+              value={formatCnpj(value.cnpj)}
+              onChange={e => onChange({ ...emptyCompany() as typeof value, cnpj: formatCnpj(e.target.value), socio: { ...value.socio } })} />
+            <div role="status">
+              {status && <p className="fp-registration-notice" data-tone={status.tone}>
+                <status.icon size={16} strokeWidth={1.5} className={lookup.state === 'loading' ? 'animate-spin' : undefined} aria-hidden="true" />
+                {status.text}
+              </p>}
+            </div>
+            {(lookup.state === 'error' || lookup.state === 'loading') && (
+              <div className="fp-registration-lookup-actions">
+                {lookup.state === 'error'
+                  ? <Button variant="secondary" onClick={lookup.retry}>Tentar novamente</Button>
+                  : <Button variant="secondary" onClick={lookup.useManual}>Preencher manualmente</Button>}
+              </div>
+            )}
+            <RegistrationInput field="razaoSocial" error={errors.razaoSocial} label="Razão social" required
+              autoComplete="organization" placeholder="Nome registrado da empresa" value={value.razaoSocial}
+              onChange={e => onChange({ ...value, razaoSocial: e.target.value })} />
+            <RegistrationInput label="Nome fantasia (opcional)" placeholder="Como a empresa é conhecida"
+              value={value.nomeFantasia} onChange={e => onChange({ ...value, nomeFantasia: e.target.value })} />
+            <div className="fp-registration-activity">
+              <RegistrationInput label="CNAE" placeholder="Código" value={value.cnae}
+                onChange={e => onChange({ ...value, cnae: e.target.value })} />
+              <RegistrationInput label="Atividade principal" placeholder="Descrição da atividade" value={value.atividade}
+                onChange={e => onChange({ ...value, atividade: e.target.value })} />
+            </div>
+          </RegistrationCard>
+          <RegistrationCard title="Dados do sócio">
+            <RegistrationInput field="socio.nome" label="Nome do sócio" required error={errors['socio.nome']}
+              placeholder="Nome completo" value={value.socio.nome} onChange={e => onChange({ ...value, socio: { ...value.socio, nome: e.target.value } })} />
+            <CpfInput field="socio.cpf" error={errors['socio.cpf']} label="CPF do sócio" required
+              value={value.socio.cpf} onChange={cpf => onChange({ ...value, socio: { ...value.socio, cpf } })} />
+            {partnerContact}
+            {account && <RegistrationInput field="socio.email" label="E-mail do sócio (opcional)" error={errors['socio.email']}
+              type="email" placeholder="nome@exemplo.com" value={value.socio.email ?? ''}
+              onChange={e => onChange({ ...value, socio: { ...value.socio, email: e.target.value } })} />}
+            <label className="fp-registration-field">Outros sócios (opcional)
+              <textarea placeholder="Informe um nome por linha" value={(value.outrosSocios ?? []).join('\n')}
+                onChange={e => onChange({ ...value, outrosSocios: e.target.value.split('\n').slice(0, 29) })} />
+            </label>
+          </RegistrationCard>
+          <RegistrationCard title="Endereço da empresa">
+            {addressField('cep', 'CEP', '00000-000')}
+            {addressField('rua', 'Rua', 'Nome da rua')}
+            <div className="fp-registration-row">
+              {addressField('numero', 'Número', 'Ex.: 42 ou S/N')}
+              {addressField('complemento', 'Complemento', 'Apto, sala', 'Se não houver, digite “Sem complemento”.')}
+            </div>
+            {addressField('bairro', 'Bairro', 'Nome do bairro')}
+            <div className="fp-registration-row">
+              {addressField('cidade', 'Cidade', 'Nome da cidade')}
+              {addressField('uf', 'UF', 'Ex.: SP')}
+            </div>
+          </RegistrationCard>
+        </>
+      )}
+    </>
+  );
 }
-function CpfInput({ label, value, onChange, field, error }: { label: string; value: string; onChange: (value: string) => void; field: string; error?: string }) {
-  return <label>{label}<input data-registration-field={field} aria-invalid={!!error} type="password" autoComplete="off" inputMode="numeric" value={maskCpf(value)} placeholder={redactCpf(value)} onChange={e => onChange(maskCpf(e.target.value))} /></label>;
+
+function formatCnpj(value: string) {
+  const document = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 14);
+  return document.replace(/^(.{2})(?=.)/, '$1.').replace(/^(.{6})(?=.)/, '$1.')
+    .replace(/^(.{10})(?=.)/, '$1/').replace(/^(.{15})(?=.)/, '$1-');
+}
+
+function RegistrationInput({
+  label, field, error, help, required, ...input
+}: InputHTMLAttributes<HTMLInputElement> & { label: string; field?: string; error?: string; help?: string }) {
+  const id = useId();
+  return (
+    <label className="fp-registration-field">
+      <span>{label}{required && <span className="fp-registration-required" aria-hidden="true"> *</span>}</span>
+      <input {...input} data-registration-field={field} aria-required={required || undefined}
+        aria-invalid={!!error || undefined} aria-describedby={error ? `${id}-error` : help ? `${id}-help` : undefined} />
+      {help && <small id={`${id}-help`}>{help}</small>}
+      {error && <small className="fp-registration-error" id={`${id}-error`} role="alert">{error}</small>}
+    </label>
+  );
+}
+
+function CpfInput({ label, value, onChange, field, error, required }: {
+  label: string; value: string; onChange: (value: string) => void; field: string; error?: string; required?: boolean;
+}) {
+  return <RegistrationInput field={field} error={error} label={label} required={required} type="password"
+    autoComplete="off" inputMode="numeric" value={maskCpf(value)} placeholder="000.000.000-00"
+    onChange={e => onChange(maskCpf(e.target.value))} />;
 }

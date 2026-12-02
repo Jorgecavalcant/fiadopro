@@ -7,6 +7,7 @@ import { formatBrazilPhone, isValidBrazilPhone, isValidPixKey, pixType, profileF
 import { updateProfile } from '../services/syncService';
 import { AppDialog } from './ui/AppDialog';
 import { Button } from './ui/Button';
+import { RegistrationBack, RegistrationCard, RegistrationDock, RegistrationHeading } from './ui/RegistrationLayout';
 import DeleteAccountPanels from './DeleteAccountPanels';
 import './minha-conta.css';
 
@@ -110,51 +111,112 @@ export function MinhaConta({
     }
   };
 
+  const nameField = (
+    <label className="fp-registration-field">Nome completo
+      <input autoComplete="name" value={draft.name} onChange={e => editDraft({ ...draft, name: e.target.value })} />
+    </label>
+  );
+  const emailField = (
+    <label className="fp-registration-field">E-mail
+      <input value={user.email} readOnly aria-describedby="email-help" />
+      <small id="email-help">Para alterar o e-mail, fale com o suporte pelo menu Ajuda.</small>
+    </label>
+  );
+  const phoneField = (partner = false) => (
+    <label className="fp-registration-field">{partner ? 'Telefone com DDD (opcional)' : 'Telefone'}
+      <input inputMode="tel" autoComplete="tel-national" value={formatBrazilPhone(draft.phone || '')}
+        onChange={e => editDraft({ ...draft, phone: formatBrazilPhone(e.target.value) })}
+        placeholder="(00) 00000-0000" aria-invalid={phoneInvalid || undefined} aria-describedby={!partner || phoneInvalid ? "phone-help" : undefined} />
+      {(!partner || phoneInvalid) && <small id="phone-help" className={phoneInvalid ? 'fp-registration-error' : undefined}>
+        Informe o DDD e os 9 dígitos do celular.
+      </small>}
+    </label>
+  );
+  const pixField = (partner = false) => (
+    <label className="fp-registration-field">{partner ? 'Chave Pix do sócio (opcional)' : 'Chave Pix'}
+      <input value={draft.pixKey || ''} onChange={e => editDraft({ ...draft, pixKey: e.target.value })}
+        placeholder="Telefone, CPF, e-mail ou chave aleatória" maxLength={140} aria-invalid={pixInvalid || undefined} />
+      {(!partner || pixInvalid) && <small className={pixInvalid ? 'fp-registration-error' : undefined}>
+        {pixInvalid ? 'Confira a chave Pix. Ela deve ter pelo menos 3 caracteres e não pode conter espaços.'
+          : draft.pixKey ? `Tipo identificado: ${pixType(draft.pixKey)}.`
+          : 'A chave Pix será exibida para seus clientes quando você compartilhar uma cobrança.'}
+      </small>}
+    </label>
+  );
+
   return (
-    <div className="fp-account" aria-labelledby="account-title">
-      <header className="fp-view-intro">
-        <h1 id="account-title" className="fp-view-title">Minha conta</h1>
-        <p className="fp-view-lead">Dados, recebimentos e preferências.</p>
-      </header>
-      {error && <div className="fp-account__error" role="alert" aria-live="assertive">{error}</div>}
-      {savedAt && <p className="fp-account__saved" role="status" aria-live="polite">Salvo · {savedAt.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</p>}
-      <form noValidate onSubmit={save}>
-        <div className="fp-account__grid">
-          <section className="fp-account__section">
-            <div className="fp-account__section-title"><span><UserRound size={18} /></span><div><h2>Dados pessoais</h2><p>Como podemos identificar e contatar você.</p></div></div>
-            <RegistrationFields value={registrationData} onChange={setRegistrationData} errors={registrationFieldErrors} account />
-            <label className="fp-account__field">Nome completo<input autoComplete="name" value={draft.name} onChange={(e) => editDraft({ ...draft, name: e.target.value })} /></label>
-            <label className="fp-account__field">E-mail<input value={user.email} readOnly aria-describedby="email-help" /><small id="email-help">Para alterar seu e-mail, fale com o suporte pelo menu Ajuda.</small></label>
-            <label className="fp-account__field">Telefone<input inputMode="tel" autoComplete="tel-national" value={draft.phone || ''} onChange={(e) => editDraft({ ...draft, phone: formatBrazilPhone(e.target.value) })} placeholder="(11) 91234-5678" aria-invalid={phoneInvalid} aria-describedby="phone-help" /><small id="phone-help">DDD e celular com 11 dígitos. Ex.: (11) 91234-5678.</small></label>
-            <label className="fp-account__field">Endereço<input autoComplete="street-address" value={draft.address || ''} onChange={(e) => editDraft({ ...draft, address: e.target.value })} placeholder="Rua, número, bairro e cidade" /></label>
-          </section>
-          <div className="fp-account__stack">
-            <section className="fp-account__section">
-              <div className="fp-account__section-title"><span><Wallet size={18} /></span><div><h2>Recebimentos</h2><p>Compartilhe sua chave para facilitar pagamentos.</p></div></div>
-              <label className="fp-account__field">Chave Pix<input value={draft.pixKey || ''} onChange={(e) => editDraft({ ...draft, pixKey: e.target.value })} placeholder="CPF, telefone, e-mail ou chave aleatória" maxLength={140} aria-invalid={pixInvalid} /></label>
-              <p className="fp-account__helper">{draft.pixKey ? `Tipo identificado: ${pixType(draft.pixKey)}.` : 'A chave Pix será exibida para seus clientes quando você compartilhar uma cobrança.'}</p>
-            </section>
-            <section className="fp-account__section">
-              <div className="fp-account__section-title"><span aria-hidden="true"><Percent size={18} /></span><div><h2>Preferências</h2><p>Use a taxa padrão nos novos lançamentos.</p></div></div>
-              <label className="fp-account__field">Juros padrão (% ao mês)<div className="fp-account__suffix"><input type="number" min="0" max="20" step="0.1" value={draft.defaultInterestRate ?? 0} onChange={(e) => editDraft({ ...draft, defaultInterestRate: e.target.value === '' ? 0 : Number(e.target.value) })} aria-describedby="interest-help" /><span>%</span></div><small id="interest-help">Informe um valor entre 0 e 20. A taxa pode ser ajustada em cada lançamento.</small></label>
-            </section>
-            <section className="fp-account__section fp-account__plan">
-              <div><p className="fp-account__eyebrow">Plano atual</p><h2>{planName}</h2><p>Veja os recursos disponíveis e compare os planos.</p></div>
-              <Button type="button" variant="secondary" onClick={() => requestLeave(onPlan)}>Ver meu plano <ArrowRight size={16} /></Button>
-            </section>
+    <div className="fp-registration fp-account" aria-labelledby="account-title">
+      <RegistrationBack label="Mais" onBack={() => requestLeave(() => onForceNavigate(AppView.MENU))} />
+      <form noValidate onSubmit={save} className="fp-registration-form">
+        <div className="fp-registration-scroll">
+          <RegistrationHeading id="account-title" title="Minha conta" subtitle="Dados, recebimentos e preferências." />
+          <div className="fp-registration-width fp-registration-stack">
+            <RegistrationFields
+              value={registrationData} onChange={setRegistrationData} errors={registrationFieldErrors} account cpfRequired={!!user.registrationData}
+              personalName={nameField}
+              personalDetails={<>{emailField}{phoneField()}
+                <label className="fp-registration-field">Endereço
+                  <input autoComplete="street-address" value={draft.address || ''}
+                    onChange={e => editDraft({ ...draft, address: e.target.value })} placeholder="Rua, número, bairro e cidade" />
+                </label>
+              </>}
+              partnerContact={<>{phoneField(true)}{pixField(true)}</>}
+            />
+            {error && <p className="fp-registration-notice" data-tone="error" role="alert">{error}</p>}
+            {savedAt && <p className="fp-registration-notice" data-tone="ok" role="status">
+              Salvo · {savedAt.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}
+            </p>}
+            {registrationData.personType === 'PJ' ? (
+              <RegistrationCard title="Dados da conta">{nameField}{emailField}</RegistrationCard>
+            ) : (
+              <RegistrationCard title="Recebimentos" icon={<Wallet size={19} strokeWidth={1.5} aria-hidden="true" />}>
+                {pixField()}
+              </RegistrationCard>
+            )}
+            <RegistrationCard title="Preferências">
+              <label className="fp-registration-field">Juros padrão (% ao mês)
+                <div className="fp-account__suffix">
+                  <input type="number" min="0" max="20" step="0.1" value={draft.defaultInterestRate ?? 0}
+                    onChange={e => editDraft({ ...draft, defaultInterestRate: e.target.value === '' ? 0 : Number(e.target.value) })}
+                    aria-describedby="interest-help" />
+                  <span aria-hidden="true">%</span>
+                </div>
+                <small id="interest-help">Informe um valor entre 0 e 20. A taxa pode ser ajustada em cada lançamento.</small>
+              </label>
+            </RegistrationCard>
+            <RegistrationCard title={planName}>
+              <p>Veja os recursos disponíveis e compare os planos.</p>
+              <Button variant="secondary" onClick={() => requestLeave(onPlan)}>Ver meu plano <ArrowRight size={16} aria-hidden="true" /></Button>
+            </RegistrationCard>
+            <RegistrationCard title="Seus dados" icon={<Download size={19} strokeWidth={1.5} aria-hidden="true" />}>
+              <div className="fp-account__actions">
+                <Button variant="secondary" onClick={onExport}>Exportar dados</Button>
+                <label className="fp-btn fp-btn-secondary fp-account__file">Importar dados
+                  <input type="file" accept=".json,application/json" onChange={onImport} />
+                </label>
+                <Button variant="secondary" onClick={() => requestLeave(onAuditLog)}>
+                  <ClipboardList size={16} aria-hidden="true" /> Histórico de alterações
+                </Button>
+              </div>
+            </RegistrationCard>
+            <RegistrationCard title="Área de risco" icon={<ShieldAlert size={19} strokeWidth={1.5} aria-hidden="true" />}>
+              <DeleteAccountPanels googleOnly={user.hasPassword === false} onDelete={onDeleteAccount} onDeleteNow={onDeleteAccountNow} />
+            </RegistrationCard>
           </div>
-          <section className="fp-account__section fp-account__data">
-            <div className="fp-account__section-title"><span><Download size={18} /></span><div><h2>Seus dados</h2><p>Tenha uma cópia dos seus dados ou importe um arquivo salvo.</p></div></div>
-            <div className="fp-account__actions"><Button type="button" variant="secondary" onClick={onExport}>Exportar dados</Button><label className="fp-btn fp-btn-secondary fp-account__file">Importar dados<input type="file" accept=".json,application/json" onChange={onImport} /></label><Button type="button" variant="secondary" onClick={() => requestLeave(onAuditLog)}><ClipboardList size={16} /> Histórico de alterações</Button></div>
-          </section>
-          <section className="fp-account__section fp-account__danger">
-            <div className="fp-account__section-title"><span><ShieldAlert size={18} /></span><div><h2>Área de risco</h2><p>Encerrar a conta e excluir dados associados.</p></div></div>
-            <DeleteAccountPanels googleOnly={user.hasPassword === false} onDelete={onDeleteAccount} onDeleteNow={onDeleteAccountNow} />
-          </section>
         </div>
-        {dirty && <div className="fp-account__savebar"><div className="fp-account__savebar-inner"><span>Você tem alterações não salvas.</span><Button type="submit" variant="primary" disabled={saving || phoneInvalid || pixInvalid || !Number.isFinite(interest) || interest < 0 || interest > 20}>{saving ? 'Salvando…' : 'Salvar alterações'}</Button></div></div>}
+        <RegistrationDock>
+          <Button type="submit" variant="primary"
+            disabled={!dirty || saving || phoneInvalid || pixInvalid || !Number.isFinite(interest) || interest < 0 || interest > 20}>
+            {saving ? 'Salvando…' : 'Salvar alterações'}
+          </Button>
+        </RegistrationDock>
       </form>
-      {leaveTo && <AppDialog title="Sair sem salvar?" confirmLabel="Sair sem salvar" cancelLabel="Continuar editando" onCancel={() => setLeaveTo(null)} onConfirm={() => { const go = leaveTo; setLeaveTo(null); go(); }}>As alterações que você fez serão perdidas.</AppDialog>}
+      {leaveTo && <div className="fp-account__leave">
+        <AppDialog title="Sair sem salvar?" confirmLabel="Sair sem salvar" cancelLabel="Continuar editando"
+          onCancel={() => setLeaveTo(null)} onConfirm={() => { const go = leaveTo; setLeaveTo(null); go(); }}>
+          Você perderá as alterações feitas nesta tela.
+        </AppDialog>
+      </div>}
     </div>
   );
 }

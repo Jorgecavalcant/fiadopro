@@ -872,10 +872,6 @@ body:has(.fp-app-frame) { background: var(--fp-canvas); }
 .fp-participant-share p { margin: 0; font-size: 13px; font-weight: 400; color: var(--fp-muted); }
 .fp-participant-share strong { display: block; margin-top: 2px; font-size: 15px; font-weight: 600; color: var(--fp-text); white-space: nowrap; }
 .fp-help { margin: 8px 0 0; font-size: 13px; font-weight: 400; color: var(--fp-muted); }
-.fp-customer-form { display: flex; flex-direction: column; gap: 12px; }
-.fp-customer-form .fp-form-card { margin-bottom: 0; }
-.fp-customer-form .fp-field { margin-bottom: 12px; }
-.fp-customer-form .fp-field:last-child { margin-bottom: 0; }
 .fp-ledger { border: 0; background: transparent; width: 100%; padding: 8px 0; }
 .fp-ledger-title {
   display: block;
