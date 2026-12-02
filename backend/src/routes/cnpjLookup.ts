@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { createHash } from 'node:crypto';
 import { requireAuth, AuthRequest } from '../middleware/auth.js';
-import { cnpjDigits } from '../domain/sponsorParty.js';
+import { validCnpj } from '../domain/registrationData.js';
 
 const router = Router();
 const cache = new Map<string, { expires: number; value: CompanyLookup }>();
@@ -18,6 +18,16 @@ function normalize(data: Record<string, any>, fallback: boolean): CompanyLookup 
     socios: Array.isArray(socios) ? socios.slice(0, 30).map((s: Record<string, unknown>) => ({ nome: str(fallback ? s.nome : s.nome_socio) })).filter((s: { nome: string }) => s.nome) : [],
   };
 }
+function normalizeCnpja(data: Record<string, any>): CompanyLookup {
+  const address = data.address ?? {};
+  const activity = data.primaryActivity ?? {};
+  const members = data.company?.partners;
+  return { razaoSocial: str(data.company?.legalName), nomeFantasia: str(data.tradeName),
+    endereco: { cep: str(address.postalCode), rua: str(address.street), numero: str(address.number), complemento: str(address.details), bairro: str(address.district), cidade: str(address.city), uf: str(address.state) },
+    cnae: str(activity.code ?? activity.id), atividade: str(activity.description ?? activity.text ?? activity.label), socios: Array.isArray(members) ? members.slice(0, 30).map((m: any) => ({ nome: str(m.person?.legalName ?? m.name) })).filter((m: { nome: string }) => m.nome) : [] };
+}
+// Public provider quota is shared by all users within this process.
+const providerLast = new Map<string, number>();
 router.post('/', requireAuth, async (req: AuthRequest, res) => {
   res.set('Cache-Control', 'no-store');
   const now = Date.now();
@@ -29,28 +39,39 @@ router.post('/', requireAuth, async (req: AuthRequest, res) => {
   if (++limit.count > 20) return res.status(429).json({ error: 'Limite temporário de consultas.' });
   let cnpj: string;
   try {
-    if (typeof req.body?.cnpj !== 'string' || !/^(?:\d{14}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})$/.test(req.body.cnpj)) throw new Error();
-    cnpj = cnpjDigits(req.body.cnpj);
+    if (typeof req.body?.cnpj !== 'string' || !validCnpj(req.body.cnpj)) throw new Error();
+    cnpj = req.body.cnpj.toUpperCase().replace(/[.\/-]/g, '');
   } catch { return res.status(400).json({ error: 'Confira o CNPJ.' }); }
   const key = createHash('sha256').update(cnpj).digest('hex');
   for (const [k, entry] of cache) if (entry.expires <= now) cache.delete(k);
   const hit = cache.get(key);
   if (hit) return res.json({ company: hit.value });
   let notFound = 0;
-  for (const [url, fallback] of [[`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`, false], [`https://www.receitaws.com.br/v1/cnpj/${cnpj}`, true]] as const) {
+  let attempted = 0;
+  const providers = [
+    { name: 'brasil', url: `https://brasilapi.com.br/api/cnpj/v1/${cnpj}`, interval: 250, kind: 'brasil' },
+    { name: 'cnpja', url: `https://api.cnpja.com/v2/establishments/${cnpj}`, interval: 60_000, kind: 'cnpja' },
+    ...(/^\d+$/.test(cnpj) ? [{ name: 'receita', url: `https://www.receitaws.com.br/v1/cnpj/${cnpj}`, interval: 20_000, kind: 'receita' }] : []),
+  ];
+  for (const provider of providers) {
+    const time = Date.now();
+    if (time - (providerLast.get(provider.name) ?? 0) < provider.interval) continue;
+    providerLast.set(provider.name, time);
+    attempted++;
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(5000), redirect: 'error' });
+      const response = await fetch(provider.url, { signal: AbortSignal.timeout(5000), redirect: 'error' });
       if (response.status === 404) { notFound++; continue; }
       if (!response.ok) continue;
       const data = await response.json() as Record<string, any>;
       if (data.status === 'ERROR') { notFound++; continue; }
-      const company = normalize(data, fallback);
+      const company = provider.kind === 'cnpja' ? normalizeCnpja(data) : normalize(data, provider.kind === 'receita');
       if (!company.razaoSocial) continue;
       if (cache.size >= 100) cache.delete(cache.keys().next().value!);
       cache.set(key, { value: company, expires: Date.now() + 5 * 60_000 });
       return res.json({ company });
-    } catch { /* Tentativa seguinte; nunca registrar dados de terceiros. */ }
+    } catch { /* Nunca registrar dados de terceiros. */ }
   }
-  return res.status(notFound === 2 ? 404 : 503).json({ error: notFound === 2 ? 'Empresa não encontrada.' : 'Consulta indisponível. Preencha manualmente.' });
+  const missing = attempted > 0 && attempted === providers.length && notFound === attempted;
+  return res.status(missing ? 404 : 503).json({ error: missing ? 'Empresa não encontrada.' : 'Consulta indisponível. Preencha manualmente.' });
 });
 export default router;
