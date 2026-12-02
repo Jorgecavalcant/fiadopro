@@ -4,6 +4,7 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { CustomerWithBalance } from '../types';
 import { QuickEntrySheet } from './QuickEntrySheet';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -18,7 +19,11 @@ afterEach(async () => {
   document.body.innerHTML = '';
 });
 
-async function render(step: 1 | 2, onBack: () => void) {
+async function render(
+  step: 1 | 2,
+  onBack: () => void,
+  customers: CustomerWithBalance[] = [],
+) {
   const host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
@@ -28,7 +33,7 @@ async function render(step: 1 | 2, onBack: () => void) {
         step={step}
         type="DEBT"
         search=""
-        customers={[]}
+        customers={customers}
         formatCurrency={(amount) => `R$ ${amount.toFixed(2)}`}
         onType={vi.fn()}
         onBack={onBack}
@@ -55,5 +60,25 @@ describe('acesso rápido', () => {
   it('não mostra voltar na primeira etapa', async () => {
     await render(1, vi.fn());
     expect(document.body.querySelector('button[aria-label="Voltar"]')).toBeNull();
+  });
+
+  it('não oferece clientes inativos para novos lançamentos', async () => {
+    const inactive = {
+      id: 'inactive',
+      name: 'Cliente inativo',
+      phone: '',
+      createdAt: 1,
+      isActive: false,
+      balance: 0,
+      rawBalance: 0,
+      lastActivity: 1,
+      isOverdue: false,
+    } satisfies CustomerWithBalance;
+    await render(2, vi.fn(), [inactive]);
+
+    expect(document.body.textContent).not.toContain('Cliente inativo');
+    expect(document.body.textContent).toContain(
+      'Nenhum cliente ativo. Reative alguém em Clientes para registrar.',
+    );
   });
 });

@@ -34,6 +34,9 @@ export function QuickEntrySheet({
 }) {
   const choosingType = step === 1;
   const title = choosingType ? 'Acesso rápido' : type === 'DEBT' ? 'Me devem' : 'Recebi';
+  const availableCustomers = customers
+    .filter((customer) => customer.isActive !== false)
+    .slice(0, 12);
 
   return (
     <BottomSheet
@@ -63,7 +66,7 @@ export function QuickEntrySheet({
         <>
           <SearchField label="Buscar cliente" value={search} onChange={onSearch} />
           <div className="fp-list fp-entry-candidates">
-            {customers.map((customer) => {
+            {availableCustomers.map((customer) => {
               const tone =
                 customer.rawBalance > 0
                   ? 'receivable'
@@ -97,9 +100,13 @@ export function QuickEntrySheet({
               );
             })}
           </div>
-          {customers.length === 0 && (
+          {availableCustomers.length === 0 && (
             <p role="status">
-              {search.trim() ? 'Nenhum cliente encontrado' : 'Nenhum cliente cadastrado ainda'}
+              {search.trim()
+                ? 'Nenhum cliente encontrado'
+                : customers.length
+                  ? 'Nenhum cliente ativo. Reative alguém em Clientes para registrar.'
+                  : 'Nenhum cliente cadastrado ainda'}
             </p>
           )}
           <button

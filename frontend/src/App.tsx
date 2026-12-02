@@ -5407,10 +5407,11 @@ const App: React.FC = () => {
             step={quickAddStep}
             type={quickAddType}
             search={quickAddSearch}
-            customers={customersWithBalance.filter((customer) =>
-              !customer.isCounterpart &&
-              (!quickAddSearch.trim() || matchesCustomerSearch(customer, quickAddSearch))
-            ).slice(0, 12)}
+            customers={customersWithBalance
+              .filter((customer) =>
+                !customer.isCounterpart &&
+                (!quickAddSearch.trim() || matchesCustomerSearch(customer, quickAddSearch)),
+              )}
             formatCurrency={formatCurrency}
             onType={(type) => {
               setQuickAddType(type);
