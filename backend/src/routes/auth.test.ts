@@ -224,6 +224,23 @@ describe('normalizacao de e-mail em auth.ts (dedup auth)', () => {
     mockVerifyIdToken.mockReset();
   });
 
+  it('logout expira o cookie de sessao no servidor', async () => {
+    const handler = getRouteHandler('post', '/logout');
+    const req = createReq({});
+    const res = createRes();
+    const clearCookie = vi.spyOn(res, 'clearCookie');
+
+    await handler(req, res, vi.fn());
+
+    expect(clearCookie).toHaveBeenCalledWith('fiado_token', expect.objectContaining({
+      httpOnly: true,
+      secure: true,
+      sameSite: 'none',
+      path: '/',
+    }));
+    expect(res.body).toEqual({ success: true });
+  });
+
   it('registra com e-mail em maiusculas e depois faz login com o mesmo e-mail em minusculas, resolvendo para o mesmo usuario', async () => {
     const registerHandler = getRouteHandler('post', '/register');
     const loginHandler = getRouteHandler('post', '/login');

@@ -65,10 +65,17 @@ export const listEvents = async (): Promise<BillEvent[]> => {
   const data = await request<{ events: BillEvent[] }>('/events');
   return data.events;
 };
-export async function loadUserEvents(userId: string, localEvents: BillEvent[]): Promise<BillEvent[]> {
-  const migrated = await migrateUserEvents(userId, localEvents);
-  await flushPendingEventDeletes(userId);
+export async function loadUserEvents(
+  userId: string,
+  localEvents: BillEvent[],
+  mayContinue: () => boolean = () => true,
+): Promise<BillEvent[]> {
+  const migrated = await migrateUserEvents(userId, localEvents, mayContinue);
+  if (!mayContinue()) return [];
+  await flushPendingEventDeletes(userId, mayContinue);
+  if (!mayContinue()) return [];
   const serverEvents = await listEvents();
+  if (!mayContinue()) return [];
   const pending = readPendingEvents(userId).filter(isValidBillEvent);
   return migrated
     ? reconcileServerEvents([], serverEvents)
@@ -93,10 +100,32 @@ export function savePendingEvents(userId: string, events: BillEvent[]): void {
   }
   localStorage.setItem(pendingEventsKey(userId), JSON.stringify(valid));
 }
-export async function flushPendingEventDeletes(userId: string): Promise<void> {
+
+/** Removes offline event payloads from this device during logout. */
+export function clearPendingEvents(): void {
+  const pendingPrefixes = ['fiado_pro_events_pending_', 'fiado_pro_events_deletes_'];
+  try {
+    for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+      const key = localStorage.key(index);
+      if (key && pendingPrefixes.some((prefix) => key.startsWith(prefix))) {
+        localStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // Storage can be unavailable; logout must continue regardless.
+  }
+}
+export async function flushPendingEventDeletes(
+  userId: string,
+  mayContinue: () => boolean = () => true,
+): Promise<void> {
   let ids: string[] = [];
   try { ids = JSON.parse(localStorage.getItem(pendingEventDeletesKey(userId)) || '[]'); } catch { return; }
-  for (const id of ids) await deleteEvent(id);
+  for (const id of ids) {
+    if (!mayContinue()) return;
+    await deleteEvent(id);
+  }
+  if (!mayContinue()) return;
   localStorage.removeItem(pendingEventDeletesKey(userId));
 }
 export function savePendingEventDelete(userId: string, id: string): void {
@@ -107,7 +136,11 @@ export function savePendingEventDelete(userId: string, id: string): void {
 }
 
 /** Importa uma única vez por usuário. Em falha/offline conserva a fila isolada por conta. */
-export async function migrateUserEvents(userId: string, localEvents: BillEvent[]): Promise<boolean> {
+export async function migrateUserEvents(
+  userId: string,
+  localEvents: BillEvent[],
+  mayPersistPending: () => boolean = () => true,
+): Promise<boolean> {
   const flag = migratedEventsKey(userId);
   const alreadyMigrated = Boolean(localStorage.getItem(flag));
   const pending = readPendingEvents(userId);
@@ -117,15 +150,18 @@ export async function migrateUserEvents(userId: string, localEvents: BillEvent[]
   const initialImport = alreadyMigrated
     ? []
     : [...new Map(localEvents.filter(isValidBillEvent).filter((event) => !pendingById.has(event.id)).map((event) => [event.id, event])).values()];
+  if (!mayPersistPending()) return false;
   const serverEvents = await listEvents().catch(() => null);
+  if (!mayPersistPending()) return false;
   if (!serverEvents) {
-    savePendingEvents(userId, [...pendingById.values(), ...initialImport]);
+    if (mayPersistPending()) savePendingEvents(userId, [...pendingById.values(), ...initialImport]);
     return false;
   }
 
   const serverIds = new Set(serverEvents.map((event) => event.id));
   const retry: BillEvent[] = [];
   for (const event of pendingById.values()) {
+    if (!mayPersistPending()) return false;
     try {
       if (serverIds.has(event.id)) await updateEvent(event);
       else {
@@ -133,6 +169,7 @@ export async function migrateUserEvents(userId: string, localEvents: BillEvent[]
           await createEvent(event);
         } catch (error) {
           if (!(error instanceof Error) || !/^HTTP 409:/.test(error.message)) throw error;
+          if (!mayPersistPending()) return false;
           await updateEvent(event);
         }
       }
@@ -143,16 +180,18 @@ export async function migrateUserEvents(userId: string, localEvents: BillEvent[]
 
   const newEvents = initialImport.filter((event) => !serverIds.has(event.id));
   for (let offset = 0; offset < newEvents.length; offset += 200) {
+    if (!mayPersistPending()) return false;
     const batch = newEvents.slice(offset, offset + 200);
     try { await importEvents(batch); }
     catch (error) { if (!isDefinitiveEventError(error)) retry.push(...batch); }
   }
 
+  if (!mayPersistPending()) return false;
   localStorage.setItem(flag, '1');
-  if (retry.length > 0) {
-    savePendingEvents(userId, retry);
+  if (mayPersistPending()) {
+    if (retry.length > 0) savePendingEvents(userId, retry);
+    else localStorage.removeItem(pendingEventsKey(userId));
   }
-  else localStorage.removeItem(pendingEventsKey(userId));
   return retry.length === 0;
 }
 

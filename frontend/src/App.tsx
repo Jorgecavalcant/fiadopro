@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef, useReducer } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Plus,
   Search,
@@ -115,7 +116,8 @@ import { matchesCustomerSearch, normalizeCustomerSearch } from './utils/customer
 import { customerNameError as validateCustomerName, customerPhoneError } from './utils/customerFormValidation';
 import { initialInvoiceReviewState, invoiceReviewReducer } from './utils/invoiceReview';
 import { mapAuthUser } from './services/sessionUser';
-import { createEvent, updateEvent, deleteEvent, isDefinitiveEventError, isValidBillEvent, loadUserEvents, migrateUserEvents, readPendingEvents, savePendingEvents, shouldCreateEvent } from './services/eventsService';
+import { clearLogoutIntent, fetchCurrentSession, getSessionGateState, hasLogoutIntent, logoutSession, markLogoutIntent } from './services/authSession';
+import { createEvent, updateEvent, deleteEvent, isDefinitiveEventError, isValidBillEvent, loadUserEvents, migrateUserEvents, readPendingEvents, savePendingEvents, clearPendingEvents, shouldCreateEvent } from './services/eventsService';
 import { canShowCheckout } from './utils/androidStore';
 import {
   DuplicateCustomerNotice,
@@ -3387,6 +3389,7 @@ const calcInstallment = (principal: number, ratePercent: number, n: number): num
 };
 
 const App: React.FC = () => {
+  const navigate = useNavigate();
   const [language, setLanguage] = useState<Language>('pt-BR');
   const [user, setUser] = useState<User | null>(null);
   const [activeView, setActiveViewState] = useState<AppView>(AppView.DASHBOARD);
@@ -3434,9 +3437,17 @@ const App: React.FC = () => {
   const eventWriteByIdRef = useRef(new Map<string, Promise<unknown>>());
   const invalidNewEventIdsRef = useRef(new Set<string>());
   const eventsUserRef = useRef<string | null>(null);
+  const sessionVersionRef = useRef(0);
   const suppressEventWritesRef = useRef(false);
+  const sessionVersionForCallbacks = sessionVersionRef.current;
   const setEvents = useCallback<React.Dispatch<React.SetStateAction<BillEvent[]>>>((action) => {
+    if (user && (
+      sessionVersionForCallbacks !== sessionVersionRef.current ||
+      user.id !== eventsUserRef.current
+    )) return;
+    const sessionVersion = sessionVersionRef.current;
     setEventsState((current) => {
+      if (sessionVersion !== sessionVersionRef.current) return current;
       const next = typeof action === 'function' ? action(current) : action;
       eventsRef.current = next;
       if (!suppressEventWritesRef.current && user && user.id === eventsUserRef.current) {
@@ -3445,9 +3456,10 @@ const App: React.FC = () => {
           if (!old || JSON.stringify(old) !== JSON.stringify(event)) {
             const previous = eventWriteByIdRef.current.get(event.id) ?? Promise.resolve();
             const write = previous.then(() => {
+              if (sessionVersion !== sessionVersionRef.current) return;
               const writer = eventsWriterRef.current;
               if (writer) return writer(event, !old);
-              if (user) savePendingEvents(user.id, [...readPendingEvents(user.id).filter((item) => item.id !== event.id), event]);
+              if (user && sessionVersion === sessionVersionRef.current) savePendingEvents(user.id, [...readPendingEvents(user.id).filter((item) => item.id !== event.id), event]);
             });
             eventWriteByIdRef.current.set(event.id, write);
             eventWritesRef.current.push(write);
@@ -3456,7 +3468,7 @@ const App: React.FC = () => {
       }
       return next;
     });
-  }, [user]);
+  }, [sessionVersionForCallbacks, user]);
   const savingCustomerRef = useRef(false);
   const savingTransactionRef = useRef(false);
   const savingEventRef = useRef(false);
@@ -3529,10 +3541,12 @@ const App: React.FC = () => {
   const clearBusinessState = useCallback((options?: { clearEpoch?: boolean }) => {
     setCustomers([]);
     setTransactions([]);
-    setEvents([]);
+    eventsRef.current = [];
+    setEventsState([]);
     setDebts([]);
     setAuditLog([]);
     setOwnerExpenses([]);
+    setInboxCount(0);
     setCredentials(null);
     clearBusinessLocalCache(options);
   }, []);
@@ -3543,6 +3557,8 @@ const App: React.FC = () => {
   /** Login / sessão: se o cache for de outro usuário, descarta antes do sync. */
   const applySessionUser = useCallback(
     (next: User) => {
+      clearLogoutIntent();
+      sessionVersionRef.current += 1;
       if (isStoredUserMismatch({ id: next.id, email: next.email })) {
         const previousUserId = readStoredUserIdentity()?.id;
         if (previousUserId && eventsRef.current.length) {
@@ -3563,55 +3579,43 @@ const App: React.FC = () => {
   );
 
   const handleLogout = useCallback(async () => {
-    const currentUser = user;
-    if (currentUser) {
-      const cachedEvents = eventsRef.current;
-      if (cachedEvents.length) {
-        const pending = new Map(readPendingEvents(currentUser.id).map((event) => [event.id, event]));
-        cachedEvents.forEach((event) => pending.set(event.id, event));
-        savePendingEvents(currentUser.id, [...pending.values()]);
-      }
-      const flushPromise = Promise.allSettled(eventWritesRef.current).then(() =>
-        migrateUserEvents(currentUser.id, eventsRef.current.length ? eventsRef.current : cachedEvents),
-      );
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const completed = await Promise.race([
-        flushPromise,
-        new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), 5000); }),
-      ]);
-      if (timer) clearTimeout(timer);
-      if (!completed && cachedEvents.length) {
-        const pending = new Map(readPendingEvents(currentUser.id).map((event) => [event.id, event]));
-        cachedEvents.forEach((event) => pending.set(event.id, event));
-        savePendingEvents(currentUser.id, [...pending.values()]);
-      }
-    }
-    resetSyncState();
+    sessionVersionRef.current += 1;
     eventsUserRef.current = null;
+    markLogoutIntent();
+    clearPendingEvents();
+    resetSyncState();
     clearBusinessState({ clearEpoch: true });
     setSyncReady(false);
     setUser(null);
-  }, [clearBusinessState, user]);
+    setActiveViewState(AppView.DASHBOARD);
+    navigate('/', { replace: true });
+    setIsAuthLoading(true);
+    await logoutSession();
+    setIsAuthLoading(false);
+  }, [clearBusinessState, navigate, user]);
 
   const persistEvent = useCallback(async (event: BillEvent, isNew = false) => {
-    if (!user) return;
+    if (!user || eventsUserRef.current !== user.id) return;
+    const sessionVersion = sessionVersionRef.current;
     if (!isValidBillEvent(event)) {
       if (isNew) invalidNewEventIdsRef.current.add(event.id);
-      savePendingEvents(user.id, readPendingEvents(user.id).filter((item) => item.id !== event.id));
+      if (sessionVersion === sessionVersionRef.current) savePendingEvents(user.id, readPendingEvents(user.id).filter((item) => item.id !== event.id));
       return;
     }
     try {
       const createNewEvent = shouldCreateEvent(event.id, isNew, invalidNewEventIdsRef.current);
       const saved = createNewEvent ? await createEvent(event) : await updateEvent(event);
+      if (sessionVersion !== sessionVersionRef.current) return;
       invalidNewEventIdsRef.current.delete(event.id);
       setEventsState((current) => current.map((item) => item.id === event.id ? saved.event : item));
       eventsRef.current = eventsRef.current.map((item) => item.id === event.id ? saved.event : item);
     } catch (error) {
+      if (sessionVersion !== sessionVersionRef.current) return;
       if (isDefinitiveEventError(error)) {
-        savePendingEvents(user.id, readPendingEvents(user.id).filter((item) => item.id !== event.id));
+        if (sessionVersion === sessionVersionRef.current) savePendingEvents(user.id, readPendingEvents(user.id).filter((item) => item.id !== event.id));
         return;
       }
-      savePendingEvents(user.id, [...readPendingEvents(user.id).filter((item) => item.id !== event.id), event]);
+      if (sessionVersion === sessionVersionRef.current) savePendingEvents(user.id, [...readPendingEvents(user.id).filter((item) => item.id !== event.id), event]);
       showToast('Não foi possível salvar o evento. Tente de novo.');
     }
   }, [user]);
@@ -3629,21 +3633,29 @@ const App: React.FC = () => {
     }
   }, [user]);
 
-  const refreshInbox = useCallback(async () => {
+  const refreshInbox = useCallback(async (mayApply: () => boolean = () => true) => {
     const items = await fetchInbox();
-    setInboxCount(items.filter((item) => !item.is_read).length);
+    if (mayApply()) setInboxCount(items.filter((item) => !item.is_read).length);
   }, []);
 
   const refreshSyncedInbox = useCallback(async () => {
-    const result = await bootstrapSync(customers, transactions);
+    if (!user || eventsUserRef.current !== user.id) return;
+    const sessionVersion = sessionVersionRef.current;
+    const result = await bootstrapSync(
+      customers,
+      transactions,
+      () => sessionVersion === sessionVersionRef.current,
+    );
+    if (sessionVersion !== sessionVersionRef.current) return;
     if (result.online) {
       setCustomers(result.customers);
       setTransactions(result.transactions);
     }
-    await refreshInbox();
-  }, [customers, refreshInbox, transactions]);
+    await refreshInbox(() => sessionVersion === sessionVersionRef.current);
+  }, [customers, refreshInbox, transactions, user]);
 
   useEffect(() => {
+    const sessionVersion = sessionVersionRef.current;
     if (!user) {
       syncBootstrapped.current = false;
       setSyncReady(false);
@@ -3652,7 +3664,12 @@ const App: React.FC = () => {
     if (syncBootstrapped.current) return;
     syncBootstrapped.current = true;
     setSyncReady(false);
-    void bootstrapSync(customers, transactions).then(async (result) => {
+    void bootstrapSync(
+      customers,
+      transactions,
+      () => sessionVersion === sessionVersionRef.current,
+    ).then(async (result) => {
+      if (sessionVersion !== sessionVersionRef.current) return;
       if (result.cacheReset) {
         // Epoch novo já está no localStorage — não apagar de novo.
         suppressEventWritesRef.current = true;
@@ -3664,7 +3681,12 @@ const App: React.FC = () => {
         setTransactions(result.transactions);
         setEventsLoading(true);
         try {
-          const loadedEvents = await loadUserEvents(user.id, events);
+          const loadedEvents = await loadUserEvents(
+            user.id,
+            events,
+            () => sessionVersion === sessionVersionRef.current,
+          );
+          if (sessionVersion !== sessionVersionRef.current) return;
           suppressEventWritesRef.current = true;
           setEvents(loadedEvents);
           suppressEventWritesRef.current = false;
@@ -3678,8 +3700,9 @@ const App: React.FC = () => {
           setEventsLoading(false);
         }
       }
+      if (sessionVersion !== sessionVersionRef.current) return;
       setSyncReady(true);
-      void refreshInbox();
+      void refreshInbox(() => sessionVersion === sessionVersionRef.current);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
@@ -3878,15 +3901,11 @@ const App: React.FC = () => {
       }
     }
     // Validar sessao via httpOnly cookie
-    fetch(`${API_URL}/auth/me`, { credentials: 'include' })
-      .then((r) => r.json())
-      .then((data) => {
-        if (data.success && data.user) {
-          applySessionUser(mapAuthUser(data.user));
+    fetchCurrentSession()
+      .then((sessionUser) => {
+        if (sessionUser && !hasLogoutIntent()) {
+          applySessionUser(mapAuthUser(sessionUser));
         }
-      })
-      .catch(() => {
-        /* sessao nao existe */
       })
       .finally(() => setIsAuthLoading(false));
 
@@ -4309,7 +4328,10 @@ const App: React.FC = () => {
 
         if (data.events && Array.isArray(data.events)) {
           setEvents(data.events);
-          if (user) void migrateUserEvents(user.id, data.events);
+          if (user && user.id === eventsUserRef.current) {
+            const sessionVersion = sessionVersionRef.current;
+            void migrateUserEvents(user.id, data.events, () => sessionVersion === sessionVersionRef.current);
+          }
         }
         if (data.debts && Array.isArray(data.debts)) setDebts(data.debts);
         if (data.auditLog && Array.isArray(data.auditLog)) setAuditLog(data.auditLog);
@@ -4749,7 +4771,8 @@ const App: React.FC = () => {
     tryInit();
   }, [user, isAuthLoading, loginMode]);
 
-  if (isAuthLoading) {
+  const sessionGateState = getSessionGateState(isAuthLoading, user);
+  if (sessionGateState === 'loading') {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <Loader2 className="w-10 h-10 text-[var(--fp-navy)] animate-spin" />
@@ -4757,7 +4780,7 @@ const App: React.FC = () => {
     );
   }
 
-  if (!user) {
+  if (sessionGateState === 'login') {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
         <div className="bg-white w-full max-w-md p-10 rounded-t42xl shadow-2xl text-center space-y-6 animate-in fade-in zoom-in">

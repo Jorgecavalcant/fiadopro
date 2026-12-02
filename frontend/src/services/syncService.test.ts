@@ -90,6 +90,23 @@ beforeEach(() => {
 });
 
 describe('bootstrapSync', () => {
+  it('cancela a migração local se o logout acontecer durante /auth/me', async () => {
+    let resolveAuth: ((value: Response) => void) | undefined;
+    let mayContinue = true;
+    mockFetch.mockImplementationOnce(() => new Promise<Response>((resolve) => { resolveAuth = resolve; }));
+
+    const bootstrapping = bootstrapSync([localCustomer], [localTx], () => mayContinue);
+    await Promise.resolve();
+    mayContinue = false;
+    resolveAuth?.(await ok({ success: true, user: { id: 'u1' }, dataEpoch: null }));
+
+    const result = await bootstrapping;
+    expect(result.online).toBe(false);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(String(mockFetch.mock.calls[0][0])).toContain('/auth/me');
+    expect(store.has(MIGRATED_FLAG)).toBe(false);
+  });
+
   it('migra o legado uma única vez e puxa o estado do servidor', async () => {
     mockFetch
       .mockReturnValueOnce(ok({ success: true, user: { id: 'u1' }, dataEpoch: null })) // auth/me
