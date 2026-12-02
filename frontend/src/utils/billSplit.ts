@@ -15,14 +15,30 @@ export function canSelectSplitParticipant(name: string, otherNames: string[]): b
 
 export function hasValidSplitParticipants(
   participants: Array<{ name: string; isOwner?: boolean }>,
-  customerNames: string[],
 ): boolean {
   const names = participants.filter((participant) => !participant.isOwner).map((participant) => participant.name);
-  const knownCustomers = new Set(customerNames.map(normalizeParticipantName));
   return names.every((name, index) =>
-    knownCustomers.has(normalizeParticipantName(name)) &&
     canSelectSplitParticipant(name, names.filter((_, otherIndex) => otherIndex !== index)),
   );
+}
+
+/** Nomes únicos do rateio que ainda precisam virar clientes (sem CPF). */
+export function getNewSplitCustomerNames(
+  participants: Array<{ name: string; isOwner?: boolean }>,
+  customerNames: string[],
+): string[] {
+  const known = new Set(customerNames.map(normalizeParticipantName));
+  const added = new Set<string>();
+  const result: string[] = [];
+  participants.filter((participant) => !participant.isOwner).forEach(({ name }) => {
+    const clean = name.trim().replace(/\s+/g, ' ');
+    const normalized = normalizeParticipantName(clean);
+    if (normalized && !known.has(normalized) && !added.has(normalized)) {
+      added.add(normalized);
+      result.push(clean);
+    }
+  });
+  return result;
 }
 
 export function findSplitCustomerId(name: string, customers: Array<{ id: string; name: string; isActive?: boolean }>): string | undefined {

@@ -325,8 +325,12 @@ describe('limite de plano no servidor', () => {
       body: JSON.stringify({ eventId, event: { id: eventId, name: 'Jantar', date: Date.now(), items: [], participants: [{ id: 'p1', name: 'Pessoa sem cadastro', itemIds: [] }, { id: 'p2', name: 'Outra pessoa', itemIds: [] }], isCompleted: true, ownerParticipating: false }, customers: [{ id: firstCustomer, name: 'Pessoa sem cadastro' }, { id: secondCustomer, name: 'Outra pessoa' }], creates: [{ id: firstTx, customerName: 'Pessoa sem cadastro', amount: 22, description: 'Jantar', dueDate: null }, { id: secondTx, customerName: 'Outra pessoa', amount: 18, description: 'Jantar', dueDate: null }], updates: [] }),
     });
     expect(res.status).toBe(200);
-    const saved = await query(`SELECT name FROM customers WHERE owner_user_id=$1 AND name IN ('Pessoa sem cadastro','Outra pessoa')`, [userId]);
+    const saved = await query(
+      `SELECT name, registration_data FROM customers WHERE owner_user_id=$1 AND name IN ('Pessoa sem cadastro','Outra pessoa') ORDER BY name`,
+      [userId],
+    );
     expect(saved.rows).toHaveLength(2);
+    expect(saved.rows.every((row) => row.registration_data == null)).toBe(true);
     const event = await query(`SELECT participants FROM bill_events WHERE id=$1`, [eventId]);
     expect(event.rows[0].participants).toHaveLength(2);
     const txs = await query(`SELECT COUNT(*)::int AS total FROM transactions WHERE event_id=$1`, [eventId]);

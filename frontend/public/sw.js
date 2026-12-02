@@ -1,4 +1,5 @@
-const CACHE_NAME = 'fiado-pro-static-v1';
+// Bump ao mudar a estratégia de cache para limpar shells/assets velhos do PWA.
+const CACHE_NAME = 'fiado-pro-static-v2';
 const OFFLINE_URL = '/offline.html';
 importScripts('/pwa-cache.js');
 
