@@ -24,3 +24,20 @@ describe('Pix BR Code', () => {
     expect(createManualPixPayment({ id: '1', customerId: '2', amountCents: 1234, timestamp: 1, linked: true })).toMatchObject({ amount: 12.34, type: 'PAYMENT', paymentMethod: 'PIX', status: 'PENDING' });
   });
 });
+
+it('gera txid estável e único a partir do UUID', async () => {
+  const { pixTxidFromChargeId } = await import('./pix');
+  const first = pixTxidFromChargeId('bbbbbbbb-0000-4000-8000-000000000010');
+  expect(first).toMatch(/^[A-Z0-9]{25}$/);
+  expect(pixTxidFromChargeId('bbbbbbbb-0000-4000-8000-000000000010')).toBe(first);
+  expect(pixTxidFromChargeId('bbbbbbbb-0000-4000-8000-000000000011')).not.toBe(first);
+  expect(() => pixTxidFromChargeId('invalido')).toThrow();
+});
+it('codifica o payload localmente em matriz quadrada', async () => {
+  const { encodePixQr } = await import('./pixQr');
+  const matrix = encodePixQr(buildPixPayload({ settings, amountCents: 12345, txid: 'ABC123' }));
+  expect(matrix.length).toBeGreaterThan(21);
+  expect(matrix.every(row => row.length === matrix.length)).toBe(true);
+  expect(matrix[0].slice(0, 7)).toEqual([true, true, true, true, true, true, true]);
+  expect(() => encodePixQr('')).toThrow();
+});

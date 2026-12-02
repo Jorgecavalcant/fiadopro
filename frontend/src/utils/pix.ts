@@ -35,3 +35,9 @@ export function createManualPixPayment(input: { id: string; customerId: string; 
   if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0 || !input.id || !input.customerId || !Number.isFinite(input.timestamp)) throw new Error('Pagamento inválido.');
   return { id: input.id, customerId: input.customerId, amount: input.amountCents / 100, timestamp: input.timestamp, type: 'PAYMENT', description: 'Pagamento Pix', paymentMethod: 'PIX', status: input.linked ? 'PENDING' : 'CONFIRMED', appliesToTransactionId: input.appliesToTransactionId, creditConfirmed: input.creditConfirmed };
 }
+
+/** Identificador determinístico e reversível em base 36 para o UUID da cobrança. */
+export function pixTxidFromChargeId(chargeId: string): string {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(chargeId)) throw new Error('Identificador da cobrança inválido.');
+  return BigInt(`0x${chargeId.replace(/-/g, '')}`).toString(36).toUpperCase().padStart(25, '0');
+}
