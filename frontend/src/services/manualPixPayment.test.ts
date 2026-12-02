@@ -17,6 +17,12 @@ describe('registro manual Pix', () => {
     expect(result.kind).toBe('queued');
     expect(s.getState()[1]).toMatchObject({ id, status: 'PENDING', paymentMethod: 'PIX', appliesToTransactionId: 'd', installmentGroupId: 'g', pixPendingSync: true });
   });
+  it('vincula recebimento manual a uma dívida avulsa', () => {
+    const s = setup();
+    const result = queueManualPixPayment({ ...s.input, appliesToTransactionId: 'd' });
+    expect(result.kind).toBe('queued');
+    expect(s.getState()[1]).toMatchObject({ appliesToTransactionId: 'd', type: 'PAYMENT', paymentMethod: 'PIX' });
+  });
   it('exige aceite do crédito e não registra antes dele', () => {
     const s = setup();
     expect(queueManualPixPayment({ ...s.input, amountCents: 12000 })).toEqual({ kind: 'credit_confirmation_required', owedCents: 10000, extraCents: 2000 });

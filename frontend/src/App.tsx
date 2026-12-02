@@ -29,6 +29,7 @@ import {
   ClipboardList,
   Camera,
   Undo2,
+  QrCode,
 } from 'lucide-react';
 import {
   AppView,
@@ -70,6 +71,9 @@ import HelpView from './components/HelpView';
 import { MenuView } from './components/MenuView';
 import UpgradePlano from './components/UpgradePlano';
 import { MinhaConta } from './components/MinhaConta';
+import PixChargeFlow from './components/PixChargeFlow';
+import { remainingDebtCents } from './utils/pixCharge';
+import { queueManualPixPayment } from './services/manualPixPayment';
 import { StatementView } from './components/StatementView';
 import { AppDialog } from './components/ui/AppDialog';
 import { HomePanel } from './components/HomePanel';
@@ -2461,12 +2465,15 @@ const CustomerDetailView = ({
   onPayInstallment,
   onSettleInstallmentGroup,
   navigateToTransaction,
+  user,
+  onGoPixSettings,
 }: any) => {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [ledgerPreset, setLedgerPreset] = useState<'all' | PeriodPreset>('all');
   const [noteText, setNoteText] = useState('');
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [pixDebt, setPixDebt] = useState<Transaction | null>(null);
 
   // Hooks precisam rodar sempre, na mesma ordem — o early return fica
   // depois deles (react-hooks/rules-of-hooks); por isso o acesso a
@@ -2904,6 +2911,11 @@ const CustomerDetailView = ({
                           {formatCurrency(tx.amount)}
                         </p>
                         {!selectedCustomer.isCounterpart && <div className="fp-ledger-actions">
+                          {tx.type === 'DEBT' && (tx.status === 'CONFIRMED' || tx.status === 'PENDING') && !paidDebtIds.has(tx.id) && selectedCustomer.isActive !== false && !selectedCustomer.counterpartClosed && user && remainingDebtCents(tx, transactions) > 0 && (
+                            <button type="button" className="fp-pix-charge-trigger" onClick={() => setPixDebt(tx)}>
+                              <QrCode size={15} aria-hidden="true" /> Cobrar via Pix
+                            </button>
+                          )}
                           <button
                             type="button"
                             aria-label="Editar lançamento"
@@ -3178,6 +3190,28 @@ const CustomerDetailView = ({
             ))}
           </div>
         )}
+      {pixDebt && user && selectedCustomer && <PixChargeFlow
+        user={user}
+        customer={selectedCustomer}
+        debt={pixDebt}
+        transactions={transactions}
+        onClose={() => setPixDebt(null)}
+        onGoAccount={() => { setPixDebt(null); onGoPixSettings(); }}
+        onReceive={(id, cents, debt, confirmExtra) => {
+          if (transactions.some((transaction: Transaction) => transaction.id === id)) return null;
+          const result = queueManualPixPayment({
+            id, timestamp: Date.now(), customer: selectedCustomer, amountCents: cents,
+            transactions, ownerUserId: user.id, appliesToTransactionId: debt.id,
+            installment: debt.installmentGroupId ? { groupId: debt.installmentGroupId, transactionId: debt.id } : undefined,
+            creditConfirmed: confirmExtra,
+            setTransactions,
+          });
+          if (result.kind === 'queued') return null;
+          if (result.kind === 'credit_confirmation_required') return 'credit_confirmation_required';
+          if (result.kind === 'settlement_confirmation_required') return 'Confirme a quitação do empréstimo antes de registrar.';
+          return result.message;
+        }}
+      />}
     </div>
   );
 };
@@ -5132,6 +5166,8 @@ const App: React.FC = () => {
           {(activeView === AppView.CUSTOMER_DETAIL || (isTransactionModalOpen && pendingQuickTransactionOpen.current)) && (
             <CustomerDetailView
               selectedCustomer={selectedCustomer}
+              user={user}
+              onGoPixSettings={() => setActiveView(AppView.PROFILE)}
               navigateToTransaction={navigateToTransaction}
               transactions={transactions}
               setTransactions={setTransactions}

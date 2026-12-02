@@ -3,8 +3,10 @@ import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from '
 import { ArrowRight, ClipboardList, Download, ShieldAlert, Wallet } from 'lucide-react';
 import type { User } from '../types';
 import { AppView } from '../types';
-import { formatBrazilPhone, isValidBrazilPhone, isValidPixKey, pixType, profileFieldChanged, type ProfileDraft } from './profileValidation';
+import { formatBrazilPhone, isValidBrazilPhone, isValidPixKey, profileFieldChanged, type ProfileDraft } from './profileValidation';
 import { updateProfile } from '../services/syncService';
+import { getPixSettings, savePixSettings } from '../services/pix';
+import type { PixKeyType, PixSettings } from '../utils/pix';
 import { AppDialog } from './ui/AppDialog';
 import { Button } from './ui/Button';
 import { RegistrationBack, RegistrationCard, RegistrationDock, RegistrationHeading } from './ui/RegistrationLayout';
@@ -36,6 +38,11 @@ export function MinhaConta({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [savedAt, setSavedAt] = useState<Date | null>(null);
+  const [pixSettings, setPixSettings] = useState<PixSettings>({ type: 'EMAIL', key: '', receiverName: user.name || '', receiverCity: '' });
+  const [pixLoading, setPixLoading] = useState(true);
+  const [pixSaving, setPixSaving] = useState(false);
+  const [pixError, setPixError] = useState('');
+  const [pixSaved, setPixSaved] = useState(false);
   const [leaveTo, setLeaveTo] = useState<(() => void) | null>(null);
   const dirty = profileFieldChanged(original, draft) || JSON.stringify(registrationData) !== JSON.stringify(user.registrationData ?? emptyRegistration());
   const phoneInvalid = !isValidBrazilPhone(draft.phone);
@@ -45,6 +52,35 @@ export function MinhaConta({
     setDraft(next);
     setSavedAt(null);
     setError('');
+  };
+
+  useEffect(() => {
+    let active = true;
+    getPixSettings().then((settings) => {
+      if (!active || !settings) return;
+      setPixSettings(settings);
+      setDraft((current) => ({ ...current, pixKey: settings.key }));
+    }).catch((cause) => {
+      if (active) setPixError(cause instanceof Error ? cause.message : 'Não foi possível carregar sua chave Pix.');
+    }).finally(() => { if (active) setPixLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  const savePix = async () => {
+    setPixError(''); setPixSaved(false);
+    if (!pixSettings.key.trim()) return setPixError('Informe uma chave Pix.');
+    if (pixSettings.receiverName.trim().length < 2 || !pixSettings.receiverCity.trim()) return setPixError('Informe o nome e a cidade do recebedor.');
+    setPixSaving(true);
+    try {
+      const result = await savePixSettings(pixSettings);
+      if (!result) throw new Error('Não foi possível salvar a chave Pix. Tente novamente.');
+      setPixSettings(result);
+      setDraft((current) => ({ ...current, pixKey: result.key }));
+      setUser({ ...user, pixKey: result.key });
+      setPixSaved(true);
+    } catch (cause) {
+      setPixError(cause instanceof Error ? cause.message : 'Não foi possível validar ou salvar a chave Pix.');
+    } finally { setPixSaving(false); }
   };
 
   useEffect(() => {
@@ -95,7 +131,7 @@ export function MinhaConta({
       const synced = await updateProfile({
         registration_data: registrationData,
         full_name: draft.name.trim(), phone: draft.phone?.replace(/\D/g, '') || null,
-        address: draft.address?.trim() || null, pix_key: draft.pixKey?.trim() || null,
+        address: draft.address?.trim() || null,
         default_interest_rate: interest,
       });
       if (!synced) throw new Error('Não foi possível salvar no servidor. Verifique sua conexão e tente novamente.');
@@ -131,17 +167,27 @@ export function MinhaConta({
       </small>
     </label>
   );
-  const pixField = () => (
-    <label className="fp-registration-field">Chave Pix
-      <input value={draft.pixKey || ''} onChange={e => editDraft({ ...draft, pixKey: e.target.value })}
-        placeholder="Telefone, CPF, e-mail ou chave aleatória" maxLength={140} aria-invalid={pixInvalid || undefined} />
-      <small className={pixInvalid ? 'fp-registration-error' : undefined}>
-        {pixInvalid ? 'Confira a chave Pix. Ela deve ter pelo menos 3 caracteres e não pode conter espaços.'
-          : draft.pixKey ? `Tipo identificado: ${pixType(draft.pixKey)}.`
-          : 'A chave Pix será exibida para seus clientes quando você compartilhar uma cobrança.'}
-      </small>
+  const pixField = () => <div className="fp-pix-settings">
+    <p>Cadastre uma vez para gerar cobranças com valor preenchido. Use uma chave da sua própria conta bancária.</p>
+    <label className="fp-registration-field">Tipo de chave
+      <select value={pixSettings.type} onChange={(event) => setPixSettings({ ...pixSettings, type: event.target.value as PixKeyType })}>
+        <option value="EMAIL">E-mail</option><option value="CPF">CPF</option><option value="CNPJ">CNPJ</option><option value="PHONE">Telefone</option><option value="RANDOM">Chave aleatória</option>
+      </select>
     </label>
-  );
+    <label className="fp-registration-field">Chave Pix
+      <input value={pixSettings.key} onChange={(event) => setPixSettings({ ...pixSettings, key: event.target.value })} placeholder="Digite sua chave Pix" maxLength={140} />
+    </label>
+    <label className="fp-registration-field">Nome do recebedor
+      <input value={pixSettings.receiverName} onChange={(event) => setPixSettings({ ...pixSettings, receiverName: event.target.value })} maxLength={25} autoComplete="name" />
+    </label>
+    <label className="fp-registration-field">Cidade do recebedor
+      <input value={pixSettings.receiverCity} onChange={(event) => setPixSettings({ ...pixSettings, receiverCity: event.target.value })} maxLength={15} autoComplete="address-level2" />
+    </label>
+    {pixLoading && <small role="status">Carregando configuração Pix…</small>}
+    {pixError && <p className="fp-registration-notice" data-tone="error" role="alert">{pixError}</p>}
+    {pixSaved && <p className="fp-registration-notice" data-tone="ok" role="status">Chave Pix salva. A validação do tipo foi concluída.</p>}
+    <Button type="button" variant="secondary" disabled={pixLoading || pixSaving} onClick={() => void savePix()}>{pixSaving ? 'Salvando…' : 'Salvar chave Pix'}</Button>
+  </div>;
 
   return (
     <div className="fp-registration fp-account" aria-labelledby="account-title">

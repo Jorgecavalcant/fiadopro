@@ -13,6 +13,7 @@ export type ManualPixResult =
 export function queueManualPixPayment(input: {
   id: string; timestamp: number; customer: Customer; amountCents: number;
   transactions: Transaction[]; ownerUserId?: string;
+  appliesToTransactionId?: string;
   installment?: { groupId: string; transactionId?: string; settlement?: boolean };
   creditConfirmed?: boolean; settlementConfirmed?: boolean;
   setTransactions: (update: (previous: Transaction[]) => Transaction[]) => void;
@@ -41,7 +42,7 @@ export function queueManualPixPayment(input: {
   if (amountCents > owedCents && !input.creditConfirmed)
     return { kind: 'credit_confirmation_required', owedCents, extraCents: amountCents - owedCents };
   const transaction: Transaction = {
-    ...createManualPixPayment({ id: input.id, customerId: customer.id, amountCents, timestamp: input.timestamp, linked: Boolean(customer.linkedUserId), appliesToTransactionId: installment?.transactionId, creditConfirmed: input.creditConfirmed }),
+    ...createManualPixPayment({ id: input.id, customerId: customer.id, amountCents, timestamp: input.timestamp, linked: Boolean(customer.linkedUserId), appliesToTransactionId: input.appliesToTransactionId ?? installment?.transactionId, creditConfirmed: input.creditConfirmed }),
     ownerUserId: input.ownerUserId, installmentGroupId: installment?.groupId, installmentNumber,
     isInstallmentSettlement: installment?.settlement === true, pixPendingSync: true,
   };
