@@ -14,7 +14,7 @@
 .fp-pix-summary span, .fp-pix-summary small { color: #535353; font-size: 13px; }
 .fp-pix-summary strong { font-size: clamp(28px, 9.4vw, 39px); line-height: 1.04; letter-spacing: -.037em; font-variant-numeric: tabular-nums; }
 .fp-pix-qr-wrap { display: grid; place-items: center; padding: 0; background: #fff; }
-.fp-pix-qr { display: grid; box-sizing: border-box; width: 144px; aspect-ratio: 1; padding: 4.5%; background: #fff; }
+.fp-pix-qr { display: grid; box-sizing: border-box; width: 144px; aspect-ratio: 1; background: #fff; }
 .fp-pix-qr i { display: block; min-width: 0; min-height: 0; background: transparent; }
 .fp-pix-qr i.is-dark { background: #171717; }
 .fp-pix-receiver { margin: 0; text-align: center; color: #535353; font-size: 13px; }

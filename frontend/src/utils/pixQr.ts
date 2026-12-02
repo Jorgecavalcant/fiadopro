@@ -8,3 +8,9 @@ export function encodePixQr(payload: string): boolean[][] {
     Array.from({ length: qr.modules.size }, (_, column) => Boolean(qr.modules.get(row, column))),
   );
 }
+
+/** Percentual que produz a zona de silêncio exigida de quatro módulos em cada lado. */
+export function pixQrQuietZonePercent(matrixSize: number): number {
+  if (!Number.isSafeInteger(matrixSize) || matrixSize < 21) throw new Error('Matriz QR inválida.');
+  return 400 / (matrixSize + 8);
+}

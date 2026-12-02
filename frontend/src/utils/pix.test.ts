@@ -34,10 +34,14 @@ it('gera txid estável e único a partir do UUID', async () => {
   expect(() => pixTxidFromChargeId('invalido')).toThrow();
 });
 it('codifica o payload localmente em matriz quadrada', async () => {
-  const { encodePixQr } = await import('./pixQr');
+  const { encodePixQr, pixQrQuietZonePercent } = await import('./pixQr');
   const matrix = encodePixQr(buildPixPayload({ settings, amountCents: 12345, txid: 'ABC123' }));
   expect(matrix.length).toBeGreaterThan(21);
   expect(matrix.every(row => row.length === matrix.length)).toBe(true);
   expect(matrix[0].slice(0, 7)).toEqual([true, true, true, true, true, true, true]);
+  const qrWidth = 144;
+  const padding = qrWidth * pixQrQuietZonePercent(matrix.length) / 100;
+  expect(padding / ((qrWidth - 2 * padding) / matrix.length)).toBeCloseTo(4, 6);
+  expect(() => pixQrQuietZonePercent(0)).toThrow();
   expect(() => encodePixQr('')).toThrow();
 });
