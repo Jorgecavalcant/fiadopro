@@ -16,7 +16,7 @@ export function normalizePixKey(type: z.infer<typeof PixType>, input: string): s
   const value = input.trim();
   if (type === 'CNPJ') {
     if (!validCnpj(value)) throw new Error('Chave Pix inválida.');
-    return value.toUpperCase().replace(/[.\/-]/g, '');
+    return value.toUpperCase().replace(/[.\x2f-]/g, '');
   }
   if (type === 'CPF') {
     if (!/^[\d.\-/]+$/.test(value)) throw new Error('Chave Pix inválida.');
