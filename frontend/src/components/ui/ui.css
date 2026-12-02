@@ -996,7 +996,8 @@ body:has(.fp-app-frame) { background: var(--fp-canvas); }
 }
 .fp-sheet-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .fp-sheet-heading h2 { font-size: 24px; font-weight: 600; letter-spacing: -.025em; }
-.fp-sheet-heading button { display: grid; place-items: center; width: 44px; height: 44px; }
+.fp-sheet-heading-actions { display: flex; flex: none; align-items: center; gap: 4px; }
+.fp-sheet-heading-actions button { display: grid; place-items: center; width: 44px; height: 44px; }
 .fp-entry-sheet > p { color: var(--fp-copy-muted); margin: 6px 0 16px; }
 .fp-entry-sheet .fp-list { padding-inline: 12px; }
 .fp-entry-sheet .fp-list-row { min-height: 58px; padding: 8px 0; gap: 11px; }

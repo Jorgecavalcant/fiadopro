@@ -5416,6 +5416,7 @@ const App: React.FC = () => {
               setQuickAddType(type);
               setQuickAddStep(2);
             }}
+            onBack={() => setQuickAddStep(1)}
             onSearch={setQuickAddSearch}
             onCustomer={(customer) => {
               setIsQuickAddOpen(false);

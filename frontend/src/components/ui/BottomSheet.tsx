@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { ChevronLeft, X } from 'lucide-react';
 import { motion, useDragControls } from 'motion/react';
 import { usePrefersReducedMotion } from '../../utils/usePrefersReducedMotion';
 import FullScreenModal from '../FullScreenModal';
@@ -7,11 +7,13 @@ import FullScreenModal from '../FullScreenModal';
 export function BottomSheet({
   title,
   subtitle,
+  onBack,
   onClose,
   children,
 }: {
   title: string;
   subtitle?: string;
+  onBack?: () => void;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -53,9 +55,16 @@ export function BottomSheet({
           <h2 ref={titleRef} tabIndex={-1}>
             {title}
           </h2>
-          <button type="button" aria-label="Fechar" onClick={onClose}>
-            <X size={19} strokeWidth={1.5} aria-hidden="true" />
-          </button>
+          <div className="fp-sheet-heading-actions">
+            {onBack && (
+              <button type="button" aria-label="Voltar" onClick={onBack}>
+                <ChevronLeft size={20} strokeWidth={1.5} aria-hidden="true" />
+              </button>
+            )}
+            <button type="button" aria-label="Fechar" onClick={onClose}>
+              <X size={19} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          </div>
         </div>
         {subtitle && <p>{subtitle}</p>}
         {children}

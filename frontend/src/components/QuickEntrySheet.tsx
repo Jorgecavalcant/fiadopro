@@ -14,6 +14,7 @@ export function QuickEntrySheet({
   customers,
   formatCurrency,
   onType,
+  onBack,
   onSearch,
   onCustomer,
   onNew,
@@ -25,6 +26,7 @@ export function QuickEntrySheet({
   customers: CustomerWithBalance[];
   formatCurrency: (amount: number) => string;
   onType: (type: QuickEntryType) => void;
+  onBack: () => void;
   onSearch: (value: string) => void;
   onCustomer: (customer: CustomerWithBalance) => void;
   onNew: (name: string) => void;
@@ -37,6 +39,7 @@ export function QuickEntrySheet({
     <BottomSheet
       title={title}
       subtitle={choosingType ? 'O que você quer registrar?' : 'Escolha o cliente.'}
+      onBack={choosingType ? undefined : onBack}
       onClose={onClose}
     >
       {choosingType ? (
