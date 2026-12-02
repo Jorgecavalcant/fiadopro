@@ -55,10 +55,11 @@ router.patch('/me', requireAuth, async (req: AuthRequest, res: Response, next: N
 
     const setClause = fields.map(([k], i) => `${k} = $${i + 2}${k === 'registration_data' ? '::jsonb' : ''}`).join(', ');
     const phoneChanged = body.phone !== undefined;
-    const pixChanged = body.pix_key !== undefined;
+    const pixIndex = fields.findIndex(([key]) => key === 'pix_key');
+    const pixReset = pixIndex < 0 ? '' : ['pix_key_type', 'pix_receiver_name', 'pix_receiver_city'].map(column => `, ${column} = CASE WHEN pix_key IS DISTINCT FROM $${pixIndex + 2} THEN NULL ELSE ${column} END`).join('');
     // Trocar telefone limpa a verificação — celular só vincula se verificado (confirm-email) ou se o e-mail também bater.
     const result = await query(
-      `UPDATE users SET ${setClause}${phoneChanged ? ', phone_verified_at = NULL' : ''}${pixChanged ? ', pix_key_type = NULL, pix_receiver_name = NULL, pix_receiver_city = NULL' : ''}
+      `UPDATE users SET ${setClause}${phoneChanged ? ', phone_verified_at = NULL' : ''}${pixReset}
         WHERE id = $1 AND deleted_at IS NULL
         RETURNING id, email, full_name, phone, address, pix_key, default_interest_rate, avatar_url, role, registration_data`,
       [req.user!.sub, ...fields.map(([k, v]) => k === 'registration_data' ? JSON.stringify(v) : v)],
