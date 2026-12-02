@@ -269,9 +269,11 @@ router.post('/login', async (req: Request, res: Response, next: NextFunction) =>
     const token = signToken({ sub: user.id, email: user.email });
     setAuthCookie(res, token);
     let phone: string | null = null;
+    let profile: Record<string, unknown> = {};
     try {
-      const phoneRow = await query('SELECT phone FROM users WHERE id = $1', [user.id]);
-      phone = (phoneRow.rows[0]?.phone as string | null | undefined) ?? null;
+      const phoneRow = await query('SELECT phone, address, pix_key, default_interest_rate, registration_data FROM users WHERE id = $1', [user.id]);
+      profile = phoneRow.rows[0] ?? {};
+      phone = (profile.phone as string | null | undefined) ?? null;
     } catch {
       console.warn('[auth] login phone lookup failed; user profile completion may be required');
       phone = null;
@@ -284,6 +286,7 @@ router.post('/login', async (req: Request, res: Response, next: NextFunction) =>
         full_name: user.full_name,
         role: user.role,
         has_password: true,
+        ...profile,
         phone,
       },
     });
@@ -380,9 +383,11 @@ router.post('/google', async (req: Request, res: Response, next: NextFunction) =
     const token = signToken({ sub: user.id, email: user.email });
     setAuthCookie(res, token);
     let phone: string | null = null;
+    let profile: Record<string, unknown> = {};
     try {
-      const phoneRow = await query('SELECT phone FROM users WHERE id = $1', [user.id]);
-      phone = (phoneRow.rows[0]?.phone as string | null | undefined) ?? null;
+      const phoneRow = await query('SELECT phone, address, pix_key, default_interest_rate, registration_data FROM users WHERE id = $1', [user.id]);
+      profile = phoneRow.rows[0] ?? {};
+      phone = (profile.phone as string | null | undefined) ?? null;
     } catch {
       phone = null;
     }
@@ -394,6 +399,7 @@ router.post('/google', async (req: Request, res: Response, next: NextFunction) =
         full_name: user.full_name,
         role: user.role ?? 'user',
         has_password: user.has_password === true,
+        ...profile,
         phone,
       },
     });
@@ -426,7 +432,7 @@ router.post('/verify', (req: Request, res: Response) => {
 router.get('/me', requireAuth, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const result = await query(
-      'SELECT id, email, full_name, phone, address, pix_key, default_interest_rate, avatar_url, role, created_at, (password_hash IS NOT NULL) AS has_password FROM users WHERE id = $1',
+      'SELECT id, email, full_name, phone, address, pix_key, default_interest_rate, avatar_url, role, registration_data, created_at, (password_hash IS NOT NULL) AS has_password FROM users WHERE id = $1',
       [req.user!.sub],
     );
     if (!result.rows[0]) return next(new ApiError(404, 'Usuario nao encontrado', 'USER_NOT_FOUND'));

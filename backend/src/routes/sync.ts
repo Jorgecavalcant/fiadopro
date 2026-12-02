@@ -13,6 +13,7 @@ import {
   duplicateEmailError,
 } from './customers.js';
 import { confirmedBalanceExpr, paymentLeavesCredit } from '../domain/balance.js';
+import { RegistrationDataSchema } from '../domain/registrationData.js';
 import { loadInstallmentPaymentState } from '../domain/transactionReferences.js';
 
 const router = Router();
@@ -21,6 +22,7 @@ router.use(json({ limit: '50mb' }));
 router.use(requireAuth);
 
 const ImportCustomerSchema = z.object({
+  registrationData: RegistrationDataSchema.optional(),
   id: z.string().uuid(),
   name: z.string().min(1).max(255),
   phone: z.string().max(30).default(''),
@@ -127,8 +129,8 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
         continue;
       }
       const r = await client.query(
-        `INSERT INTO customers (id, owner_user_id, name, phone, email, pix_key, trusted, overpayment_strategy, notes, score, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, FALSE), COALESCE($8, 'RETURN'), COALESCE($9::jsonb, '[]'::jsonb), $10, COALESCE($11, NOW()))
+        `INSERT INTO customers (id, owner_user_id, name, phone, email, pix_key, trusted, overpayment_strategy, notes, score, created_at, registration_data)
+         VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, FALSE), COALESCE($8, 'RETURN'), COALESCE($9::jsonb, '[]'::jsonb), $10, COALESCE($11, NOW()), $12::jsonb)
          ON CONFLICT (id) DO NOTHING`,
         [
           c.id,
@@ -142,6 +144,7 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
           c.notes ? JSON.stringify(c.notes) : null,
           c.score ?? null,
           c.createdAt ? new Date(c.createdAt) : null,
+          c.registrationData ? JSON.stringify(c.registrationData) : null,
         ],
       );
       customersImported += r.rowCount ?? 0;
