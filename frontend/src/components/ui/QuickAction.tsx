@@ -25,7 +25,13 @@ export function QuickAction({
     <motion.button
       type="button"
       className="fp-quick"
-      onClick={onClick}
+      onClick={
+        onClick &&
+        ((event) => {
+          event.currentTarget.focus({ preventScroll: true });
+          onClick();
+        })
+      }
       aria-label={label}
       title={label}
       whileTap={reducedMotion ? undefined : { scale: 0.96 }}

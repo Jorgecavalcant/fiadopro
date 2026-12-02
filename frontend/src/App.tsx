@@ -1178,7 +1178,7 @@ const SplitBillView = ({
         <h2 className="fp-section-title">Seus eventos</h2>
         <span>{events.length} de {Number.isFinite(eventLimit) ? eventLimit : 'ilimitado'}</span>
       </div>
-      {!events.length ? <EmptyState text="Nenhum evento criado ainda." /> : (
+      {!events.length ? <EmptyState text="Nenhum evento por aqui" description="Crie um evento para começar a dividir contas." icon={SquareSplitHorizontal} /> : (
         <div className="fp-list">
           {events.map((event: BillEvent) => {
             const total = event.items.reduce((sum, item) => sum + item.price, 0);
@@ -3021,7 +3021,10 @@ const CustomerDetailView = ({
               <div className="flex items-center justify-between">
                 <button
                   type="button"
-                  onClick={() => setIsNotesModalOpen(true)}
+                  onClick={(event) => {
+                    event.currentTarget.focus({ preventScroll: true });
+                    setIsNotesModalOpen(true);
+                  }}
                   className="flex items-center gap-3"
                   style={{ background: 'none', border: 0, padding: 0, color: 'inherit' }}
                 >
@@ -3030,7 +3033,10 @@ const CustomerDetailView = ({
                   </h3>
                 </button>
                 <button
-                  onClick={() => setIsNotesModalOpen(true)}
+                  onClick={(event) => {
+                    event.currentTarget.focus({ preventScroll: true });
+                    setIsNotesModalOpen(true);
+                  }}
                   className="p-2 bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 transition-all"
                 >
                   <History className="w-4 h-4" />
@@ -3141,7 +3147,10 @@ const CustomerDetailView = ({
                 )}
                 {(selectedCustomer.notes || []).length > 3 && (
                   <button
-                    onClick={() => setIsNotesModalOpen(true)}
+                    onClick={(event) => {
+                      event.currentTarget.focus({ preventScroll: true });
+                      setIsNotesModalOpen(true);
+                    }}
                     className="fp-help"
                     style={{ background: 'none', border: 0, width: '100%', cursor: 'pointer' }}
                   >
@@ -5946,6 +5955,7 @@ const App: React.FC = () => {
                         <CurrencyInput
                           aria-label={t.amount}
                           value={currentAmountValue}
+                          showSymbol={false}
                           placeholder="0,00"
                           autoFocus
                           onChange={(next) => {

@@ -12,6 +12,7 @@ import {
   fetchNotificationReads,
 } from '../services/syncService';
 import { formatBrDate } from '../utils/formatBr';
+import { EmptyState } from './ui/EmptyState';
 import { AppDialog } from './ui/AppDialog';
 import { showToast } from '../utils/toast';
 import type { Language } from '../types';
@@ -141,10 +142,11 @@ export default function InboxAprovacoes({
       {loading && <p className="text-slate-500 text-sm">Carregando…</p>}
 
       {!loading && items.length === 0 && sent.length === 0 && (
-        <div className="text-center py-12 text-slate-500">
-          <Clock size={40} className="mx-auto mb-3" />
-          <p>Nenhum lembrete pendente.</p>
-        </div>
+        <EmptyState
+          icon={Clock}
+          text="Nenhum lembrete pendente."
+          description="Novas aprovações e lançamentos enviados aparecem aqui."
+        />
       )}
 
       {items.length > 0 && (

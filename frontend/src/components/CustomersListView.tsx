@@ -1,7 +1,8 @@
-import { UserMinus, UserPlus } from 'lucide-react';
+import { Search, UserMinus, UserPlus, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { CustomerWithBalance } from '../types';
 import { getVisibleCustomers } from '../utils/customerList';
+import { EmptyState } from './ui/EmptyState';
 import { Initials } from './ui/Initials';
 import { SearchField } from './ui/SearchField';
 
@@ -140,28 +141,36 @@ export default function CustomersListView({
             );
           })}
         </div>
+      ) : search ? (
+        <EmptyState
+          text="Ninguém encontrado"
+          description="Tente outro nome, telefone ou e-mail."
+          icon={Search}
+        >
+          <button type="button" className="fp-text-link" onClick={() => onSearch('')}>
+            Limpar busca
+          </button>
+        </EmptyState>
+      ) : filter !== 'all' && customers.length > 0 ? (
+        <EmptyState
+          text="Ninguém neste filtro"
+          description="Consulte a lista de todos os clientes."
+          icon={Users}
+        >
+          <button type="button" className="fp-text-link" onClick={() => setFilter('all')}>
+            Ver todos
+          </button>
+        </EmptyState>
       ) : (
-        <div className="fp-customers-empty" role="status">
-          {search ? (
-            <>
-              <strong>Ninguém encontrado</strong>
-              <span>Tente outro nome, telefone ou e-mail.</span>
-            </>
-          ) : filter !== 'all' && customers.length > 0 ? (
-            <>
-              <strong>Ninguém neste filtro</strong>
-              <span>Veja em Todos ou cadastre mais clientes.</span>
-            </>
-          ) : (
-            <>
-              <strong>Nenhum cliente por aqui</strong>
-              <span>Cadastre um cliente para começar.</span>
-              <button type="button" onClick={onNew}>
-                Novo cliente
-              </button>
-            </>
-          )}
-        </div>
+        <EmptyState
+          text="Nenhum cliente por aqui"
+          description="Cadastre um cliente para começar."
+          icon={Users}
+        >
+          <button type="button" className="fp-text-link" onClick={onNew}>
+            Novo cliente
+          </button>
+        </EmptyState>
       )}
     </section>
   );

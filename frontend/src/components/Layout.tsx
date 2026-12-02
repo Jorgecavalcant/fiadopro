@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { Fragment, useLayoutEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { usePrefersReducedMotion } from '../utils/usePrefersReducedMotion';
 import {
@@ -88,6 +88,11 @@ const Layout = ({
   useLayoutEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
   }, [activeView]);
+  const openQuickAdd = (event: MouseEvent<HTMLButtonElement>) => {
+    // Safari does not focus a button on pointer activation.
+    event.currentTarget.focus({ preventScroll: true });
+    onQuickAdd?.();
+  };
   const quickAddLabel = language === 'pt-BR' ? 'Acesso rápido' : 'Quick actions';
   const current = activeNav(activeView);
   const item = SIDE_NAV.find((entry) => entry.id === current);
@@ -137,7 +142,7 @@ const Layout = ({
             type="button"
             className="fp-side-add"
             aria-disabled={quickAddBlocked || undefined}
-            onClick={quickAddBlocked ? undefined : onQuickAdd}
+            onClick={quickAddBlocked ? undefined : openQuickAdd}
           >
             <Plus size={20} strokeWidth={1.5} />
             {quickAddLabel}
@@ -179,9 +184,10 @@ const Layout = ({
                   className="fp-tabbar-add"
                   aria-label={quickAddLabel}
                   title={quickAddLabel}
+                  aria-haspopup="dialog"
                   aria-expanded={Boolean(quickAddOpen)}
                   aria-disabled={quickAddBlocked || undefined}
-                  onClick={quickAddBlocked ? undefined : onQuickAdd}
+                  onClick={quickAddBlocked ? undefined : openQuickAdd}
                   whileTap={reducedMotion || quickAddBlocked ? undefined : { scale: 0.96 }}
                   transition={{ duration: 0.11, ease: [0.22, 0.75, 0.23, 1] }}
                 >

@@ -1,5 +1,13 @@
 import { useMemo, useState } from 'react';
-import { ArrowDownLeft, ArrowUpRight, Download, Minus, Undo2, type LucideIcon } from 'lucide-react';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Download,
+  Minus,
+  ReceiptText,
+  Undo2,
+  type LucideIcon,
+} from 'lucide-react';
 import type { Customer, Transaction } from '../types';
 import { esc } from '../utils/escapeHtml';
 import { formatBrDate, formatBrDateTime } from '../utils/formatBr';
@@ -196,7 +204,11 @@ export function StatementView({
       {visible.length === 0 ? (
         <div>
           {printButton}
-          <EmptyState text="Nenhuma movimentação neste período" />
+          <EmptyState
+            text="Nenhuma movimentação neste período"
+            description="Experimente escolher outras datas ou mudar os filtros."
+            icon={ReceiptText}
+          />
         </div>
       ) : (
         [...groups.entries()].map(([day, list], index) => (

@@ -725,9 +725,6 @@ button.fp-kpi-card {
 .fp-person-balance.credit { color: var(--fp-received); }
 .fp-person-balance.zero { color: var(--fp-muted); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-.fp-customers-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 26px 4px; color: var(--fp-muted); font-size: 14px; }
-.fp-customers-empty strong { color: var(--fp-text); font-size: 17px; }
-.fp-customers-empty button { min-height: 44px; margin-top: 6px; padding: 8px 14px; border: 1px solid var(--fp-border); border-radius: 10px; background: white; color: var(--fp-navy); font: inherit; font-weight: 600; }
 .fp-status-pill { display: inline-flex; align-items: center; min-height: 28px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
 .fp-status-pill.pending { color: var(--fp-warn-text); background: var(--fp-warn-bg); }
 .fp-status-pill.danger { color: var(--fp-danger); background: var(--fp-danger-bg); }

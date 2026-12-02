@@ -59,7 +59,7 @@ export function QuickEntrySheet({
       ) : (
         <>
           <SearchField label="Buscar cliente" value={search} onChange={onSearch} />
-          <div className="fp-list">
+          <div className="fp-list fp-entry-candidates">
             {customers.map((customer) => {
               const tone =
                 customer.rawBalance > 0
