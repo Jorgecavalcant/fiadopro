@@ -159,6 +159,7 @@ beforeAll(async () => {
 
   await query(`
     CREATE TABLE IF NOT EXISTS users (
+      registration_data JSONB,
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       email VARCHAR(255) NOT NULL UNIQUE,
       password_hash VARCHAR(255),

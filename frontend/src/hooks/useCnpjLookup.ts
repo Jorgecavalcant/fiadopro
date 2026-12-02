@@ -15,7 +15,7 @@ export function useCnpjLookup(cnpj: string) {
     setCompany(null);
     if (!isValidCnpj(cnpj)) { setState('idle'); return () => { current = false; controller.abort(); }; }
     setState('loading');
-    void fetch(`${API_URL}/cnpj-lookup`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cnpj: cnpj.toUpperCase().replace(/[.\/-]/g, '') }), signal: controller.signal })
+    void fetch(`${API_URL}/cnpj-lookup`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cnpj: cnpj.toUpperCase().replace(/[./-]/g, '') }), signal: controller.signal })
       .then(async response => { if (!current || controller.signal.aborted) return; if (response.status === 404) { setState('not_found'); return; } if (!response.ok) { setState('error'); return; } const data = await response.json(); if (current && !controller.signal.aborted) { setCompany(data.company); setState('filled'); } })
       .catch(() => { if (current && !controller.signal.aborted) setState('error'); });
     return () => { current = false; controller.abort(); };

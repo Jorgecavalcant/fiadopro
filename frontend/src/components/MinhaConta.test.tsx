@@ -8,6 +8,10 @@ import { updateProfile } from '../services/syncService';
 import { formatBrazilPhone, isValidBrazilPhone } from './profileValidation';
 import { MinhaConta } from './MinhaConta';
 
+// Consume happy-dom’s rejected finished promise when an animation is cancelled during unmount.
+const cancelAnimation = Animation.prototype.cancel;
+Animation.prototype.cancel = function () { this.finished.catch(() => undefined); cancelAnimation.call(this); };
+
 vi.mock('../services/syncService', () => ({ updateProfile: vi.fn() }));
 let root: Root | undefined;
 let leaveGuard: (next: AppView) => boolean = () => true;
@@ -41,7 +45,7 @@ describe('MinhaConta', () => {
 
   it('não envia telefone inválido', async () => {
     await mount();
-    const phone = document.querySelector<HTMLInputElement>('input[placeholder="(11) 91234-5678"]')!;
+    const phone = document.querySelector<HTMLInputElement>('input[autocomplete="tel-national"]')!;
     await act(async () => setValue(phone, '(10) 91234-5678'));
     expect(document.querySelector('button[type="submit"]')?.hasAttribute('disabled')).toBe(true);
     expect(updateProfile).not.toHaveBeenCalled();
@@ -62,9 +66,9 @@ describe('MinhaConta', () => {
     vi.mocked(updateProfile).mockResolvedValue(true);
     const { setUser } = await mount();
     const name = document.querySelector<HTMLInputElement>('input[autocomplete="name"]')!;
-    const phone = document.querySelector<HTMLInputElement>('input[placeholder="(11) 91234-5678"]')!;
+    const phone = document.querySelector<HTMLInputElement>('input[autocomplete="tel-national"]')!;
     const address = document.querySelector<HTMLInputElement>('input[autocomplete="street-address"]')!;
-    const pix = document.querySelector<HTMLInputElement>('input[placeholder="CPF, telefone, e-mail ou chave aleatória"]')!;
+    const pix = document.querySelector<HTMLInputElement>('input[placeholder="Telefone, CPF, e-mail ou chave aleatória"]')!;
     const rate = document.querySelector<HTMLInputElement>('input[type="number"]')!;
     await act(async () => { setValue(name, 'João Novo'); setValue(phone, '(21) 99876-5432'); setValue(address, 'Rua Nova, 10'); setValue(pix, 'pix@example.com'); setValue(rate, '3.5'); });
     await act(async () => document.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));

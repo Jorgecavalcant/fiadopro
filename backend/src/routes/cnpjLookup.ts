@@ -8,23 +8,25 @@ const cache = new Map<string, { expires: number; value: CompanyLookup }>();
 const limits = new Map<string, { until: number; count: number }>();
 type CompanyLookup = { razaoSocial: string; nomeFantasia: string; endereco: { cep: string; rua: string; numero: string; complemento: string; bairro: string; cidade: string; uf: string }; cnae: string; atividade: string; socios: { nome: string }[] };
 const str = (v: unknown): string => typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, 255) : '';
-function normalize(data: Record<string, any>, fallback: boolean): CompanyLookup {
-  const atividade = fallback ? data.atividade_principal?.[0] : undefined;
+const record = (value: unknown): Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+function normalize(data: Record<string, unknown>, fallback: boolean): CompanyLookup {
+  const atividade = fallback && Array.isArray(data.atividade_principal) ? record(data.atividade_principal[0]) : {};
   const socios = fallback ? data.qsa : data.qsa;
   return {
     razaoSocial: str(fallback ? data.nome : data.razao_social), nomeFantasia: str(fallback ? data.fantasia : data.nome_fantasia),
     endereco: { cep: str(data.cep), rua: str(data.logradouro), numero: str(data.numero), complemento: str(data.complemento), bairro: str(data.bairro), cidade: str(data.municipio), uf: str(data.uf) },
     cnae: str(fallback ? atividade?.code : data.cnae_fiscal), atividade: str(fallback ? atividade?.text : data.cnae_fiscal_descricao),
-    socios: Array.isArray(socios) ? socios.slice(0, 30).map((s: Record<string, unknown>) => ({ nome: str(fallback ? s.nome : s.nome_socio) })).filter((s: { nome: string }) => s.nome) : [],
+    socios: Array.isArray(socios) ? socios.slice(0, 30).map((value: unknown) => { const s = record(value); return { nome: str(fallback ? s.nome : s.nome_socio) }; }).filter((s: { nome: string }) => s.nome) : [],
   };
 }
-function normalizeCnpja(data: Record<string, any>): CompanyLookup {
-  const address = data.address ?? {};
-  const activity = data.primaryActivity ?? {};
-  const members = data.company?.partners;
-  return { razaoSocial: str(data.company?.legalName), nomeFantasia: str(data.tradeName),
+function normalizeCnpja(data: Record<string, unknown>): CompanyLookup {
+  const address = record(data.address);
+  const activity = record(data.primaryActivity);
+  const company = record(data.company);
+  const members = company.partners;
+  return { razaoSocial: str(company.legalName), nomeFantasia: str(data.tradeName),
     endereco: { cep: str(address.postalCode), rua: str(address.street), numero: str(address.number), complemento: str(address.details), bairro: str(address.district), cidade: str(address.city), uf: str(address.state) },
-    cnae: str(activity.code ?? activity.id), atividade: str(activity.description ?? activity.text ?? activity.label), socios: Array.isArray(members) ? members.slice(0, 30).map((m: any) => ({ nome: str(m.person?.legalName ?? m.name) })).filter((m: { nome: string }) => m.nome) : [] };
+    cnae: str(activity.code ?? activity.id), atividade: str(activity.description ?? activity.text ?? activity.label), socios: Array.isArray(members) ? members.slice(0, 30).map((value: unknown) => { const m = record(value); return { nome: str(record(m.person).legalName ?? m.name) }; }).filter((m: { nome: string }) => m.nome) : [] };
 }
 // Public provider quota is shared by all users within this process.
 const providerLast = new Map<string, number>();
@@ -40,7 +42,7 @@ router.post('/', requireAuth, async (req: AuthRequest, res) => {
   let cnpj: string;
   try {
     if (typeof req.body?.cnpj !== 'string' || !validCnpj(req.body.cnpj)) throw new Error();
-    cnpj = req.body.cnpj.toUpperCase().replace(/[.\/-]/g, '');
+    cnpj = req.body.cnpj.toUpperCase().replace(/[./-]/g, '');
   } catch { return res.status(400).json({ error: 'Confira o CNPJ.' }); }
   const key = createHash('sha256').update(cnpj).digest('hex');
   for (const [k, entry] of cache) if (entry.expires <= now) cache.delete(k);
@@ -62,7 +64,7 @@ router.post('/', requireAuth, async (req: AuthRequest, res) => {
       const response = await fetch(provider.url, { signal: AbortSignal.timeout(5000), redirect: 'error' });
       if (response.status === 404) { notFound++; continue; }
       if (!response.ok) continue;
-      const data = await response.json() as Record<string, any>;
+      const data = await response.json() as Record<string, unknown>;
       if (data.status === 'ERROR') { notFound++; continue; }
       const company = provider.kind === 'cnpja' ? normalizeCnpja(data) : normalize(data, provider.kind === 'receita');
       if (!company.razaoSocial) continue;

@@ -128,6 +128,7 @@ beforeAll(async () => {
 
   await query(`
     CREATE TABLE IF NOT EXISTS users (
+      registration_data JSONB,
       id UUID PRIMARY KEY,
       email VARCHAR(255) NOT NULL UNIQUE,
       password_hash VARCHAR(255),
@@ -177,6 +178,7 @@ beforeAll(async () => {
     CONSTRAINT transaction_events_action_check CHECK (action IN ('CREATED','APPROVED','REJECTED','RESENT','CANCELLED'))
   )`);
   await query(`CREATE TABLE IF NOT EXISTS customers (
+      registration_data JSONB,
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     owner_user_id UUID,
     linked_user_id UUID,

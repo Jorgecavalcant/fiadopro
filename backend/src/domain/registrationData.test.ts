@@ -12,6 +12,21 @@ describe('cadastro CPF/CNPJ', () => {
     expect(validCnpj('12.ABC.345/01DE-36')).toBe(false);
     expect(validCnpj('11.111.111/1111-11')).toBe(false);
   });
+  it('exige CPF válido do sócio e endereço completo para PJ', () => {
+    const company = {
+      personType: 'PJ', cnpj: '11.222.333/0001-81', razaoSocial: 'Empresa Exemplo',
+      nomeFantasia: '', cnae: '', atividade: '',
+      endereco: { cep: '01001000', rua: 'Rua Exemplo', numero: '1', complemento: 'Sala 1', bairro: 'Centro', cidade: 'São Paulo', uf: 'SP' },
+      socio: { nome: 'Pessoa Exemplo', cpf: '529.982.247-25' },
+    };
+    expect(RegistrationDataSchema.safeParse(company).success).toBe(true);
+    expect(RegistrationDataSchema.safeParse({ ...company, socio: { ...company.socio, cpf: '529.982.247-26' } }).success).toBe(false);
+    expect(RegistrationDataSchema.safeParse({ ...company, socio: { ...company.socio, nome: '' } }).success).toBe(false);
+    for (const key of Object.keys(company.endereco)) {
+      expect(RegistrationDataSchema.safeParse({ ...company, endereco: { ...company.endereco, [key]: '' } }).success, key).toBe(false);
+    }
+    expect(RegistrationDataSchema.safeParse({ ...company, cnpj: '11.222.333/0001-82' }).success).toBe(false);
+  });
   it('migration e rollback preservam dados legados em banco isolado', async () => {
     const db = new PGlite();
     try {

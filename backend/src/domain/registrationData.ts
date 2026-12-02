@@ -7,7 +7,7 @@ const cpf = (value: string) => {
 };
 export function validCnpj(value: string): boolean {
   if (!/^(?:[A-Za-z0-9]{12}\d{2}|[A-Za-z0-9]{2}\.[A-Za-z0-9]{3}\.[A-Za-z0-9]{3}\/[A-Za-z0-9]{4}-\d{2})$/.test(value)) return false;
-  const doc = value.toUpperCase().replace(/[.\/-]/g, '');
+  const doc = value.toUpperCase().replace(/[./-]/g, '');
   if (/^(\d)\1{13}$/.test(doc)) return false;
   const digit = (base: string, weights: number[]) => { const rest = weights.reduce((sum, weight, i) => sum + (base.charCodeAt(i) - 48) * weight, 0) % 11; return rest < 2 ? 0 : 11 - rest; };
   return digit(doc, [5,4,3,2,9,8,7,6,5,4,3,2]) === Number(doc[12]) && digit(doc, [6,5,4,3,2,9,8,7,6,5,4,3,2]) === Number(doc[13]);
