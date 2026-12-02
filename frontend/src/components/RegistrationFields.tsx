@@ -42,9 +42,20 @@ export function RegistrationFields({
 }) {
   const picker = useId();
   const initialCnpj = useRef(value.personType === 'PJ' ? value.cnpj : '');
-  const lookup = useCnpjLookup(value.personType === 'PJ' && value.cnpj !== initialCnpj.current ? value.cnpj : '');
+  const userEditedCnpj = useRef(false);
+  // Edição: o pai pode hidratar o CNPJ depois do mount; só consulta se o usuário mudou o campo.
   useEffect(() => {
-    if (lookup.company && value.personType === 'PJ' && value.cnpj !== initialCnpj.current) {
+    if (!userEditedCnpj.current && value.personType === 'PJ') {
+      initialCnpj.current = value.cnpj;
+    }
+  }, [value.personType, value.personType === 'PJ' ? value.cnpj : '']);
+  const lookup = useCnpjLookup(
+    value.personType === 'PJ' && userEditedCnpj.current && value.cnpj !== initialCnpj.current
+      ? value.cnpj
+      : '',
+  );
+  useEffect(() => {
+    if (lookup.company && value.personType === 'PJ' && userEditedCnpj.current && value.cnpj !== initialCnpj.current) {
       const company = lookup.company;
       onChange({ ...value, razaoSocial: company.razaoSocial, nomeFantasia: company.nomeFantasia, cnae: company.cnae, atividade: company.atividade, endereco: company.endereco, socio: { ...value.socio, nome: company.socios[0]?.nome || value.socio.nome }, outrosSocios: company.socios.slice(1).map(s => s.nome) });
     }
@@ -71,8 +82,8 @@ export function RegistrationFields({
     <>
       <fieldset className="fp-registration-picker">
         <legend className="sr-only">Tipo de cadastro</legend>
-        <label><input type="radio" name={picker} checked={!company} onChange={() => onChange(emptyRegistration())} /><span>Pessoa física (CPF)</span></label>
-        <label><input type="radio" name={picker} checked={!!company} onChange={() => onChange(emptyCompany())} /><span>Pessoa jurídica (CNPJ)</span></label>
+        <label><input type="radio" name={picker} checked={!company} onChange={() => { userEditedCnpj.current = false; initialCnpj.current = ''; onChange(emptyRegistration()); }} /><span>Pessoa física (CPF)</span></label>
+        <label><input type="radio" name={picker} checked={!!company} onChange={() => { userEditedCnpj.current = false; initialCnpj.current = ''; onChange(emptyCompany()); }} /><span>Pessoa jurídica (CNPJ)</span></label>
       </fieldset>
       {value.personType === 'PF' ? (
         <RegistrationCard title="Dados pessoais" icon={account ? <UserRound size={19} strokeWidth={1.5} aria-hidden="true" /> : undefined}>
@@ -86,7 +97,10 @@ export function RegistrationFields({
             <RegistrationInput field="cnpj" error={errors.cnpj} label="CNPJ" required
               autoCapitalize="characters" spellCheck={false} autoComplete="off" placeholder="00.000.000/0000-00"
               value={formatCnpj(value.cnpj)}
-              onChange={e => onChange({ ...emptyCompany() as typeof value, cnpj: formatCnpj(e.target.value), socio: { ...value.socio } })} />
+              onChange={e => {
+                userEditedCnpj.current = true;
+                onChange({ ...emptyCompany() as typeof value, cnpj: formatCnpj(e.target.value), socio: { ...value.socio } });
+              }} />
             <div role="status">
               {status && <p className="fp-registration-notice" data-tone={status.tone}>
                 <status.icon size={16} strokeWidth={1.5} className={lookup.state === 'loading' ? 'animate-spin' : undefined} aria-hidden="true" />
