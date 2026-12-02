@@ -82,6 +82,9 @@ export async function purgeUserDataNow(userId: string): Promise<void> {
               cpf = NULL,
               registration_data = NULL,
               pix_key = NULL,
+              pix_key_type = NULL,
+              pix_receiver_name = NULL,
+              pix_receiver_city = NULL,
               password_hash = NULL,
               login_retained = false,
               is_active = false

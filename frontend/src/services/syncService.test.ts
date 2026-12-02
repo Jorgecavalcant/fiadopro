@@ -427,3 +427,33 @@ describe('updateProfile', () => {
     expect(await updateProfile({ phone: '11999999999' })).toBe(false);
   });
 });
+
+describe('fila Pix após reinício', () => {
+  const pix: Transaction = { ...localTx, type: 'PAYMENT', paymentMethod: 'PIX', pixPendingSync: true, installmentGroupId: 'group', appliesToTransactionId: 'debt', creditConfirmed: true };
+  it('preserva pagamento não enviado e o envia com referência e aceite de crédito', async () => {
+    store.set(MIGRATED_FLAG, '1');
+    mockPull({ customers: [serverCustomer] });
+    const result = await bootstrapSync([localCustomer], [pix]);
+    expect(result.transactions).toEqual([pix]);
+    mockFetch.mockReset();
+    mockFetch.mockReturnValueOnce(ok({ success: true, transaction: { id: pix.id, status: 'PENDING' } })).mockReturnValueOnce(ok({ success: true, customers: [] }));
+    const patches = vi.fn();
+    await pushLocalChanges(result.customers, result.transactions, patches);
+    const body = JSON.parse(String(mockFetch.mock.calls[0][1].body));
+    expect(body).toMatchObject({ id: pix.id, payment_method: 'PIX', applies_to_transaction_id: 'debt', confirmCredit: true });
+    expect(patches).toHaveBeenCalledWith([{ id: pix.id, status: 'PENDING', synced: true }]);
+  });
+  it('não duplica pagamento já recebido pelo servidor e limpa marcador', async () => {
+    store.set(MIGRATED_FLAG, '1');
+    mockPull({ customers: [serverCustomer], transactions: [{ ...serverTx, type: 'PAYMENT', payment_method: 'PIX' }] });
+    const result = await bootstrapSync([localCustomer], [pix]);
+    expect(result.transactions).toHaveLength(1);
+    expect(result.transactions[0].pixPendingSync).toBeUndefined();
+  });
+  it('exclui Pix pendente da importação legada para aplicar validações normais', async () => {
+    mockFetch.mockReturnValueOnce(ok({ success: true })).mockReturnValueOnce(ok({ success: true })).mockReturnValueOnce(ok({ success: true, customers: [serverCustomer] })).mockReturnValueOnce(ok({ success: true, transactions: [] }));
+    const result = await bootstrapSync([localCustomer], [pix]);
+    expect(JSON.parse(String(mockFetch.mock.calls[1][1].body)).transactions).toEqual([]);
+    expect(result.transactions).toEqual([pix]);
+  });
+});

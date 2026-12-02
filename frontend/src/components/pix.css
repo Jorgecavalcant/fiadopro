@@ -1,0 +1,50 @@
+.fp-pix-settings { display: grid; gap: 12px; }
+.fp-pix-settings > p { margin: 0 0 2px; color: var(--fp-muted, #535353); font-size: 14px; line-height: 1.45; }
+.fp-pix-charge-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 6px 10px; border: 1px solid var(--fp-border, #e5e5e5); border-radius: 8px; background: #fff; color: var(--fp-green, #094d38); font-size: 12px; font-weight: 650; white-space: nowrap; }
+.fp-pix-charge-trigger:hover { background: #eaf5f3; }
+.fp-pix-charge-trigger:focus-visible, .fp-pix-sheet button:focus-visible, .fp-pix-sheet a:focus-visible { outline: 3px solid #187a3f; outline-offset: 2px; }
+.fp-pix-overlay { position: fixed; z-index: 500; inset: 0; box-sizing: border-box; display: grid; place-items: end center; background: rgb(18 40 32 / 48%); padding-top: env(safe-area-inset-top, 0px); }
+.fp-pix-sheet { display: flex; flex-direction: column; width: min(100%, 488px); max-height: min(92dvh, calc(100dvh - 44px - env(safe-area-inset-top, 0px))); overflow: auto; border-radius: 18px 18px 0 0; background: #fff; color: #171717; box-shadow: 0 -12px 40px rgb(18 40 32 / 18%); padding-bottom: max(18px, env(safe-area-inset-bottom, 0px)); overscroll-behavior: contain; scroll-padding-bottom: 16px; }
+.fp-pix-header { position: sticky; z-index: 2; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 20px 14px; background: #fff; border-bottom: 1px solid #e5e5e5; }
+.fp-pix-eyebrow { margin: 0 0 2px; color: #535353; font-size: 13px; }
+.fp-pix-header h2 { margin: 0; font-size: 25px; line-height: 1.2; font-weight: 650; }
+.fp-pix-back, .fp-pix-close { display: grid; place-items: center; width: 44px; height: 44px; flex: 0 0 44px; border: 0; border-radius: 50%; background: transparent; color: #171717; }
+.fp-pix-content { display: grid; gap: 14px; padding: 16px 20px 18px; }
+.fp-pix-summary { display: grid; justify-items: center; gap: 4px; padding: 4px 12px; text-align: center; }
+.fp-pix-summary span, .fp-pix-summary small { color: #535353; font-size: 13px; }
+.fp-pix-summary strong { font-size: clamp(28px, 9.4vw, 39px); line-height: 1.04; letter-spacing: -.037em; font-variant-numeric: tabular-nums; }
+.fp-pix-qr-wrap { display: grid; place-items: center; padding: 0; background: #fff; }
+.fp-pix-qr { display: grid; box-sizing: border-box; width: 144px; aspect-ratio: 1; background: #fff; }
+.fp-pix-qr i { display: block; min-width: 0; min-height: 0; background: transparent; }
+.fp-pix-qr i.is-dark { background: #171717; }
+.fp-pix-receiver { margin: 0; text-align: center; color: #535353; font-size: 13px; }
+.fp-pix-receiver strong { color: #171717; }
+.fp-pix-secondary, .fp-pix-whatsapp { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; border: 1px solid #094d38; border-radius: 8px; color: #094d38; background: #fff; text-decoration: none; font-weight: 650; }
+.fp-pix-payload-label { margin: 0 0 -7px; color: #535353; font-size: 13px; font-weight: 600; }
+.fp-pix-code { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 7px 9px 7px 12px; border-radius: 9px; background: #f1f1f1; }
+.fp-pix-code > span { max-height: 2.8em; flex: 1; overflow: hidden; overflow-wrap: anywhere; user-select: all; color: #171717; font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.fp-pix-code > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; min-height: 44px; flex: 0 0 auto; padding: 0 10px; border: 0; border-radius: 8px; background: #f1f1f1; color: #094d38; font-size: 13px; font-weight: 650; }
+.fp-pix-warning { display: flex; align-items: flex-start; gap: 9px; padding: 12px; border-radius: 8px; background: #fff1d6; color: #6b3400; }
+.fp-pix-warning svg { flex: 0 0 auto; margin-top: 1px; }
+.fp-pix-warning p { margin: 0; font-size: 13px; line-height: 1.4; }
+.fp-pix-details { display: grid; gap: 0; margin: 0; padding: 4px 14px; border: 1px solid #e5e5e5; border-radius: 10px; background: #fff; }
+.fp-pix-details > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #e5e5e5; }
+.fp-pix-details > div:last-child { border-bottom: 0; }
+.fp-pix-details dt { color: #535353; }
+.fp-pix-details dd { margin: 0; font-weight: 600; text-align: right; }
+.fp-pix-confirm { min-height: 270px; align-content: center; }
+.fp-pix-check { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 4px 0; color: #171717; font-size: 14px; line-height: 1.4; }
+.fp-pix-check input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: #094d38; flex: 0 0 auto; }
+.fp-pix-primary { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; padding: 10px 16px; border: 0; border-radius: 8px; background: #094d38; color: #fff; font-size: 15px; font-weight: 650; }
+.fp-pix-primary:disabled { background: #eaeaea; color: #535353; }
+.fp-pix-success, .fp-pix-empty, .fp-pix-status { display: grid; justify-items: center; gap: 12px; padding: 32px 20px; text-align: center; }
+.fp-pix-success > span { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: #eaf5f3; color: #187a3f; }
+.fp-pix-success h3, .fp-pix-success p, .fp-pix-empty p { margin: 0; }
+.fp-pix-success h3 { font-size: 20px; }
+.fp-pix-success p, .fp-pix-empty p { color: #535353; line-height: 1.45; }
+.fp-pix-success .fp-pix-primary, .fp-pix-empty .fp-pix-primary { margin-top: 8px; }
+.fp-pix-error { margin: 0; padding: 11px 12px; border-radius: 8px; background: #fbecec; color: #8e1414; font-size: 13px; line-height: 1.4; }
+.fp-pix-txid { display: inline-flex; align-items: center; justify-content: center; gap: 5px; color: #535353; font-size: 11px; overflow-wrap: anywhere; }
+@media (min-width: 640px) { .fp-pix-overlay { place-items: center; padding: 20px; } .fp-pix-sheet { max-height: min(90dvh, 920px); border-radius: 18px; } }
+@media (max-width: 380px) { .fp-pix-content { padding-inline: 16px; } .fp-pix-header { padding-inline: 16px; } .fp-pix-charge-trigger { white-space: normal; font-size: 11px; } }
+@media (prefers-reduced-motion: reduce) { .fp-pix-overlay { scroll-behavior: auto; } .fp-pix-charge-trigger { transition: none; } }

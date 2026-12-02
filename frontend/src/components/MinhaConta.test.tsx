@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { User } from '../types';
 import { AppView } from '../types';
 import { updateProfile } from '../services/syncService';
+import { getPixSettings, savePixSettings } from '../services/pix';
 import { formatBrazilPhone, isValidBrazilPhone } from './profileValidation';
 import { MinhaConta } from './MinhaConta';
 
@@ -13,6 +14,7 @@ const cancelAnimation = Animation.prototype.cancel;
 Animation.prototype.cancel = function () { this.finished.catch(() => undefined); cancelAnimation.call(this); };
 
 vi.mock('../services/syncService', () => ({ updateProfile: vi.fn() }));
+vi.mock('../services/pix', () => ({ getPixSettings: vi.fn().mockResolvedValue(null), savePixSettings: vi.fn() }));
 let root: Root | undefined;
 let leaveGuard: (next: AppView) => boolean = () => true;
 const forceNavigate = vi.fn();
@@ -68,11 +70,10 @@ describe('MinhaConta', () => {
     const name = document.querySelector<HTMLInputElement>('input[autocomplete="name"]')!;
     const phone = document.querySelector<HTMLInputElement>('input[autocomplete="tel-national"]')!;
     const address = document.querySelector<HTMLInputElement>('input[autocomplete="street-address"]')!;
-    const pix = document.querySelector<HTMLInputElement>('input[placeholder="Telefone, CPF, e-mail ou chave aleatória"]')!;
     const rate = document.querySelector<HTMLInputElement>('input[type="number"]')!;
-    await act(async () => { setValue(name, 'João Novo'); setValue(phone, '(21) 99876-5432'); setValue(address, 'Rua Nova, 10'); setValue(pix, 'pix@example.com'); setValue(rate, '3.5'); });
+    await act(async () => { setValue(name, 'João Novo'); setValue(phone, '(21) 99876-5432'); setValue(address, 'Rua Nova, 10'); setValue(rate, '3.5'); });
     await act(async () => document.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
-    expect(updateProfile).toHaveBeenCalledWith({ registration_data: { personType: 'PF', cpf: '529.982.247-25' }, full_name: 'João Novo', phone: '21998765432', address: 'Rua Nova, 10', pix_key: 'pix@example.com', default_interest_rate: 3.5 });
+    expect(updateProfile).toHaveBeenCalledWith({ registration_data: { personType: 'PF', cpf: '529.982.247-25' }, full_name: 'João Novo', phone: '21998765432', address: 'Rua Nova, 10', default_interest_rate: 3.5 });
     expect(setUser).toHaveBeenCalledWith(expect.objectContaining({ name: 'João Novo', address: 'Rua Nova, 10', defaultInterestRate: 3.5 }));
     expect(document.body.textContent).toContain('Salvo');
     expect(document.querySelector('#account-title')?.textContent).toBe('Minha conta');
@@ -108,12 +109,26 @@ describe('MinhaConta', () => {
       },
     });
     const phone = document.querySelector<HTMLInputElement>('input[autocomplete="tel-national"]')!;
-    const pix = document.querySelector<HTMLInputElement>('input[placeholder="Telefone, CPF, e-mail ou chave aleatória"]')!;
     expect(document.body.textContent).not.toContain('Telefone com DDD (opcional)');
     expect(document.body.textContent).not.toContain('Chave Pix do sócio');
-    await act(async () => { setValue(phone, '(21) 99876-5432'); setValue(pix, 'contato@example.test'); });
+    await act(async () => { setValue(phone, '(21) 99876-5432'); });
     await act(async () => document.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
-    expect(updateProfile).toHaveBeenCalledWith(expect.objectContaining({ phone: '21998765432', pix_key: 'contato@example.test' }));
+    expect(updateProfile).toHaveBeenCalledWith(expect.objectContaining({ phone: '21998765432' }));
+    expect(vi.mocked(updateProfile).mock.calls.at(-1)?.[0]).not.toHaveProperty('pix_key');
+  });
+
+  it('valida tipo e salva a chave de recebimento Pix pelo serviço autenticado', async () => {
+    vi.mocked(getPixSettings).mockResolvedValue(null);
+    vi.mocked(savePixSettings).mockResolvedValue({ type: 'EMAIL', key: 'pix@example.test', receiverName: 'JOAO DA SILVA', receiverCity: 'SAO PAULO' });
+    const { setUser } = await mount();
+    const fields = [...document.querySelectorAll<HTMLInputElement>('.fp-pix-settings input')];
+    await act(async () => {
+      setValue(fields[0], 'pix@example.test'); setValue(fields[1], 'JOAO DA SILVA'); setValue(fields[2], 'SAO PAULO');
+      document.querySelector<HTMLButtonElement>('.fp-pix-settings button')?.click();
+    });
+    expect(savePixSettings).toHaveBeenCalledWith({ type: 'EMAIL', key: 'pix@example.test', receiverName: 'JOAO DA SILVA', receiverCity: 'SAO PAULO' });
+    expect(setUser).toHaveBeenCalledWith(expect.objectContaining({ pixKey: 'pix@example.test' }));
+    expect(document.body.textContent).toContain('Chave Pix salva');
   });
 
   it('asks before leaving with unsaved changes and navigates after confirmation', async () => {
