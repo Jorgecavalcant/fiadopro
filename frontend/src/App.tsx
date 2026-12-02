@@ -57,7 +57,6 @@ import { adminPanelFor } from './utils/adminAccess';
 import FullScreenModal, { closeTopFullscreenModal } from './components/FullScreenModal';
 import { showQuickActions } from './utils/quickActions';
 import { QuickEntrySheet } from './components/QuickEntrySheet';
-import FullScreenModal, { closeActiveFullScreenModal } from './components/FullScreenModal';
 import { CustomerRegistrationFields } from './components/CustomerRegistrationFields';
 import { RegistrationBack, RegistrationDock, RegistrationHeading } from './components/ui/RegistrationLayout';
 import { requestAccountDeletion, requestImmediateAccountDeletion } from './utils/deleteAccountFlow';
@@ -5524,8 +5523,7 @@ const App: React.FC = () => {
                         return;
                       }
                       setCustomerNameError('');
-                      const legacyBlank = isEditCustomerModalOpen && !customers.find(c => c.id === selectedCustomerId)?.registrationData && registrationData.personType === 'PF' && !registrationData.cpf;
-                      const fieldErrors = legacyBlank ? {} : registrationErrors(registrationData);
+                      const fieldErrors = registrationErrors(registrationData);
                       setRegistrationFieldErrors(fieldErrors);
                       if (Object.keys(fieldErrors).length) { focusRegistrationError(e.currentTarget, fieldErrors); return; }
                       savingCustomerRef.current = true;
@@ -5541,7 +5539,7 @@ const App: React.FC = () => {
                         const phone =
                           previousPhone.replace(/\D/g, '') === typedDigits ? previousPhone : typedDigits;
                         const cData = {
-                          registrationData: legacyBlank ? undefined : registrationData,
+                          registrationData,
                           name,
                           phone,
                           email: fd.get('email') as string,
@@ -5600,6 +5598,7 @@ const App: React.FC = () => {
                           const saved = await saveCustomerToServer(
                             draft,
                             editing && Boolean(existing),
+                            true,
                           );
                           if (saved && saved !== 'offline') {
                             if (
@@ -5681,7 +5680,7 @@ const App: React.FC = () => {
                   <div className="fp-registration-width fp-registration-stack">
                     <CustomerRegistrationFields
                       value={registrationData} onChange={setRegistrationData} errors={registrationFieldErrors}
-                      cpfRequired={!isEditCustomerModalOpen || !!customers.find(c => c.id === selectedCustomerId)?.registrationData}
+                      cpfRequired
                       defaultName={isEditCustomerModalOpen
                         ? customers.find(c => c.id === selectedCustomerId)?.name
                         : pendingTransactionAfterCreate ? pendingNewCustomerName : undefined}

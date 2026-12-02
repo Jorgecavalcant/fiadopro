@@ -38,6 +38,7 @@ export const CustomerSchema = z.object({
 
 const CUSTOMER_COLUMNS = `id, owner_user_id, linked_user_id, is_active, name, phone, email, pix_key,
   trusted, overpayment_strategy, notes, score, registration_data, created_at, updated_at`;
+const requiresRegistrationData = (req: AuthRequest) => req.headers?.['x-registration-flow'] === 'v1';
 
 const normalizeCustomerName = (name: string) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
 
@@ -323,6 +324,8 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
   let body: z.infer<typeof CustomerSchema> | undefined;
   try {
     body = CustomerSchema.parse(req.body);
+    if (requiresRegistrationData(req) && !body.registration_data)
+      return next(new ApiError(400, 'Informe os dados cadastrais obrigatórios.', 'REGISTRATION_REQUIRED'));
     if (body.phone !== undefined && body.phone !== null && String(body.phone).trim() !== '') {
       const phoneValidation = assertValidBrPhoneOrEmpty(body.phone);
       if (!phoneValidation.ok)
@@ -441,6 +444,8 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
   let emailForDup: string | null | undefined;
   try {
     const body = CustomerSchema.partial().omit({ id: true }).parse(req.body);
+    if (requiresRegistrationData(req) && !body.registration_data)
+      return next(new ApiError(400, 'Informe os dados cadastrais obrigatórios.', 'REGISTRATION_REQUIRED'));
     if (body.phone !== undefined && body.phone !== null && String(body.phone).trim() !== '') {
       const phoneValidation = assertValidBrPhoneOrEmpty(body.phone);
       if (!phoneValidation.ok)

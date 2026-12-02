@@ -778,13 +778,14 @@ export interface CustomerSaveError {
 export async function saveCustomerToServer(
   customer: Customer,
   editing: boolean,
+  registrationFlow = false,
 ): Promise<CustomerSaveError | 'offline' | null> {
   const body = toServerCustomerBody(customer);
   const send = async (method: 'POST' | 'PATCH', path: string) => {
     const res = await fetch(`${API_URL}${path}`, {
       method,
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(registrationFlow ? { 'X-Registration-Flow': 'v1' } : {}) },
       body: JSON.stringify(body),
     });
     let data: {
@@ -920,5 +921,5 @@ export interface ProfileUpdateInput {
  * cadastre você certinho pelo telefone.
  */
 export async function updateProfile(input: ProfileUpdateInput): Promise<boolean> {
-  return (await jsonFetch('/users/me', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) })) !== null;
+  return (await jsonFetch('/users/me', { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Registration-Flow': 'v1' }, body: JSON.stringify(input) })) !== null;
 }

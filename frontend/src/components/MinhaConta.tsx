@@ -1,6 +1,6 @@
 import { RegistrationFields, emptyRegistration, registrationErrors, focusRegistrationError } from './RegistrationFields';
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
-import { ArrowRight, ClipboardList, Download, Percent, ShieldAlert, UserRound, Wallet } from 'lucide-react';
+import { ArrowRight, ClipboardList, Download, ShieldAlert, Wallet } from 'lucide-react';
 import type { User } from '../types';
 import { AppView } from '../types';
 import { formatBrazilPhone, isValidBrazilPhone, isValidPixKey, pixType, profileFieldChanged, type ProfileDraft } from './profileValidation';
@@ -83,8 +83,7 @@ export function MinhaConta({
   const save = async (event?: FormEvent<HTMLFormElement>) => {
     event?.preventDefault();
     setError('');
-    const legacyBlank = !user.registrationData && registrationData.personType === 'PF' && !registrationData.cpf;
-    const fieldErrors = legacyBlank ? {} : registrationErrors(registrationData);
+    const fieldErrors = registrationErrors(registrationData);
     setRegistrationFieldErrors(fieldErrors);
     if (Object.keys(fieldErrors).length) { focusRegistrationError(event?.currentTarget ?? null, fieldErrors); return; }
     if (draft.name.trim().length < 2) return setError('Informe um nome com pelo menos 2 caracteres.');
@@ -94,13 +93,13 @@ export function MinhaConta({
     setSaving(true);
     try {
       const synced = await updateProfile({
-        registration_data: legacyBlank ? undefined : registrationData,
+        registration_data: registrationData,
         full_name: draft.name.trim(), phone: draft.phone?.replace(/\D/g, '') || null,
         address: draft.address?.trim() || null, pix_key: draft.pixKey?.trim() || null,
         default_interest_rate: interest,
       });
       if (!synced) throw new Error('Não foi possível salvar no servidor. Verifique sua conexão e tente novamente.');
-      const updated: User = { ...user, ...draft, registrationData: legacyBlank ? undefined : registrationData, name: draft.name.trim(), phone: draft.phone?.replace(/\D/g, ''), address: draft.address?.trim(), pixKey: draft.pixKey?.trim(), defaultInterestRate: interest };
+      const updated: User = { ...user, ...draft, registrationData, name: draft.name.trim(), phone: draft.phone?.replace(/\D/g, ''), address: draft.address?.trim(), pixKey: draft.pixKey?.trim(), defaultInterestRate: interest };
       setUser(updated);
       setDraft({ ...draft, phone: formatBrazilPhone(draft.phone || '') });
       setSavedAt(new Date());
@@ -152,7 +151,7 @@ export function MinhaConta({
           <RegistrationHeading id="account-title" title="Minha conta" subtitle="Dados, recebimentos e preferências." />
           <div className="fp-registration-width fp-registration-stack">
             <RegistrationFields
-              value={registrationData} onChange={setRegistrationData} errors={registrationFieldErrors} account cpfRequired={!!user.registrationData}
+              value={registrationData} onChange={setRegistrationData} errors={registrationFieldErrors} account cpfRequired
               personalName={nameField}
               personalDetails={<>{emailField}{phoneField()}
                 <label className="fp-registration-field">Endereço

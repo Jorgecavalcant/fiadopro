@@ -16,7 +16,7 @@ vi.mock('../services/syncService', () => ({ updateProfile: vi.fn() }));
 let root: Root | undefined;
 let leaveGuard: (next: AppView) => boolean = () => true;
 const forceNavigate = vi.fn();
-const baseUser: User = { id: 'u1', name: 'João da Silva', email: 'joao@example.com', phone: '11912345678', address: 'Rua A', pixKey: 'joao@example.com', defaultInterestRate: 2.5 };
+const baseUser: User = { id: 'u1', name: 'João da Silva', email: 'joao@example.com', phone: '11912345678', address: 'Rua A', pixKey: 'joao@example.com', defaultInterestRate: 2.5, registrationData: { personType: 'PF', cpf: '529.982.247-25' } };
 
 function setValue(input: HTMLInputElement, value: string) {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
@@ -72,7 +72,7 @@ describe('MinhaConta', () => {
     const rate = document.querySelector<HTMLInputElement>('input[type="number"]')!;
     await act(async () => { setValue(name, 'João Novo'); setValue(phone, '(21) 99876-5432'); setValue(address, 'Rua Nova, 10'); setValue(pix, 'pix@example.com'); setValue(rate, '3.5'); });
     await act(async () => document.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
-    expect(updateProfile).toHaveBeenCalledWith({ full_name: 'João Novo', phone: '21998765432', address: 'Rua Nova, 10', pix_key: 'pix@example.com', default_interest_rate: 3.5 });
+    expect(updateProfile).toHaveBeenCalledWith({ registration_data: { personType: 'PF', cpf: '529.982.247-25' }, full_name: 'João Novo', phone: '21998765432', address: 'Rua Nova, 10', pix_key: 'pix@example.com', default_interest_rate: 3.5 });
     expect(setUser).toHaveBeenCalledWith(expect.objectContaining({ name: 'João Novo', address: 'Rua Nova, 10', defaultInterestRate: 3.5 }));
     expect(document.body.textContent).toContain('Salvo');
     expect(document.querySelector('#account-title')?.textContent).toBe('Minha conta');
