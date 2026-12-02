@@ -171,10 +171,11 @@ function RegistrationInput({
   label, field, error, help, required, ...input
 }: InputHTMLAttributes<HTMLInputElement> & { label: string; field?: string; error?: string; help?: string }) {
   const id = useId();
+  // Asterisco/aria só na UI — sem HTML required, para o browser não bloquear CPF opcional.
   return (
     <label className="fp-registration-field">
       <span>{label}{required && <span className="fp-registration-required" aria-hidden="true"> *</span>}</span>
-      <input {...input} data-registration-field={field} aria-required={required || undefined}
+      <input {...input} required={undefined} data-registration-field={field} aria-required={required || undefined}
         aria-invalid={!!error || undefined} aria-describedby={error ? `${id}-error` : help ? `${id}-help` : undefined} />
       {help && <small id={`${id}-help`}>{help}</small>}
       {error && <small className="fp-registration-error" id={`${id}-error`} role="alert">{error}</small>}

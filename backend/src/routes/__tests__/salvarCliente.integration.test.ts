@@ -202,6 +202,26 @@ describe('medição do POST /api/customers com 20 clientes', () => {
     expect(body.error?.code).toBe('REGISTRATION_REQUIRED');
   });
 
+  it('aceita PF sem CPF no fluxo novo de cadastro', async () => {
+    const res = await fetch(`${baseUrl}/api/customers`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: `fiado_token=${token}`,
+        'X-Registration-Flow': 'v1',
+      },
+      body: JSON.stringify({
+        name: 'Cliente Sem Documento',
+        phone: '11971000888',
+        registration_data: { personType: 'PF', cpf: '' },
+      }),
+    });
+    expect(res.status).toBe(201);
+    const created = await res.json() as { customer: { id: string; registration_data?: { cpf?: string } } };
+    expect(created.customer.registration_data).toEqual({ personType: 'PF', cpf: '' });
+    await query(`UPDATE customers SET deleted_at = NOW() WHERE id = $1`, [created.customer.id]);
+  });
+
   it('mede o tempo do POST e o plano das consultas', async () => {
     const before = await query(
       `SELECT COUNT(*)::int AS total FROM customers WHERE owner_user_id = $1 AND deleted_at IS NULL`,
