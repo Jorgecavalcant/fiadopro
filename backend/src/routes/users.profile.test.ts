@@ -50,4 +50,28 @@ describe('PATCH /api/users/me profile', () => {
     expect(mockQuery).not.toHaveBeenCalled();
     expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 400 }));
   });
+
+  it('aceita CPF vazio na Minha Conta e rejeita CPF inválido', async () => {
+    mockQuery.mockResolvedValueOnce({
+      rows: [{ id: 'u1', full_name: 'João', registration_data: { personType: 'PF', cpf: '' } }],
+    });
+    const ok = response();
+    const okNext = vi.fn();
+    await patchHandler()(
+      { user: { sub: 'u1' }, body: { registration_data: { personType: 'PF', cpf: '' } } } as unknown as AuthRequest,
+      ok,
+      okNext,
+    );
+    expect(okNext).not.toHaveBeenCalled();
+    expect(mockQuery).toHaveBeenCalled();
+    expect(ok.body?.user).toMatchObject({ registration_data: { personType: 'PF', cpf: '' } });
+
+    const badNext = vi.fn();
+    await patchHandler()(
+      { user: { sub: 'u1' }, body: { registration_data: { personType: 'PF', cpf: '111.111.111-11' } } } as unknown as AuthRequest,
+      response(),
+      badNext,
+    );
+    expect(badNext).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 400 }));
+  });
 });

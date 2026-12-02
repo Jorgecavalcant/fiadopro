@@ -15,7 +15,7 @@ export function validCnpj(value: string): boolean {
 const text = z.string().trim().max(255);
 const required = text.min(1, 'Preencha os campos obrigatórios.');
 export const RegistrationDataSchema = z.discriminatedUnion('personType', [
-  z.object({ personType: z.literal('PF'), cpf: z.string().refine(cpf, 'Confira o CPF.') }).strict(),
+  z.object({ personType: z.literal('PF'), cpf: z.string().refine((value) => value.trim() === '' || cpf(value), 'Confira o CPF.') }).strict(),
   z.object({ personType: z.literal('PJ'), cnpj: z.string().refine(validCnpj, 'Confira o CNPJ.'), razaoSocial: required, nomeFantasia: text, cnae: text, atividade: text,
     endereco: z.object({ cep: required.regex(/^\d{5}-?\d{3}$/, 'Confira o CEP.'), rua: required, numero: required, complemento: required, bairro: required, cidade: required, uf: required.regex(/^[A-Za-z]{2}$/, 'Confira a UF.') }).strict(),
     socio: z.object({ nome: required, cpf: z.string().refine(cpf, 'Confira o CPF do sócio.'), email: z.union([z.string().trim().email().max(255), z.literal('')]).optional() }).strict(),

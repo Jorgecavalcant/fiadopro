@@ -225,6 +225,22 @@ describe('cadastro CPF/CNPJ pela API', () => {
     const saved = await query('SELECT registration_data FROM customers WHERE id = $1', [result.customer.id]);
     expect(saved.rows[0].registration_data).toEqual(registration);
   });
+
+  it('aceita CPF vazio no novo cliente PF e rejeita CPF inválido', async () => {
+    const owner = await userOf();
+    const empty = await postCustomer(owner, {
+      name: 'Cliente Sem Cpf',
+      phone: '11977776666',
+      registration_data: { personType: 'PF', cpf: '' },
+    });
+    expect(empty.status).toBe(201);
+    const invalid = await postCustomer(owner, {
+      name: 'Cliente Cpf Ruim',
+      phone: '11966665555',
+      registration_data: { personType: 'PF', cpf: '111.111.111-11' },
+    });
+    expect(invalid.status).toBe(400);
+  });
 });
 
 describe('celular repetido na mesma loja', () => {

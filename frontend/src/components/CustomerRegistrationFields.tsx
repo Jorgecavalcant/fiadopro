@@ -4,13 +4,13 @@ import { RegistrationFields, type RegistrationErrors } from './RegistrationField
 import { RegistrationCard } from './ui/RegistrationLayout';
 
 export function CustomerRegistrationFields({
-  value, onChange, errors, cpfRequired, defaultName, defaultPhone, defaultEmail, defaultPix,
+  value, onChange, errors, cpfRequired = false, defaultName, defaultPhone, defaultEmail, defaultPix,
   nameLabel, nameError, clearNameError,
 }: {
   value: RegistrationData;
   onChange: (value: RegistrationData) => void;
   errors: RegistrationErrors;
-  cpfRequired: boolean;
+  cpfRequired?: boolean;
   defaultName?: string;
   defaultPhone?: string;
   defaultEmail?: string;
