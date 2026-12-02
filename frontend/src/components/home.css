@@ -110,6 +110,8 @@
   border-radius: 22px;
   background: var(--fp-brand);
 }
+.fp-home .fp-shortcuts .fp-quick-pill--debt { background: var(--fp-action-debt); }
+.fp-home .fp-shortcuts .fp-quick-pill--paid { background: var(--fp-action-paid); }
 
 .fp-home .fp-shortcuts .fp-quick-label { font-size: clamp(10px, 3vw, 12px); }
 .fp-home .fp-quick-pill--debt + .fp-quick-label { color: var(--fp-action-debt); }
