@@ -100,5 +100,8 @@ for (const width of [390, 1440]) {
     const unlinked = page.waitForRequest((request) => request.url().endsWith('/transactions') && request.method() === 'POST');
     await page.getByRole('button', { name: 'Confirmar', exact: true }).click();
     expect((await unlinked).postDataJSON().selected_debt_ids).toEqual([]);
+    await page.locator('main').getByRole('button', { name: 'Clientes', exact: true }).click();
+    await expect(page.getByRole('button', { name: /Cliente Fictício/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Inativar|Reativar/ })).toHaveCount(0);
   });
 }

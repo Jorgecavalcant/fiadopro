@@ -543,9 +543,6 @@ export async function pushLocalChanges(
 
   for (const c of customers) {
     if (generation !== syncGeneration) return;
-    // Sem telefone, o servidor rejeita (campo obrigatório) — não tenta
-    // enviar; o cliente fica só local até o telefone ser preenchido.
-    if (!c.phone || !c.phone.trim()) continue;
     const fp = fingerprintCustomer(c);
     if (blockedPhone.get(c.id) === fp) continue;
     const known = shadowCustomers.get(c.id);
@@ -588,6 +585,7 @@ export async function pushLocalChanges(
     if (waitingCredit.get(t.id) === fp) continue;
     const known = shadowTransactions.get(t.id);
     if (known === fp) continue;
+    if (known === undefined && t.selectedDebtIds?.some((id) => transactions.some((debt) => debt.id === id) && !shadowTransactions.has(id))) continue;
     const payload = withCreditFlag(t);
     if (known === undefined) {
       const sent = await readApi('/transactions', {
@@ -600,7 +598,7 @@ export async function pushLocalChanges(
         onCreditNeeded?.(t.id);
         continue;
       }
-      if (t.selectedDebtIds?.length && sent.code && ['INACTIVE_CUSTOMER', 'CUSTOMER_NOT_FOUND', 'ACCOUNT_CLOSED', 'ALREADY_EXISTS', 'VALIDATION_ERROR'].includes(sent.code)) {
+      if (t.selectedDebtIds?.length && sent.code && ['INACTIVE_CUSTOMER', 'ACCOUNT_CLOSED', 'ALREADY_EXISTS', 'VALIDATION_ERROR'].includes(sent.code)) {
         onTransactionRejected?.({ id: t.id, message: 'Não foi possível sincronizar o pagamento vinculado. Verifique o cliente e registre novamente.' });
         continue;
       }

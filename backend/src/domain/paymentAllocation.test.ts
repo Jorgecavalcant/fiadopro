@@ -12,11 +12,11 @@ async function fixture() {
   const db = await PGlite.create();
   await db.exec(`CREATE TABLE customers (id uuid PRIMARY KEY, owner_user_id uuid, deleted_at timestamptz);
     CREATE TABLE transactions (id uuid PRIMARY KEY, customer_id uuid, owner_user_id uuid, type text, status text, amount numeric, due_date timestamptz, occurred_at timestamptz, deleted_at timestamptz, installment_number int, installment_group_id uuid, applies_to_transaction_id uuid);
-    CREATE TABLE payment_allocations (payment_id uuid, debt_id uuid, amount numeric);
     INSERT INTO customers VALUES ('${customer}', '${owner}', NULL);
     INSERT INTO transactions (id, customer_id, owner_user_id, type, status, amount, due_date, occurred_at) VALUES
       ('${first}', '${customer}', '${owner}', 'DEBT', 'CONFIRMED', 100, '2026-01-01', '2025-12-01'),
       ('${second}', '${customer}', '${owner}', 'DEBT', 'CONFIRMED', 80, '2026-02-01', '2025-12-01');`);
+  await db.exec(readFileSync(new URL('../../migrations/029_payment_allocations.sql', import.meta.url), 'utf8'));
   const query = async (sql: string, params: unknown[]) => ({ rows: (await db.query(sql, params)).rows as Record<string, unknown>[] });
   return { db, query };
 }
@@ -46,6 +46,17 @@ describe('baixa vinculada', () => {
       await db.exec(`INSERT INTO transactions (id, customer_id, owner_user_id, type, status, amount) VALUES ('55555555-5555-4555-8555-555555555555', '${customer}', '${owner}', 'PAYMENT', 'CONFIRMED', 100);
         INSERT INTO payment_allocations VALUES ('55555555-5555-4555-8555-555555555555', '${first}', 100);`);
       await expect(db.query('UPDATE transactions SET deleted_at = now() WHERE id = $1', [first])).rejects.toMatchObject({ constraint: 'debt_has_allocations' });
+    } finally { await db.close(); }
+  });
+  it('permite reaplicar e reverter a migration em banco isolado', async () => {
+    const { db } = await fixture();
+    try {
+      const up = readFileSync(new URL('../../migrations/029_payment_allocations.sql', import.meta.url), 'utf8');
+      const down = readFileSync(new URL('../../migrations/down/029_payment_allocations.sql', import.meta.url), 'utf8');
+      await db.exec(up);
+      await db.exec(down);
+      expect((await db.query<{ name: string | null }>("SELECT to_regclass('payment_allocations')::text AS name")).rows[0].name).toBeNull();
+      await db.exec(up);
     } finally { await db.close(); }
   });
 });

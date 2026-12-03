@@ -459,6 +459,30 @@ describe('fila Pix após reinício', () => {
 });
 
 describe('fila de baixa vinculada após reinício', () => {
+  it('envia cliente criado offline mesmo quando não há telefone', async () => {
+    store.set(MIGRATED_FLAG, '1');
+    const customer = { ...localCustomer, phone: '' };
+    mockPull({ customers: [] });
+    const result = await bootstrapSync([customer], []);
+    mockFetch.mockReset();
+    mockFetch.mockReturnValueOnce(ok({ success: true, customer: { id: customer.id } }));
+    await pushLocalChanges(result.customers, [], () => {});
+    expect(String(mockFetch.mock.calls[0][0])).toMatch(/\/customers$/);
+    expect(JSON.parse(String(mockFetch.mock.calls[0][1].body))).toMatchObject({ id: customer.id, phone: '' });
+  });
+  it('aguarda a dívida local ser sincronizada antes de enviar a baixa', async () => {
+    store.set(MIGRATED_FLAG, '1');
+    const payment: Transaction = { ...localTx, id: 'cccccccc-0000-4000-8000-000000000001', type: 'PAYMENT', amount: 30, selectedDebtIds: [localTx.id], allocationPendingSync: true };
+    mockPull({ customers: [serverCustomer] });
+    const result = await bootstrapSync([localCustomer], [payment, localTx]);
+    mockFetch.mockReset();
+    mockFetch.mockReturnValueOnce(ok({ success: true, transaction: { ...serverTx, status: 'CONFIRMED' } }))
+      .mockReturnValueOnce(ok({ success: true, customers: [] }));
+    await pushLocalChanges(result.customers, result.transactions, () => {});
+    const posts = mockFetch.mock.calls.filter(([url, init]) => String(url).endsWith('/transactions') && init?.method === 'POST');
+    expect(posts).toHaveLength(1);
+    expect(JSON.parse(String(posts[0][1].body)).id).toBe(localTx.id);
+  });
   it('preserva a dívida e o pagamento pendentes, envia o vínculo e aceita a alocação do servidor', async () => {
     store.set(MIGRATED_FLAG, '1');
     const payment: Transaction = { ...localTx, id: 'cccccccc-0000-4000-8000-000000000001', type: 'PAYMENT', amount: 30, selectedDebtIds: [localTx.id], allocations: [{ debtId: localTx.id, amount: 30 }], allocationPendingSync: true };
