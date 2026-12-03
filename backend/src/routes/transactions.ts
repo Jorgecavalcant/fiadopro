@@ -206,9 +206,9 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
         const same = row.type === 'PAYMENT' && Math.round(Number(row.amount) * 100) === Math.round(body.amount * 100)
           && JSON.stringify([...(row.selected_debt_ids ?? [])].sort()) === JSON.stringify([...selectedIds].sort());
         if (!same) return next(new ApiError(409, 'ID de lançamento já usado.', 'ALREADY_EXISTS'));
-        await client!.query('COMMIT'); transactionOpen = false;
         const linked = await runQuery('SELECT debt_id AS "debtId", amount FROM payment_allocations WHERE payment_id = $1', [row.id]);
         const balance = await runQuery(`SELECT ${confirmedBalanceExpr()} AS balance FROM transactions WHERE customer_id = $1`, [body.customer_id]);
+        await client!.query('COMMIT'); transactionOpen = false;
         return res.status(200).json({ success: true, balance: balance.rows[0]?.balance, transaction: { ...row, allocations: linked.rows } });
       }
     }

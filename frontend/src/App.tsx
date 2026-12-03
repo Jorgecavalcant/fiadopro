@@ -189,6 +189,8 @@ import { pastZeroPrompt } from './utils/launchBalance';
 import { captureTransactionFormData } from './utils/transactionForm';
 import { summarizeInstallmentGroup } from './utils/installments';
 
+const brlFormatter = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+
 function balanceBeforeEdit(rawBalance: number, edited: Transaction | null): number {
   if (!edited || edited.status !== 'CONFIRMED' || edited.deletedAt) return rawBalance;
   const cents = Math.round(rawBalance * 100);
@@ -3808,8 +3810,7 @@ const App: React.FC = () => {
   };
 
   const formatCurrency = useCallback(
-    (val: number) =>
-      `R$ ${val.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+    (val: number) => brlFormatter.format(val).replace(/\u00a0/g, ' '),
     [],
   );
 
@@ -4008,8 +4009,8 @@ const App: React.FC = () => {
           !tData.deletedAt,
       );
       // DEBT e REFUND aumentam. PAYMENT e ABATIMENTO diminuem.
-      const pendingLinkedPayments = customerTransactions.filter((tx) => tx.type === 'PAYMENT' && tx.allocationPendingSync).reduce((sum, tx) => sum + Math.round(tx.amount * 100), 0) / 100;
-      const rawBalance = c.serverBalance === undefined ? computeRawBalance(customerTransactions) : c.serverBalance - pendingLinkedPayments;
+      const pendingLinkedCents = customerTransactions.filter((tx) => tx.type === 'PAYMENT' && tx.allocationPendingSync).reduce((sum, tx) => sum + Math.round(tx.amount * 100), 0);
+      const rawBalance = c.serverBalance === undefined ? computeRawBalance(customerTransactions) : (Math.round(c.serverBalance * 100) - pendingLinkedCents) / 100;
 
       const lastActivity =
         customerTransactions.length > 0
