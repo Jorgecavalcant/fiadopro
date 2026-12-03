@@ -204,7 +204,7 @@ export default function DeleteAccountPanels({ googleOnly, onDelete, onDeleteNow 
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Excluir minha conta"
+            aria-labelledby="delete-account-secret-title"
             style={{
               position: 'fixed',
               inset: 0,
@@ -217,7 +217,7 @@ export default function DeleteAccountPanels({ googleOnly, onDelete, onDeleteNow 
             }}
           >
             <div style={{ background: '#fff', borderRadius: 12, padding: 32, maxWidth: 400, width: '100%' }}>
-              <h3 style={{ color: '#dc2626', marginBottom: 8 }}>Excluir minha conta</h3>
+              <h3 id="delete-account-secret-title" style={{ color: '#dc2626', marginBottom: 8 }}>Excluir minha conta</h3>
               <p style={{ color: '#374151', marginBottom: 16, fontSize: 14 }}>
                 {googleOnly
                   ? 'Sua conta será desativada. CPF e Pix saem agora. Você pode voltar em até 30 dias com o mesmo e-mail. Digite CANCELAR para confirmar.'
@@ -257,7 +257,7 @@ export default function DeleteAccountPanels({ googleOnly, onDelete, onDeleteNow 
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Excluir conta agora"
+            aria-labelledby="delete-account-now-title"
             style={{
               position: 'fixed',
               inset: 0,
@@ -271,7 +271,7 @@ export default function DeleteAccountPanels({ googleOnly, onDelete, onDeleteNow 
           >
             <div style={{ background: '#fff', borderRadius: 12, padding: 32, maxWidth: 440, width: '100%' }}>
               <h3 style={{ color: '#b91c1c', marginBottom: 8, fontSize: 20, fontWeight: 800 }}>
-                Excluir conta agora?
+                <span id="delete-account-now-title">Excluir conta agora?</span>
               </h3>
               <p style={{ color: '#374151', marginBottom: 16, fontSize: 14, lineHeight: 1.5 }}>
                 Esta ação é irreversível. Todos os dados da conta serão excluídos agora e não será possível recuperar sua conta. Digite EXCLUIR para confirmar.

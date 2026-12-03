@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { formatBrDateTime } from '../utils/formatBr';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { adminFetch } from './adminApi';
 
 interface ClosedAccount {
@@ -40,6 +41,9 @@ export const AdminClosedTab: React.FC = () => {
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [dialogError, setDialogError] = useState('');
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  useDialogFocus(dialogRef, () => setTarget(null), Boolean(target), undefined, triggerRef);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -136,6 +140,7 @@ export const AdminClosedTab: React.FC = () => {
                       className="fp-btn fp-btn-primary w-full shrink-0 sm:w-auto"
                       onClick={(event) => {
                         event.stopPropagation();
+                        triggerRef.current = event.currentTarget;
                         setDialogError('');
                         setNote('');
                         setTarget(user);
@@ -204,9 +209,12 @@ export const AdminClosedTab: React.FC = () => {
           onClick={() => setTarget(null)}
         >
           <div
+            ref={dialogRef}
             className="fp-modal box-border w-full max-w-md p-6 sm:p-8"
             role="dialog"
+            aria-modal="true"
             aria-labelledby="reactivate-title"
+            tabIndex={-1}
             onClick={(event) => event.stopPropagation()}
           >
             <h3 id="reactivate-title" className="text-lg font-semibold text-slate-900 mb-2">

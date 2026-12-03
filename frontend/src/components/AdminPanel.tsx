@@ -22,6 +22,7 @@ import { confirmDialog } from '../utils/confirmDialog';
 import { showToast } from '../utils/toast';
 import { AdminAuditTab } from './AdminAuditTab';
 import { AdminBlockDialog } from './AdminBlockDialog';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { AdminClosedTab } from './AdminClosedTab';
 import { AdminGrantsTab } from './AdminGrantsTab';
 import { AdminOverviewTab } from './AdminOverviewTab';
@@ -365,11 +366,14 @@ const UsersTab: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
+  const editDialogRef = React.useRef<HTMLDivElement>(null);
+  const editTriggerRef = React.useRef<HTMLElement | null>(null);
   const [accessUser, setAccessUser] = useState<AdminUser | null>(null);
   const accessTriggerRef = React.useRef<HTMLButtonElement | null>(null);
   const [revealedUsers, setRevealedUsers] = useState<Record<string, AdminUser>>({});
   const [editForm, setEditForm] = useState({ full_name: '', phone: '' });
   const [savingId, setSavingId] = useState<string | null>(null);
+  useDialogFocus(editDialogRef, () => setEditingUser(null), Boolean(editingUser), undefined, editTriggerRef);
 
   const limit = 20;
 
@@ -590,7 +594,7 @@ const UsersTab: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => {
                         <button
                           type="button"
                           className="fp-admin-text-action"
-                          onClick={() => openEdit(u)}
+                          onClick={(event) => { editTriggerRef.current = event.currentTarget; void openEdit(u); }}
                           disabled={savingId === u.id}
                         >
                           Editar
@@ -699,12 +703,13 @@ const UsersTab: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => {
           className="fp-overlay flex items-center justify-center p-4"
           onClick={() => setEditingUser(null)}
         >
-          <div className="fp-modal w-full max-w-md p-8" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-lg font-semibold text-slate-900 mb-6">Editar usuário</h3>
+          <div ref={editDialogRef} className="fp-modal w-full max-w-md p-8" role="dialog" aria-modal="true" aria-labelledby="admin-edit-user-title" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+            <h3 id="admin-edit-user-title" className="text-lg font-semibold text-slate-900 mb-6">Editar usuário</h3>
             <form onSubmit={saveEdit} className="space-y-4">
               <div className="space-y-1">
-                <label className="fp-admin-label">Nome completo</label>
+                <label className="fp-admin-label" htmlFor="admin-edit-full-name">Nome completo</label>
                 <input
+                  id="admin-edit-full-name"
                   value={editForm.full_name}
                   onChange={(e) => setEditForm((f) => ({ ...f, full_name: e.target.value }))}
                   className="fp-input"
@@ -714,8 +719,9 @@ const UsersTab: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => {
                 />
               </div>
               <div className="space-y-1">
-                <label className="fp-admin-label">Telefone</label>
+                <label className="fp-admin-label" htmlFor="admin-edit-phone">Telefone</label>
                 <input
+                  id="admin-edit-phone"
                   value={editForm.phone}
                   onChange={(e) => setEditForm((f) => ({ ...f, phone: e.target.value }))}
                   className="fp-input"

@@ -27,6 +27,8 @@ export default function PixChargeFlow({
   const [done, setDone] = useState(false);
   const [confirmStep, setConfirmStep] = useState(false);
   const dialogRef = useRef<HTMLElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const chargeRef = useRef<{ key: string; id: string }>({ key: '', id: '' });
   const reduceMotion = useReducedMotion();
   const cents = remainingDebtCents(debt, transactions);
@@ -47,9 +49,10 @@ export default function PixChargeFlow({
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     document.body.style.overflow = 'hidden';
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { onClose(); return; }
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onCloseRef.current(); return; }
       if (event.key !== 'Tab' || !dialogRef.current) return;
       const focusable = [...dialogRef.current.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])')];
       const first = focusable[0]; const last = focusable[focusable.length - 1];
@@ -59,8 +62,8 @@ export default function PixChargeFlow({
     };
     const focusTimer = window.setTimeout(() => dialogRef.current?.querySelector<HTMLElement>('.fp-pix-close')?.focus(), 0);
     window.addEventListener('keydown', handleKeyDown);
-    return () => { window.clearTimeout(focusTimer); document.body.style.overflow = previousOverflow; window.removeEventListener('keydown', handleKeyDown); };
-  }, [onClose]);
+    return () => { window.clearTimeout(focusTimer); document.body.style.overflow = previousOverflow; window.removeEventListener('keydown', handleKeyDown); if (previousFocus?.isConnected) previousFocus.focus(); };
+  }, []);
 
   const retrySettings = async () => {
     setLoading(true); setError('');

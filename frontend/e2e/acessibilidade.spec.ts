@@ -85,6 +85,18 @@ for (const width of [390, 1440]) {
     await expect(page.getByText('Painel administrativo')).toBeVisible();
     await expect(page.getByText('1 contas')).toBeVisible();
     await audit(page, `admin ${width}`);
+    const editTrigger = page.getByRole('button', { name: 'Editar', exact: true });
+    await editTrigger.click();
+    const editDialog = page.getByRole('dialog', { name: 'Editar usuário' });
+    await expect(editDialog).toBeVisible();
+    await audit(page, `editar usuário admin ${width}`);
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press('Tab');
+      expect(await editDialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
+    }
+    await page.keyboard.press('Escape');
+    await expect(editDialog).toBeHidden();
+    await expect(editTrigger).toBeFocused();
     const adminTrigger = page.getByRole('button', { name: 'Bloquear acesso' });
     await adminTrigger.click();
     const adminDialog = page.getByRole('dialog', { name: 'Bloquear acesso' });
