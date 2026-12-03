@@ -18,8 +18,7 @@ describe('CustomerRegistrationFields CPF opcional', () => {
           onChange={onChange}
           errors={{}}
           cpfRequired={false}
-          defaultName="Cliente Teste"
-          nameLabel="Nome completo"
+                    nameLabel="Nome completo"
           nameError=""
           clearNameError={() => undefined}
         />,
@@ -27,6 +26,10 @@ describe('CustomerRegistrationFields CPF opcional', () => {
     });
     const cpf = host.querySelector<HTMLInputElement>('[data-registration-field="cpf"]');
     expect(cpf).not.toBeNull();
+    for (const input of host.querySelectorAll<HTMLInputElement>('input:not([type=radio])')) {
+      expect(input.value).toBe('');
+      expect(input.autocomplete).toBe('off');
+    }
     expect(host.textContent).toContain('CPF (opcional)');
     expect(host.textContent).not.toMatch(/CPF \(opcional\).*\*/);
     expect(cpf?.hasAttribute('required')).toBe(false);

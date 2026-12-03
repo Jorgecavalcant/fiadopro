@@ -12,7 +12,7 @@ export type RegistrationErrors = Record<string, string>;
 export function registrationErrors(data: RegistrationData): RegistrationErrors {
   const errors: RegistrationErrors = {};
   if (data.personType === 'PF') {
-    if (data.cpf.replace(/\D/g, '') && !isValidCpf(data.cpf)) errors.cpf = 'Confira o CPF.';
+    if (data.cpf.trim() && !isValidCpf(data.cpf)) errors.cpf = 'Confira o CPF.';
     return errors;
   }
   if (!isValidCnpj(data.cnpj)) errors.cnpj = 'Confira o CNPJ.';
@@ -91,7 +91,7 @@ export function RegistrationFields({
       {value.personType === 'PF' ? (
         <RegistrationCard title="Dados pessoais" icon={account ? <UserRound size={19} strokeWidth={1.5} aria-hidden="true" /> : undefined}>
           {personalName}
-          <CpfInput field="cpf" error={errors.cpf} label={cpfRequired ? "CPF" : "CPF (opcional)"} required={cpfRequired} value={value.cpf} onChange={cpf => onChange({ ...value, cpf })} />
+          <CpfInput hidden={account} field="cpf" error={errors.cpf} label={cpfRequired ? "CPF" : "CPF (opcional)"} required={cpfRequired} value={value.cpf} onChange={cpf => onChange({ ...value, cpf })} />
           {personalDetails}
         </RegistrationCard>
       ) : (
@@ -118,7 +118,7 @@ export function RegistrationFields({
               </div>
             )}
             <RegistrationInput field="razaoSocial" error={errors.razaoSocial} label="Razão social" required
-              autoComplete="organization" placeholder="Nome registrado da empresa" value={value.razaoSocial}
+              autoComplete={account ? "organization" : "off"} placeholder="Nome registrado da empresa" value={value.razaoSocial}
               onChange={e => onChange({ ...value, razaoSocial: e.target.value })} />
             <RegistrationInput label="Nome fantasia (opcional)" placeholder="Como a empresa é conhecida"
               value={value.nomeFantasia} onChange={e => onChange({ ...value, nomeFantasia: e.target.value })} />
@@ -132,7 +132,7 @@ export function RegistrationFields({
           <RegistrationCard title="Dados do sócio">
             <RegistrationInput field="socio.nome" label="Nome do sócio" required error={errors['socio.nome']}
               placeholder="Nome completo" value={value.socio.nome} onChange={e => onChange({ ...value, socio: { ...value.socio, nome: e.target.value } })} />
-            <CpfInput field="socio.cpf" error={errors['socio.cpf']} label="CPF do sócio" required
+            <CpfInput hidden={account} field="socio.cpf" error={errors['socio.cpf']} label="CPF do sócio" required
               value={value.socio.cpf} onChange={cpf => onChange({ ...value, socio: { ...value.socio, cpf } })} />
             {account && <RegistrationInput field="socio.email" label="E-mail do sócio (opcional)" error={errors['socio.email']}
               type="email" placeholder="nome@exemplo.com" value={value.socio.email ?? ''}
@@ -183,10 +183,10 @@ function RegistrationInput({
   );
 }
 
-function CpfInput({ label, value, onChange, field, error, required }: {
-  label: string; value: string; onChange: (value: string) => void; field: string; error?: string; required?: boolean;
+function CpfInput({ label, value, onChange, field, error, required, hidden }: {
+  label: string; value: string; onChange: (value: string) => void; field: string; error?: string; required?: boolean; hidden?: boolean;
 }) {
-  return <RegistrationInput field={field} error={error} label={label} required={required} type="password"
+  return <RegistrationInput field={field} error={error} label={label} required={required} type={hidden ? "password" : "text"}
     autoComplete="off" inputMode="numeric" value={maskCpf(value)} placeholder="000.000.000-00"
     onChange={e => onChange(maskCpf(e.target.value))} />;
 }

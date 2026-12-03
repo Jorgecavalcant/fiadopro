@@ -198,7 +198,7 @@ function cookie(id: string) {
 
 async function postCustomer(
   ownerId: string,
-  body: { name: string; phone: string; email?: string; pix_key?: string; registration_data?: unknown },
+  body: { name: string; phone?: string; email?: string; pix_key?: string; registration_data?: unknown },
 ) {
   return fetch(`${baseUrl}/api/customers`, {
     method: 'POST',
@@ -208,6 +208,17 @@ async function postCustomer(
 }
 
 describe('cadastro CPF/CNPJ pela API', () => {
+  it('cria clientes só com nome sem duplicidade falsa e rejeita contato inválido', async () => {
+    const owner = await userOf();
+    const first = await postCustomer(owner, { name: 'Cliente Um' });
+    const second = await postCustomer(owner, { name: 'Cliente Dois' });
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    const invalid = await postCustomer(owner, { name: 'Cliente Três', phone: 'abc' });
+    expect(invalid.status).toBe(400);
+    expect((await postCustomer(owner, { name: '   ' })).status).toBe(400);
+  });
+
   it('valida documentos, persiste PJ e preserva os dados em edição parcial', async () => {
     const owner = await userOf();
     const registration = {

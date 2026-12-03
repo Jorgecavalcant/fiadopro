@@ -25,7 +25,7 @@ const NoteSchema = z.object({
 
 export const CustomerSchema = z.object({
   id: z.string().uuid().optional(),
-  name: z.string().min(1).max(255),
+  name: z.string().trim().min(1, 'Informe o nome').max(255),
   phone: z.string().max(30).optional().nullable(),
   email: z.string().email().max(255).optional().nullable(),
   pix_key: z.string().max(140).optional().nullable(),
@@ -325,12 +325,10 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
   let body: z.infer<typeof CustomerSchema> | undefined;
   try {
     body = CustomerSchema.parse(req.body);
-    if (requiresRegistrationData(req) && !body.registration_data)
-      return next(new ApiError(400, 'Informe os dados cadastrais obrigatórios.', 'REGISTRATION_REQUIRED'));
     if (body.phone !== undefined && body.phone !== null && String(body.phone).trim() !== '') {
       const phoneValidation = assertValidBrPhoneOrEmpty(body.phone);
-      if (!phoneValidation.ok)
-        return next(new ApiError(400, phoneValidation.message, 'VALIDATION_ERROR'));
+      if (!phoneValidation.ok || !/^[\d\s()+-]+$/.test(body.phone))
+        return next(new ApiError(400, phoneValidation.ok ? 'Informe um telefone brasileiro válido com DDD.' : phoneValidation.message, 'VALIDATION_ERROR'));
     }
     const own = await ownContactError(req.user!.sub, body.phone, body.email);
     if (own) return next(new ApiError(400, own, 'OWN_CONTACT'));
@@ -449,8 +447,8 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
       return next(new ApiError(400, 'Informe os dados cadastrais obrigatórios.', 'REGISTRATION_REQUIRED'));
     if (body.phone !== undefined && body.phone !== null && String(body.phone).trim() !== '') {
       const phoneValidation = assertValidBrPhoneOrEmpty(body.phone);
-      if (!phoneValidation.ok)
-        return next(new ApiError(400, phoneValidation.message, 'VALIDATION_ERROR'));
+      if (!phoneValidation.ok || !/^[\d\s()+-]+$/.test(body.phone))
+        return next(new ApiError(400, phoneValidation.ok ? 'Informe um telefone brasileiro válido com DDD.' : phoneValidation.message, 'VALIDATION_ERROR'));
     }
     phoneForDup = body.phone;
     emailForDup = body.email;

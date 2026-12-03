@@ -23,7 +23,7 @@ export function CustomerRegistrationFields({
   const nameField = (
     <label className="fp-registration-field">
       {value.personType === 'PF' ? nameLabel : 'Nome do cliente'}
-      <input name="name" type="text" autoComplete="name" placeholder="Nome do cliente" value={name}
+      <input name="name" type="text" autoComplete="off" placeholder="Nome do cliente" value={name}
         aria-required="true" aria-invalid={!!nameError || undefined} aria-describedby={nameError ? 'customer-name-error' : undefined}
         onChange={e => { setName(e.target.value); clearNameError(); }} />
       {nameError && <small id="customer-name-error" className="fp-registration-error" role="alert">{nameError}</small>}
@@ -36,13 +36,13 @@ export function CustomerRegistrationFields({
       <RegistrationCard title="Contato">
         {value.personType === 'PJ' && nameField}
         <label className="fp-registration-field">Telefone com DDD (opcional)
-          <input name="phone" type="tel" autoComplete="tel-national" defaultValue={defaultPhone} placeholder="(00) 00000-0000" />
+          <input name="phone" type="tel" autoComplete="off" defaultValue={defaultPhone} placeholder="(00) 00000-0000" />
         </label>
         <label className="fp-registration-field">E-mail (opcional)
-          <input name="email" type="email" autoComplete="email" defaultValue={defaultEmail} placeholder="nome@exemplo.com" />
+          <input name="email" type="email" autoComplete="off" defaultValue={defaultEmail} placeholder="nome@exemplo.com" />
         </label>
         <label className="fp-registration-field">Chave Pix (opcional)
-          <input name="pixKey" type="text" defaultValue={defaultPix} placeholder="Telefone, CPF, e-mail ou chave aleatória" />
+          <input name="pixKey" type="text" autoComplete="off" defaultValue={defaultPix} placeholder="Telefone, CPF, e-mail ou chave aleatória" />
         </label>
       </RegistrationCard>
     </>
