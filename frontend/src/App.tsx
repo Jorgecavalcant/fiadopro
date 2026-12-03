@@ -3358,6 +3358,7 @@ const App: React.FC = () => {
   const [loginMode, setLoginMode] = useState<'login' | 'register' | 'forgot' | 'reset'>(() => location.pathname === '/cadastro' ? 'register' : 'login');
   useEffect(() => {
     if (location.pathname === '/cadastro') setLoginMode('register');
+    else if (location.pathname === '/entrar') setLoginMode((mode) => mode === 'register' ? 'login' : mode);
   }, [location.pathname]);
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -4645,14 +4646,14 @@ const App: React.FC = () => {
   };
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(location.search);
     const token = params.get('reset_token');
     if (token) {
       setResetToken(token);
       setLoginMode('reset');
-      navigate(`/entrar${window.location.hash}`, { replace: true });
+      navigate(`/entrar${location.hash}`, { replace: true });
     }
-  }, [navigate]);
+  }, [location.search, location.hash, navigate]);
 
   const handleForgotPassword = async () => {
     if (!forgotEmail) {
@@ -4746,7 +4747,7 @@ const App: React.FC = () => {
   }
   if (location.pathname === '/') {
     if (user) return <Navigate to={`/app${location.search}${location.hash}`} replace />;
-    if (isAppLaunch(window) || location.search || location.hash || loginMode === 'reset') {
+    if (isAppLaunch(window) || new URLSearchParams(location.search).has('reset_token') || new URLSearchParams(location.search).has('billing') || loginMode === 'reset') {
       return <Navigate to={`/entrar${location.search}${location.hash}`} replace />;
     }
     return <LandingPage />;

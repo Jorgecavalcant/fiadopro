@@ -23,9 +23,9 @@ test('landing, entrar e logo', async ({ page }) => {
 
 test('cadastro abre sem selecionar assinatura', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('link', { name: 'Criar conta' }).click();
+  await page.getByRole('link', { name: 'Criar conta', exact: true }).click();
   await expect(page).toHaveURL(/\/cadastro$/);
-  await expect(page.getByLabel('Seu nome')).toBeVisible();
+  await expect(page.getByLabel(/^(Nome completo|Seu nome)$/)).toBeVisible();
 });
 
 test('falha no catálogo mostra estado em breve', async ({ page }) => {
@@ -63,4 +63,57 @@ test('PWA instalado que ainda inicia na raiz abre login', async ({ page }) => {
 test('link antigo de login preserva query e hash', async ({ page }) => {
   await page.goto('/login?origem=teste#secao');
   await expect(page).toHaveURL(/\/entrar\?origem=teste#secao$/);
+});
+
+
+test('âncoras e UTMs permanecem na landing no acesso, reload e histórico', async ({ page }) => {
+  for (const hash of ['inicio', 'top', 'demo', 'como-funciona', 'recursos', 'precos', 'duvidas']) {
+    const url = `/?utm_source=teste&utm_medium=email&utm_campaign=lancamento#${hash}`;
+    await page.goto(url);
+    await expect(page.getByTestId('landing')).toBeVisible();
+    await page.reload();
+    await expect(page).toHaveURL(url);
+    await expect(page.getByTestId('landing')).toBeVisible();
+  }
+  await page.evaluate(() => {
+    history.pushState({}, '', '/#inicio');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    history.pushState({}, '', '/#demo');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await page.goBack();
+  await expect(page).toHaveURL(/\/#inicio$/);
+  await expect(page.getByTestId('landing')).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL(/\/#demo$/);
+  await expect(page.getByTestId('landing')).toBeVisible();
+});
+
+test('navegação do Router e histórico entre cadastro e entrar atualiza o formulário', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Entrar', exact: true }).click();
+  await page.evaluate(() => {
+    history.pushState({}, '', '/cadastro');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect(page.getByLabel(/^(Nome completo|Seu nome)$/)).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/entrar$/);
+  await expect(page.getByRole('button', { name: 'Esqueceu a senha?' })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByLabel(/^(Nome completo|Seu nome)$/)).toBeVisible();
+  await page.evaluate(() => {
+    history.pushState({}, '', '/entrar');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect(page.getByRole('button', { name: 'Esqueceu a senha?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Esqueceu a senha?' }).click();
+  await expect(page.getByRole('button', { name: 'Enviar link' })).toBeVisible();
+  await page.getByRole('button', { name: '← Voltar para login' }).click();
+  await expect(page.getByRole('button', { name: 'Esqueceu a senha?' })).toBeVisible();
+});
+
+test('retorno legado de cobrança continua na entrada do aplicativo', async ({ page }) => {
+  await page.goto('/?billing=success');
+  await expect(page).toHaveURL(/\/entrar\?billing=success$/);
 });
