@@ -158,6 +158,10 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
       ),
     );
 
+    const lockCustomerIds = [...new Set(body.transactions.map((t) => t.customerId).filter((id) => ownedIds.has(id)))].sort();
+    if (lockCustomerIds.length) {
+      await client.query('SELECT id FROM customers WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [lockCustomerIds]);
+    }
     for (const t of body.transactions) {
       if (!ownedIds.has(t.customerId)) continue; // nunca importar contra cliente de outro dono
       if (t.type === 'PAYMENT' && (t.appliesToTransactionId || t.installmentGroupId || t.selectedDebtIds?.length)) {
@@ -276,7 +280,10 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
         );
         const rawBalance = bal.rows[0]?.balance ?? 0;
         const balance = typeof rawBalance === 'number' ? rawBalance : Number(rawBalance);
-        if (paymentLeavesCredit(balance, t.amount) && t.confirmCredit !== true) {
+        const unallocatedCents = selectedIds.length
+          ? Math.round(t.amount * 100) - allocations.reduce((sum, allocation) => sum + Math.round(allocation.amount * 100), 0)
+          : 0;
+        if ((paymentLeavesCredit(balance, t.amount) || unallocatedCents > 0) && t.confirmCredit !== true) {
           creditConfirmationRequired.push(t.id);
           continue;
         }

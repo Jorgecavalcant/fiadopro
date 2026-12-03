@@ -17,6 +17,7 @@ async function fixture() {
       ('${first}', '${customer}', '${owner}', 'DEBT', 'CONFIRMED', 100, '2026-01-01', '2025-12-01'),
       ('${second}', '${customer}', '${owner}', 'DEBT', 'CONFIRMED', 80, '2026-02-01', '2025-12-01');`);
   await db.exec(readFileSync(new URL('../../migrations/029_payment_allocations.sql', import.meta.url), 'utf8'));
+  await db.exec(readFileSync(new URL('../../migrations/030_allocation_guard_retry.sql', import.meta.url), 'utf8'));
   const query = async (sql: string, params: unknown[]) => ({ rows: (await db.query(sql, params)).rows as Record<string, unknown>[] });
   return { db, query };
 }
@@ -26,6 +27,7 @@ describe('baixa vinculada', () => {
     const { db, query } = await fixture();
     try {
       expect(await allocateSelectedDebts(query, customer, owner, [second, first], 120.25)).toEqual([{ debtId: first, amount: 100 }, { debtId: second, amount: 20.25 }]);
+      expect(await allocateSelectedDebts(query, customer, owner, [first, second], 180)).toEqual([{ debtId: first, amount: 100 }, { debtId: second, amount: 80 }]);
       expect(await allocateSelectedDebts(query, customer, owner, [first, second], 200)).toEqual([{ debtId: first, amount: 100 }, { debtId: second, amount: 80 }]);
     } finally { await db.close(); }
   });

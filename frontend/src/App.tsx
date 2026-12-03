@@ -2825,6 +2825,9 @@ const CustomerDetailView = ({
                             <button type="button" className="fp-ledger-detail-link" onClick={() => navigateToTransaction(tx.id)}>
                               <LedgerTitle text={tx.description || 'Lançamento'} />
                             </button>
+                            {tx.type === 'PAYMENT' && tx.selectedDebtIds?.length && tx.allocations && Math.round(tx.amount * 100) > tx.allocations.reduce((sum, allocation) => sum + Math.round(allocation.amount * 100), 0) ? (
+                              <span>Crédito não vinculado: {formatCurrency((Math.round(tx.amount * 100) - tx.allocations.reduce((sum, allocation) => sum + Math.round(allocation.amount * 100), 0)) / 100)}</span>
+                            ) : null}
                             {paidDebtIds.has(tx.id) ? <span className="fp-badge fp-badge-success">Pago</span> : null}
                             {!paidDebtIds.has(tx.id) &&
                             (tx.status === 'CONFIRMED' || tx.status === 'PENDING') &&
@@ -3740,7 +3743,9 @@ const App: React.FC = () => {
         const owed = Math.max(0, balance);
         const extra = Math.max(0, Math.round((tx.amount - owed) * 100) / 100);
         const confirmed = await confirmDialog(
-          `${customer?.name ?? 'Este cliente'} devia ${formatCurrency(owed)}. Os ${formatCurrency(extra)} a mais vão ficar como crédito (você vai dever). Confirmar?`,
+          tx.selectedDebtIds?.length
+            ? `O saldo dos lançamentos selecionados mudou. A parte não vinculada deste pagamento reduzirá o saldo total de ${customer?.name ?? 'este cliente'}. Confirmar o crédito?`
+            : `${customer?.name ?? 'Este cliente'} devia ${formatCurrency(owed)}. Os ${formatCurrency(extra)} a mais vão ficar como crédito (você vai dever). Confirmar?`,
           'Confirmar crédito',
         );
         if (!confirmed) {
@@ -4375,11 +4380,15 @@ const App: React.FC = () => {
           const base = balanceBeforeEdit(customer.rawBalance, editTransactionData);
           const owedCents = Math.max(0, Math.round(base * 100));
           const amountCents = Math.round(amount * 100);
-          if (owedCents - amountCents < 0) {
-            const extra = (amountCents - owedCents) / 100;
-            const owed = owedCents / 100;
+          const selectedCents = openRelatedDebts.filter(({ tx }) => selectedDebtIds.includes(tx.id)).reduce((sum, item) => sum + item.cents, 0);
+          const selectedSurplus = selectedDebtIds.length ? Math.max(0, amountCents - selectedCents) : 0;
+          if (owedCents - amountCents < 0 || selectedSurplus > 0) {
+            const extra = (selectedSurplus > 0 ? selectedSurplus : amountCents - owedCents) / 100;
+            const owed = selectedSurplus > 0 ? selectedCents / 100 : owedCents / 100;
             const confirmed = await confirmDialog(
-              `${customer.name} devia ${formatCurrency(owed)}. Os ${formatCurrency(extra)} a mais vão ficar como crédito dele (você vai dever a ele). Confirmar?`,
+              selectedSurplus > 0
+                ? `Os lançamentos selecionados somam ${formatCurrency(owed)}. Os ${formatCurrency(extra)} restantes serão crédito não vinculado e reduzirão o saldo total de ${customer.name}. Confirmar?`
+                : `${customer.name} devia ${formatCurrency(owed)}. Os ${formatCurrency(extra)} a mais vão ficar como crédito dele (você vai dever a ele). Confirmar?`,
               'Confirmar crédito',
             );
             if (!confirmed) return;
