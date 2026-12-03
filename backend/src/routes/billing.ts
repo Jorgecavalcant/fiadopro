@@ -420,6 +420,8 @@ export async function stripeWebhookHandler(req: Request, res: Response) {
 
 // Assinaturas legadas permanecem somente como histórico; novas compras são Stripe.
 
+// Only the deliberately public sellable price catalogue; no account or provider data.
+router.get('/prices', (_req, res) => res.json({ success: true, prices: publicPlanPrices() }));
 router.get('/status', requireAuth, getStatusHandler);
 router.post('/checkout', requireAuth, checkoutHandler);
 router.post('/portal', requireAuth, portalHandler);
