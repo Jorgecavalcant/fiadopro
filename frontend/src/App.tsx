@@ -4455,7 +4455,7 @@ const App: React.FC = () => {
           'UPDATE',
           'TRANSACTION',
           editTransactionData.id,
-          `${user?.name} editou: ${desc} — R$ ${amount}`,
+          `${user?.name} editou: ${desc} — ${formatCurrency(amount)}`,
         );
         setEditTransactionData(null);
       } else {
@@ -4536,7 +4536,7 @@ const App: React.FC = () => {
             'CREATE',
             'TRANSACTION',
             newId,
-            `${user?.name} criou: ${desc} — R$ ${amount}`,
+            `${user?.name} criou: ${desc} — ${formatCurrency(amount)}`,
           );
         }
       }

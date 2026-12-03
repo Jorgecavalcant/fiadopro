@@ -18,6 +18,9 @@ export const errorHandler = (
   res: Response,
   _next: NextFunction,
 ) => {
+  if (!(err instanceof ApiError) && ['40P01', '40001'].includes((err as Error & { code?: string }).code ?? '')) {
+    err = new ApiError(409, 'Outra operação ocorreu ao mesmo tempo. Tente novamente.', 'CONCURRENT_WRITE_RETRY');
+  }
   if (!(err instanceof ApiError) && (err as Error & { constraint?: string }).constraint === 'debt_has_allocations') {
     err = new ApiError(409, 'Este lançamento possui pagamentos vinculados ativos. Cancele os pagamentos antes de alterá-lo.', 'DEBT_HAS_ALLOCATIONS');
   }
