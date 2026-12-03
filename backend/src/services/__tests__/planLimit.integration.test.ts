@@ -158,9 +158,10 @@ beforeAll(async () => {
 
   await createCustomersSchema();
   await createTransactionsTable();
+  for (const statement of splitSql(readFileSync(join(migrationsDir, '029_payment_allocations.sql'), 'utf8'))) await query(statement);
   await applyBilling();
   await query(`CREATE TABLE bill_events (id UUID PRIMARY KEY, owner_user_id UUID NOT NULL REFERENCES users(id), name TEXT, event_date TIMESTAMPTZ, items JSONB, participants JSONB, is_completed BOOLEAN, owner_participating BOOLEAN, split_dirty BOOLEAN DEFAULT FALSE, deleted_at TIMESTAMPTZ, updated_at TIMESTAMPTZ DEFAULT NOW())`);
-  await query(`CREATE TABLE transaction_events (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), transaction_id UUID NOT NULL, actor_user_id UUID NOT NULL, action TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT NOW())`);
+  await query(`CREATE TABLE transaction_events (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), transaction_id UUID NOT NULL, actor_user_id UUID NOT NULL, action TEXT NOT NULL, note TEXT, created_at TIMESTAMPTZ DEFAULT NOW())`);
   await query(`CREATE TABLE customer_invites (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), customer_id UUID NOT NULL, status TEXT NOT NULL DEFAULT 'pending')`);
 
   const app = express();
@@ -247,6 +248,46 @@ describe('limite de plano no servidor', () => {
     );
     expect(Number(aggregate.rows[0].balance)).toBe(60);
   });
+  it('baixa vinculada é atômica, parcial, idempotente e protegida por dono', async () => {
+    const owner = await userOf();
+    const stranger = await userOf();
+    const customer = randomUUID();
+    const debt1 = randomUUID();
+    const debt2 = randomUUID();
+    const payment = randomUUID();
+    await query(`INSERT INTO customers (id, owner_user_id, name, phone) VALUES ($1,$2,'Cliente fictício','')`, [customer, owner]);
+    await query(`INSERT INTO transactions (id,customer_id,owner_user_id,created_by_user_id,type,status,amount,due_date) VALUES ($1,$3,$4,$4,'DEBT','CONFIRMED',100,'2026-01-01'),($2,$3,$4,$4,'DEBT','CONFIRMED',80,'2026-02-01')`, [debt1, debt2, customer, owner]);
+    const payload = { id: payment, customer_id: customer, type: 'PAYMENT', amount: 120, description: 'Teste', selected_debt_ids: [debt2, debt1] };
+    const send = (user: string, body: object) => fetch(`${baseUrl}/api/transactions`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...cookie(user) }, body: JSON.stringify(body) });
+    const response = await send(owner, payload);
+    expect(response.status).toBe(201);
+    const links = await query('SELECT debt_id, amount FROM payment_allocations WHERE payment_id=$1 ORDER BY amount DESC', [payment]);
+    expect(links.rows.map((row) => [row.debt_id, Number(row.amount)])).toEqual([[debt1, 100], [debt2, 20]]);
+    expect((await send(owner, payload)).status).toBe(200);
+    expect((await send(stranger, { ...payload, id: randomUUID() })).status).toBe(404);
+    const secondCustomer = randomUUID();
+    await query(`INSERT INTO customers (id,owner_user_id,name,phone) VALUES ($1,$2,'Outro fictício','')`, [secondCustomer, stranger]);
+    expect((await send(stranger, { ...payload, id: randomUUID(), customer_id: secondCustomer })).status).toBe(400);
+    expect((await send(owner, { ...payload, id: randomUUID(), selected_debt_ids: [debt1] })).status).toBe(409);
+    const balance = await query(`SELECT ${confirmedBalanceExpr()} AS balance FROM transactions WHERE customer_id=$1`, [customer]);
+    expect(Number(balance.rows[0].balance)).toBe(60);
+  });
+
+  it('sincroniza uma baixa offline sem criar pagamentos duplicados', async () => {
+    const owner = await userOf();
+    const customer = randomUUID();
+    const debt = randomUUID();
+    const payment = randomUUID();
+    await query(`INSERT INTO customers (id,owner_user_id,name,phone) VALUES ($1,$2,'Cliente fictício','')`, [customer, owner]);
+    await query(`INSERT INTO transactions (id,customer_id,owner_user_id,created_by_user_id,type,status,amount) VALUES ($1,$2,$3,$3,'DEBT','CONFIRMED',100)`, [debt, customer, owner]);
+    const payload = { customers: [], transactions: [{ id: payment, customerId: customer, type: 'PAYMENT', amount: 35, timestamp: Date.now(), description: 'Offline', selectedDebtIds: [debt] }] };
+    const send = () => fetch(`${baseUrl}/api/sync/import`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...cookie(owner) }, body: JSON.stringify(payload) });
+    expect((await send()).status).toBe(200);
+    expect((await send()).status).toBe(200);
+    const result = await query('SELECT amount FROM payment_allocations WHERE payment_id=$1', [payment]);
+    expect(result.rows.map((row) => Number(row.amount))).toEqual([35]);
+  });
+
   it('o 21º cliente no Free é recusado', async () => {
     const userId = await userOf();
     for (let n = 0; n < 20; n += 1) {

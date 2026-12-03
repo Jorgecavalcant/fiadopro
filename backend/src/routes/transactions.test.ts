@@ -226,6 +226,7 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
     });
     clientQueryMock
       .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({ rows: [] }) // trava do cliente
       .mockResolvedValueOnce({ rows: [] }) // referência fora do cliente
       .mockResolvedValueOnce({ rows: [] }); // ROLLBACK
     const req: any = {
@@ -253,6 +254,7 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
     });
     clientQueryMock
       .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({ rows: [] }) // trava do cliente
       .mockResolvedValueOnce({
         rows: [{ id: '33333333-3333-4333-8333-333333333333', amount: '50.00', installment_number: 1, installment_group_id: '44444444-4444-4444-8444-444444444444' }],
       })
@@ -287,6 +289,7 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
     });
     clientQueryMock
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] }) // trava do cliente
       .mockResolvedValueOnce({
         rows: [{ id: '33333333-3333-4333-8333-333333333333', amount: '100.00', installment_number: 1, installment_group_id: '44444444-4444-4444-8444-444444444444' }],
       })
@@ -319,6 +322,7 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
     });
     clientQueryMock
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] }) // trava do cliente
       .mockResolvedValueOnce({
         rows: [{ id: '33333333-3333-4333-8333-333333333333', amount: '50.00', installment_number: 1, installment_group_id: '44444444-4444-4444-8444-444444444444' }],
       })
@@ -351,6 +355,7 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
     });
     clientQueryMock
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] }) // trava do cliente
       .mockResolvedValueOnce({
         rows: [
           { id: 'debt-1', amount: '50.00', installment_number: 1, installment_group_id: '44444444-4444-4444-8444-444444444444' },
@@ -395,6 +400,7 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
     });
     clientQueryMock
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] }) // trava do cliente
       .mockResolvedValueOnce({
         rows: [{ id: 'debt-1', amount: '100.00', installment_number: 1, installment_group_id: '44444444-4444-4444-8444-444444444444' }],
       })
@@ -440,6 +446,7 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
     });
     clientQueryMock
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] }) // trava do cliente
       .mockResolvedValueOnce({
         rows: [{ id: 'debt-1', amount: '100.00', installment_number: 1, installment_group_id: '44444444-4444-4444-8444-444444444444' }],
       })
@@ -797,7 +804,7 @@ describe('transactions — resend (só quem criou de fato)', () => {
   beforeEach(() => queryMock.mockReset());
 
   it('resend usa created_by_user_id, nao owner_user_id — contraparte reenvia seu proprio pagamento recusado', async () => {
-    queryMock.mockResolvedValueOnce({ rows: [{ id: 'tx-4' }] }).mockResolvedValueOnce({ rows: [] });
+    queryMock.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [{ id: 'tx-4' }] });
     const resendHandler = getRouteHandler('post', '/:id/resend');
     const req: any = { params: { id: 'tx-4' }, user: { sub: LINKED_ID } };
     const res = fakeRes();
@@ -806,7 +813,7 @@ describe('transactions — resend (só quem criou de fato)', () => {
     await resendHandler(req, res, next);
 
     expect(next).not.toHaveBeenCalled();
-    const [sql, params] = queryMock.mock.calls[0];
+    const [sql, params] = queryMock.mock.calls[1];
     expect(sql).toContain('created_by_user_id = $2');
     expect(params[1]).toBe(LINKED_ID);
   });
