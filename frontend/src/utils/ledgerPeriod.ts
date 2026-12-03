@@ -1,3 +1,4 @@
+import { formatBrDate } from './formatBr';
 import { todayKey } from './overdue';
 
 export type LedgerTx = {
@@ -87,6 +88,43 @@ function addCalendarDays(isoDate: string, delta: number): string {
   const [year, month, day] = isoDate.split('-').map(Number);
   const date = new Date(Date.UTC(year, month - 1, day + delta));
   return date.toISOString().slice(0, 10);
+}
+
+export function homeEvolution(transactions: LedgerTx[], now: number) {
+  const today = todayKey(now);
+  const firstTimestamp = transactions.reduce((first, tx) => {
+    if (
+      !tx.deletedAt &&
+      (tx.status === 'CONFIRMED' || tx.status === 'PENDING') &&
+      (tx.type === 'DEBT' || tx.type === 'PAYMENT') &&
+      tx.timestamp <= now
+    ) {
+      return Math.min(first, tx.timestamp);
+    }
+    return first;
+  }, Infinity);
+  const daily: Array<{ date: string; Offered: number; Received: number }> = [];
+  const weekly: typeof daily = [];
+  if (!Number.isFinite(firstTimestamp)) return { daily, weekly };
+
+  for (let offset = -83; offset <= 0; offset += 7) {
+    const start = addCalendarDays(today, offset);
+    const end = addCalendarDays(today, offset + 6);
+    const from = start;
+    const startLabel = formatBrDate(startOfSpDay(from)).slice(0, 5);
+    const endLabel = formatBrDate(startOfSpDay(end)).slice(0, 5);
+    const week = { date: `${startLabel} a ${endLabel}`, Offered: 0, Received: 0 };
+
+    for (let day = from; day <= end; day = addCalendarDays(day, 1)) {
+      const dayStart = startOfSpDay(day);
+      const sums = sumConfirmed(transactions, { from: dayStart, to: Math.min(now, endOfSpDay(day)) });
+      daily.push({ date: formatBrDate(dayStart), Offered: sums.debt, Received: sums.payment });
+      week.Offered += sums.debt;
+      week.Received += sums.payment;
+    }
+    weekly.push(week);
+  }
+  return { daily: daily.reverse(), weekly };
 }
 
 export function periodRange(

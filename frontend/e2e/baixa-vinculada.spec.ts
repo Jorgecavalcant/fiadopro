@@ -54,12 +54,12 @@ for (const width of [390, 1440]) {
     await expect(page.getByRole('button', { name: /Me devem R\$ 180,00/ })).toBeVisible({ timeout: 20000 });
     const chart = page.locator(width === 390 ? '.fp-chart-mobile .fp-chart' : '.fp-chart-desk .fp-chart');
     await expect(chart).toBeVisible();
-    await expect(chart.locator('svg')).toContainText('R$');
-    await expect(chart.locator('.recharts-label-list text').filter({ hasText: 'R$' }).first()).toBeVisible();
+    await chart.hover({ position: { x: (await chart.boundingBox())!.width - 10, y: 80 } });
+    await expect(chart.locator('.fp-chart-active-point text').first()).toBeVisible();
     await chart.evaluate((element) => element.scrollIntoView({ block: 'center' }));
     await chart.screenshot({ path: `/tmp/fiado-chart-${width}.png` });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    const boxes = await chart.locator('.recharts-label-list text').filter({ hasText: 'R$' }).evaluateAll((elements) => elements.map((element) => {
+    const boxes = await chart.locator('.fp-chart-active-point text').evaluateAll((elements) => elements.map((element) => {
       const rect = element.getBoundingClientRect();
       return { x: rect.x, y: rect.y, right: rect.right, bottom: rect.bottom };
     }));
