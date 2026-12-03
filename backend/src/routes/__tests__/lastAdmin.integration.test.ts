@@ -168,6 +168,9 @@ beforeAll(async () => {
     deleted_at TIMESTAMPTZ,
     CONSTRAINT transactions_status_check CHECK (status IN ('CONFIRMED','PENDING','REJECTED','CANCELLED'))
   )`);
+  await query(`CREATE TABLE IF NOT EXISTS payment_allocations (
+    payment_id UUID REFERENCES transactions(id), debt_id UUID REFERENCES transactions(id), amount NUMERIC
+  )`);
   await query(`CREATE TABLE IF NOT EXISTS transaction_events (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     transaction_id UUID,
@@ -222,6 +225,7 @@ beforeEach(async () => {
   await query('DELETE FROM payments');
   await query('DELETE FROM debts');
   await query('DELETE FROM transaction_events');
+  await query('DELETE FROM payment_allocations');
   await query('DELETE FROM transactions');
   await query('DELETE FROM customers');
   await query('DELETE FROM ai_interactions');

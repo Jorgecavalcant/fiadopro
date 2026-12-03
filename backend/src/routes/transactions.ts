@@ -65,6 +65,11 @@ const toDate = (v: number | string | null | undefined): Date | null => {
   return d;
 };
 
+const LOCK_TRANSACTION_CUSTOMER = `locked_customer AS MATERIALIZED (
+  SELECT c.id FROM customers c JOIN transactions t ON t.customer_id = c.id
+   WHERE t.id = $1 FOR UPDATE OF c
+)`;
+
 const TX_COLUMNS = `id, customer_id, owner_user_id, created_by_user_id, type, status, amount, description,
   occurred_at, due_date, payment_method, attachment, installment_number,
   total_installments, installment_group_id, interest_rate, applies_to_transaction_id,
@@ -303,7 +308,14 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
       );
       const rawBalance = bal.rows[0]?.balance ?? 0;
       const balance = typeof rawBalance === 'number' ? rawBalance : Number(rawBalance);
-      if (paymentLeavesCredit(balance, body.amount) && body.confirmCredit !== true) {
+      const unallocatedCents = selectedIds.length
+        ? Math.round(body.amount * 100) - allocations.reduce((sum, allocation) => sum + Math.round(allocation.amount * 100), 0)
+        : 0;
+      if ((paymentLeavesCredit(balance, body.amount) || unallocatedCents > 0) && body.confirmCredit !== true) {
+        if (transactionOpen && client) {
+          await client.query('ROLLBACK');
+          transactionOpen = false;
+        }
         return next(new ApiError(409, CREDIT_CONFIRM_MESSAGE, 'CREDIT_CONFIRMATION_REQUIRED'));
       }
     }
@@ -473,14 +485,15 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
 
     const updateSql = `UPDATE transactions SET ${setParts.join(', ')}
         WHERE id = $1 AND owner_user_id = $2 AND deleted_at IS NULL
+          AND customer_id IN (SELECT id FROM locked_customer)
         RETURNING ${TX_COLUMNS}`;
     const sql = own.rows[0].linked_user_id
-      ? `WITH changed AS (${updateSql}), logged AS (
+      ? `WITH ${LOCK_TRANSACTION_CUSTOMER}, changed AS (${updateSql}), logged AS (
            INSERT INTO transaction_events (transaction_id, actor_user_id, action, note)
            SELECT id, $2, 'RESENT', 'Editado pelo dono' FROM changed
            RETURNING transaction_id
          ) SELECT changed.* FROM changed`
-      : updateSql;
+      : `WITH ${LOCK_TRANSACTION_CUSTOMER} ${updateSql}`;
     const result = await query(sql, [req.params.id, req.user!.sub, ...values]);
     res.json({ success: true, transaction: result.rows[0] });
   } catch (err) {
@@ -509,10 +522,10 @@ function decision(action: 'APPROVED' | 'REJECTED', newStatus: 'CONFIRMED' | 'REJ
         return next(new ApiError(400, 'Informe o motivo da recusa', 'REJECTION_NOTE_REQUIRED'));
       }
       const result = await query(
-        `WITH changed AS (
+        `WITH ${LOCK_TRANSACTION_CUSTOMER}, changed AS (
          UPDATE transactions t SET status = $3
            FROM customers c
-          WHERE t.id = $1 AND c.id = t.customer_id AND t.status = 'PENDING'
+          WHERE t.id = $1 AND c.id = t.customer_id AND t.customer_id IN (SELECT id FROM locked_customer) AND t.status = 'PENDING'
             AND t.deleted_at IS NULL
             AND (
                   (t.created_by_user_id = t.owner_user_id AND c.linked_user_id = $2 AND c.deleted_at IS NULL)
@@ -544,9 +557,10 @@ router.post('/:id/resend', async (req: AuthRequest, res: Response, next: NextFun
     const selected = await query(`SELECT id FROM transactions WHERE id = $1 AND created_by_user_id = $2 AND status = 'REJECTED' AND cardinality(selected_debt_ids) > 0 AND deleted_at IS NULL`, [req.params.id, req.user!.sub]);
     if (selected.rows.length) return next(new ApiError(409, 'Registre outro pagamento para selecionar novamente os lançamentos em aberto.', 'INSTALLMENT_PAYMENT_IMMUTABLE'));
     const result = await query(
-      `WITH changed AS (
+      `WITH ${LOCK_TRANSACTION_CUSTOMER}, changed AS (
          UPDATE transactions SET status = 'PENDING'
           WHERE id = $1 AND created_by_user_id = $2 AND status = 'REJECTED' AND deleted_at IS NULL
+            AND customer_id IN (SELECT id FROM locked_customer)
           RETURNING id
        ), logged AS (
          INSERT INTO transaction_events (transaction_id, actor_user_id, action)
@@ -611,9 +625,10 @@ router.post('/:id/cancel', async (req: AuthRequest, res: Response, next: NextFun
       );
     }
     const updated = await query(
-      `WITH changed AS (
+      `WITH ${LOCK_TRANSACTION_CUSTOMER}, changed AS (
          UPDATE transactions SET status = 'CANCELLED'
           WHERE id = $1 AND status = 'PENDING' AND deleted_at IS NULL
+            AND customer_id IN (SELECT id FROM locked_customer)
           RETURNING id
        ), logged AS (
          INSERT INTO transaction_events (transaction_id, actor_user_id, action)
@@ -635,9 +650,10 @@ router.post('/:id/cancel', async (req: AuthRequest, res: Response, next: NextFun
 router.delete('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const result = await query(
-      `WITH changed AS (
+      `WITH ${LOCK_TRANSACTION_CUSTOMER}, changed AS (
          UPDATE transactions SET status = 'CANCELLED', deleted_at = NOW()
           WHERE id = $1 AND owner_user_id = $2 AND deleted_at IS NULL
+            AND customer_id IN (SELECT id FROM locked_customer)
           RETURNING id
        ), logged AS (
          INSERT INTO transaction_events (transaction_id, actor_user_id, action, note)
