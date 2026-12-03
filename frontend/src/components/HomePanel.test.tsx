@@ -164,14 +164,17 @@ describe('início', () => {
         launched={400}
         received={150}
         stillToReceive={250}
-        evolution={[{ date: '01/11', Offered: 100, Received: 40 }]}
+        evolution={[{ date: '01/11 a 07/11', Offered: 100, Received: 40 }]}
+        dailyEvolution={[{ date: '01/11/2026', Offered: 100, Received: 40 }]}
       />,
     );
     const text = document.body.textContent ?? '';
     expect(text).toContain('Me devem');
     expect(text).toContain('Recebi');
     expect(text).toContain('Falta receber');
-    expect(text).toContain('Me devem (vermelho) · Recebi (verde) · últimos 14 dias');
+    expect(text).toContain('Por semana');
+    expect(text).toContain('Ver valores por dia');
+    expect(document.querySelector('.fp-table')?.textContent).toContain('01/11/2026');
     expect(text).not.toContain('Lançado');
     expect(text).not.toContain('Fiado e Recebido');
     expect(text).not.toContain('Recebido sobre o lançado');

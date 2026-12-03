@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   activeDebtorLabel,
   cumulativeThrough,
+  homeEvolution,
   periodRange,
   periodResult,
   periodToReceive,
@@ -69,5 +70,28 @@ describe('período do extrato', () => {
       { customerId: 'a', total: 1119 },
       { customerId: 'b', total: 50 },
     ]);
+  });
+});
+
+describe('evolução da Início', () => {
+  it('soma cada semana e começa no primeiro lançamento válido', () => {
+    const { daily, weekly } = homeEvolution(rows, day('2026-10-04'));
+    expect(weekly).toEqual([
+      { date: '20/09 a 20/09', Offered: 50, Received: 0 },
+      { date: '21/09 a 27/09', Offered: 0, Received: 0 },
+      { date: '28/09 a 04/10', Offered: 100, Received: 40 },
+    ]);
+    expect(daily).toHaveLength(15);
+    expect(daily[0]).toEqual({ date: '04/10/2026', Offered: 0, Received: 0 });
+  });
+
+  it('limita o histórico a 12 semanas e ignora lançamentos excluídos', () => {
+    const older: LedgerTx = { type: 'DEBT', amount: 500, status: 'CONFIRMED', timestamp: day('2026-09-13') };
+    const { daily, weekly } = homeEvolution([...rows, older], day('2026-12-06'));
+    expect(weekly).toHaveLength(12);
+    expect(daily).toHaveLength(84);
+    expect(weekly[0].Offered).toBe(50);
+    expect(weekly[3]).toEqual({ date: '05/10 a 11/10', Offered: 999, Received: 0 });
+    expect(homeEvolution(rows, day('2026-09-19'))).toEqual({ daily: [], weekly: [] });
   });
 });
