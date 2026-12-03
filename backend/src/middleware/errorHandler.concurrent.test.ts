@@ -9,7 +9,8 @@ describe('conflitos de concorrência', () => {
     const error = Object.assign(new Error('database conflict'), { code });
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      errorHandler(error, {} as Request, { status } as unknown as Response, vi.fn() as NextFunction);
+      const next: NextFunction = () => undefined;
+      errorHandler(error, {} as Request, { status } as unknown as Response, next);
       expect(status).toHaveBeenCalledWith(409);
       expect(json).toHaveBeenCalledWith(expect.objectContaining({ error: expect.objectContaining({ code: 'CONCURRENT_WRITE_RETRY' }) }));
     } finally { log.mockRestore(); }
