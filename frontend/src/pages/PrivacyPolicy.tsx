@@ -3,12 +3,13 @@ import React from 'react';
 const PrivacyPolicy: React.FC = () => {
   return (
     <div
+      className="fp-public-document"
       style={{
         maxWidth: '70ch',
         margin: '0 auto',
         padding: '40px 24px',
-        fontFamily: 'system-ui, -apple-system, sans-serif',
-        color: '#1e293b',
+        fontFamily: 'var(--fp-roboto)',
+        color: 'var(--fp-ink)',
         lineHeight: 1.7,
       }}
     >
@@ -19,7 +20,7 @@ const PrivacyPolicy: React.FC = () => {
             display: 'inline-flex',
             alignItems: 'center',
             gap: 6,
-            color: 'var(--fp-navy)',
+            color: 'var(--fp-brand)',
             textDecoration: 'none',
             fontSize: 14,
             fontWeight: 600,
@@ -29,13 +30,13 @@ const PrivacyPolicy: React.FC = () => {
         </a>
       </div>
 
-      <h1 style={{ fontSize: 28, fontWeight: 800, color: '#0f172a', marginBottom: 8 }}>
+      <h1 style={{ fontSize: 28, fontWeight: 800, color: 'var(--fp-ink)', marginBottom: 8 }}>
         Política de Privacidade
       </h1>
-      <p style={{ fontSize: 14, color: '#64748b', marginBottom: 40 }}>Tech 42 LTDA</p>
+      <p style={{ fontSize: 14, color: 'var(--fp-copy-muted)', marginBottom: 40 }}>Tech 42 LTDA</p>
 
       <section style={{ marginBottom: 32 }}>
-        <h2 style={{ fontSize: 18, fontWeight: 700, color: '#1e293b', marginBottom: 12 }}>
+        <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--fp-ink)', marginBottom: 12 }}>
           1. Dados que usamos
         </h2>
         <p>
@@ -48,7 +49,7 @@ const PrivacyPolicy: React.FC = () => {
       </section>
 
       <section style={{ marginBottom: 32 }}>
-        <h2 style={{ fontSize: 18, fontWeight: 700, color: '#1e293b', marginBottom: 12 }}>
+        <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--fp-ink)', marginBottom: 12 }}>
           2. Para que usamos os dados
         </h2>
         <p>
@@ -64,7 +65,7 @@ const PrivacyPolicy: React.FC = () => {
       </section>
 
       <section style={{ marginBottom: 32 }}>
-        <h2 style={{ fontSize: 18, fontWeight: 700, color: '#1e293b', marginBottom: 12 }}>
+        <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--fp-ink)', marginBottom: 12 }}>
           3. Com quem compartilhamos dados
         </h2>
         <p>
@@ -95,7 +96,7 @@ const PrivacyPolicy: React.FC = () => {
       </section>
 
       <section style={{ marginBottom: 32 }}>
-        <h2 style={{ fontSize: 18, fontWeight: 700, color: '#1e293b', marginBottom: 12 }}>
+        <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--fp-ink)', marginBottom: 12 }}>
           4. Exclusão e prazo de retenção
         </h2>
         <p>
@@ -106,7 +107,7 @@ const PrivacyPolicy: React.FC = () => {
         <p>
           Para excluir a conta, use Meu Perfil → Zona de Perigo → Cancelar Conta no app. Também é
           possível pedir pelo e-mail{' '}
-          <a href="mailto:contato@tech42.com.br" style={{ color: 'var(--fp-navy)' }}>
+          <a href="mailto:contato@tech42.com.br" style={{ color: 'var(--fp-brand)' }}>
             contato@tech42.com.br
           </a>
           , inclusive para pedir a exclusão dos registros antes dos 30 dias. Cobranças já emitidas,
@@ -115,7 +116,7 @@ const PrivacyPolicy: React.FC = () => {
       </section>
 
       <section style={{ marginBottom: 32 }}>
-        <h2 style={{ fontSize: 18, fontWeight: 700, color: '#1e293b', marginBottom: 12 }}>
+        <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--fp-ink)', marginBottom: 12 }}>
           5. Seus direitos
         </h2>
         <p>
@@ -125,13 +126,13 @@ const PrivacyPolicy: React.FC = () => {
       </section>
 
       <section style={{ marginBottom: 32 }}>
-        <h2 style={{ fontSize: 18, fontWeight: 700, color: '#1e293b', marginBottom: 12 }}>
+        <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--fp-ink)', marginBottom: 12 }}>
           6. Contato
         </h2>
         <p>Para dúvidas ou pedidos relacionados à privacidade, escreva para Tech 42 LTDA:</p>
         <p style={{ marginTop: 8 }}>
           <strong>E-mail:</strong>{' '}
-          <a href="mailto:contato@tech42.com.br" style={{ color: 'var(--fp-navy)' }}>
+          <a href="mailto:contato@tech42.com.br" style={{ color: 'var(--fp-brand)' }}>
             contato@tech42.com.br
           </a>
         </p>
@@ -139,11 +140,11 @@ const PrivacyPolicy: React.FC = () => {
 
       <div
         style={{
-          borderTop: '1px solid #e2e8f0',
+          borderTop: '1px solid var(--fp-divider)',
           paddingTop: 24,
           marginTop: 40,
           fontSize: 13,
-          color: '#94a3b8',
+          color: 'var(--fp-copy-muted)',
         }}
       >
         <p>Tech 42 LTDA</p>
