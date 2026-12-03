@@ -1,6 +1,10 @@
 import { emptyRegistration, registrationErrors, focusRegistrationError } from './components/RegistrationFields';
 import React, { useState, useEffect, useMemo, useCallback, useRef, useReducer } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import LandingPage from './pages/LandingPage';
+import { AuthField, AuthLayout } from './components/AuthLayout';
+import { Button } from './components/ui/Button';
+import { isAppLaunch } from './pwa';
 import {
   Plus,
   Search,
@@ -17,7 +21,6 @@ import {
   TrendingUp,
   Receipt,
   Share2,
-  Wallet,
   XCircle,
   Edit3,
   FileText,
@@ -3331,6 +3334,7 @@ const calcInstallment = (principal: number, ratePercent: number, n: number): num
 
 const App: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [language, setLanguage] = useState<Language>('pt-BR');
   const [user, setUser] = useState<User | null>(null);
   const [activeView, setActiveViewState] = useState<AppView>(AppView.DASHBOARD);
@@ -3352,7 +3356,11 @@ const App: React.FC = () => {
   const [plan, setPlan] = useState<SubscriptionPlan>(PLANS.FREE);
   const [ownerExpenses, setOwnerExpenses] = useState<OwnerExpense[]>([]);
   const [credentials, setCredentials] = useState<UserCredentials | null>(null);
-  const [loginMode, setLoginMode] = useState<'login' | 'register' | 'forgot' | 'reset'>('login');
+  const [loginMode, setLoginMode] = useState<'login' | 'register' | 'forgot' | 'reset'>(() => location.pathname === '/cadastro' ? 'register' : 'login');
+  useEffect(() => {
+    if (location.pathname === '/cadastro') setLoginMode('register');
+    else if (location.pathname === '/entrar') setLoginMode((mode) => mode === 'register' ? 'login' : mode);
+  }, [location.pathname]);
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [loginName, setLoginName] = useState('');
@@ -3535,7 +3543,7 @@ const App: React.FC = () => {
     setSyncReady(false);
     setUser(null);
     setActiveViewState(AppView.DASHBOARD);
-    navigate('/', { replace: true });
+    navigate('/entrar', { replace: true });
     setIsAuthLoading(true);
     await logoutSession();
     setIsAuthLoading(false);
@@ -4639,14 +4647,14 @@ const App: React.FC = () => {
   };
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(location.search);
     const token = params.get('reset_token');
     if (token) {
       setResetToken(token);
       setLoginMode('reset');
-      window.history.replaceState({}, '', window.location.pathname);
+      navigate(`/entrar${location.hash}`, { replace: true });
     }
-  }, []);
+  }, [location.search, location.hash, navigate]);
 
   const handleForgotPassword = async () => {
     if (!forgotEmail) {
@@ -4699,11 +4707,13 @@ const App: React.FC = () => {
 
   // Inicializar Google Identity Services quando login estiver visivel
   useEffect(() => {
-    if (user || isAuthLoading) return;
+    const container = googleBtnRef.current;
+    if (user || isAuthLoading || !container) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const tryInit = () => {
       const g = (window as any).google;
       if (!g?.accounts?.id) {
-        setTimeout(tryInit, 200);
+        timer = setTimeout(tryInit, 200);
         return;
       }
       g.accounts.id.initialize({
@@ -4712,19 +4722,19 @@ const App: React.FC = () => {
         auto_select: false,
         cancel_on_tap_outside: true,
       });
-      if (googleBtnRef.current) {
-        g.accounts.id.renderButton(googleBtnRef.current, {
-          theme: 'outline',
-          size: 'large',
-          width: googleBtnRef.current.offsetWidth || 340,
-          text: 'signin_with',
-          shape: 'rectangular',
-          logo_alignment: 'left',
-        });
-      }
+      container.replaceChildren();
+      g.accounts.id.renderButton(container, {
+        theme: 'outline',
+        size: 'large',
+        width: Math.min(container.offsetWidth || 340, 400),
+        text: 'signin_with',
+        shape: 'rectangular',
+        logo_alignment: 'left',
+      });
     };
     tryInit();
-  }, [user, isAuthLoading, loginMode]);
+    return () => clearTimeout(timer);
+  }, [user, isAuthLoading, loginMode, location.pathname]);
 
   const sessionGateState = getSessionGateState(isAuthLoading, user);
   if (sessionGateState === 'loading') {
@@ -4735,258 +4745,228 @@ const App: React.FC = () => {
     );
   }
 
+  if (location.pathname === '/login') {
+    return <Navigate to={`/entrar${location.search}${location.hash}`} replace />;
+  }
+  if (location.pathname === '/') {
+    if (user) return <Navigate to={`/app${location.search}${location.hash}`} replace />;
+    if (isAppLaunch(window) || new URLSearchParams(location.search).has('reset_token') || new URLSearchParams(location.search).has('billing') || loginMode === 'reset') {
+      return <Navigate to={`/entrar${location.search}${location.hash}`} replace />;
+    }
+    return <LandingPage />;
+  }
+
   if (sessionGateState === 'login') {
+    const authCopy = {
+      login: ['Entrar', 'Acesse sua conta para acompanhar seus fiados.'],
+      register: ['Crie sua conta', 'Preencha seus dados para começar.'],
+      forgot: ['Recupere sua senha', 'Informe seu e-mail para receber o link de redefinição.'],
+      reset: ['Redefinir senha', 'Digite sua nova senha.'],
+    } as const;
+    const [title, description] = authCopy[loginMode];
+    const errorMessage = loginError ? <p role="alert" className="fp-auth-error">{loginError}</p> : null;
+
+    const returnToLogin = () => {
+      setLoginMode('login');
+      setLoginError('');
+      if (loginMode === 'register') {
+        setConsentAccepted(false);
+        navigate('/entrar');
+      }
+    };
+
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="bg-white w-full max-w-md p-10 rounded-t42xl shadow-2xl text-center space-y-6 animate-in fade-in zoom-in">
-          <Wallet className="w-10 h-10 mx-auto text-[var(--fp-navy)] mb-2" aria-hidden="true" />
-          <div>
-            <h1 className="text-3xl font-bold text-slate-900">{t.loginTitle}</h1>
-            <p className="text-slate-500 font-medium mt-2">
-              {loginMode === 'login' ? 'Acesse sua conta' : 'Crie sua conta'}
-            </p>
-          </div>
+      <AuthLayout
+        title={title}
+        description={description}
+        onBack={loginMode === 'login' || loginMode === 'reset' ? undefined : returnToLogin}
+      >
+        {recoverAccount && (
+          <AccountClosedConfirm
+            onConfirm={() => {
+              if (recoverAccount.channel === 'login') {
+                void handleEmailLogin(loginEmail, loginPassword, true);
+              } else if (recoverAccount.channel === 'google' && recoverAccount.idToken) {
+                void handleGoogleCallback(recoverAccount.idToken, true);
+              } else {
+                void handleRegister(loginName, loginEmail, loginPassword, loginPhone, true);
+              }
+            }}
+            onCancel={() => setRecoverAccount(null)}
+          />
+        )}
 
-          {recoverAccount && (
-            <AccountClosedConfirm
-              onConfirm={() => {
-                if (recoverAccount.channel === 'login') {
-                  void handleEmailLogin(loginEmail, loginPassword, true);
-                } else if (recoverAccount.channel === 'google' && recoverAccount.idToken) {
-                  void handleGoogleCallback(recoverAccount.idToken, true);
-                } else {
-                  void handleRegister(loginName, loginEmail, loginPassword, loginPhone, true);
-                }
+        {loginMode === 'login' && (
+          <>
+            <div ref={googleBtnRef} className="fp-auth-google" />
+            <div className="fp-auth-divider">ou</div>
+            <form
+              className="fp-auth-form"
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                void handleEmailLogin(loginEmail, loginPassword);
               }}
-              onCancel={() => setRecoverAccount(null)}
-            />
-          )}
-
-          {loginMode === 'login' && (
-            <div className="space-y-4">
-              <div ref={googleBtnRef} className="w-full flex justify-center min-h-[44px]" />
-              <div className="flex items-center gap-4 py-1">
-                <div className="flex-1 h-px bg-slate-100"></div>
-                <span className="text-xs font-bold text-slate-600 uppercase">ou</span>
-                <div className="flex-1 h-px bg-slate-100"></div>
-              </div>
-              <div className="space-y-3 text-left">
-                <label className="block text-sm font-bold text-slate-700">
-                  E-mail
-                  <input
-                  type="email"
-                  placeholder="E-mail"
-                  value={loginEmail}
-                  onChange={(e) => setLoginEmail(e.target.value)}
-                  className="fp-auth-input w-full px-5 py-3 bg-white rounded-xl border border-[var(--fp-border)] font-bold"
-                  />
-                </label>
-                <label className="block text-sm font-bold text-slate-700">
-                  Senha
-                  <input
-                  type="password"
-                  placeholder="Senha"
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  className="fp-auth-input w-full px-5 py-3 bg-white rounded-xl border border-[var(--fp-border)] font-bold"
-                  />
-                </label>
-                {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
-                <button
-                  onClick={() => handleEmailLogin(loginEmail, loginPassword)}
-                  className="w-full py-4 bg-[var(--fp-navy)] text-white rounded-2xl font-bold shadow-xl"
-                >
-                  Entrar
-                </button>
-                <button
-                  onClick={() => {
-                    setLoginMode('forgot');
-                    setLoginError('');
-                    setForgotSent(false);
-                  }}
-                  className="w-full text-center text-slate-600 text-sm font-bold hover:underline"
-                >
-                  Esqueceu a senha?
-                </button>
-              </div>
-              <button
-                onClick={() => {
-                  setLoginMode('register');
-                  setLoginError('');
-                }}
-                className="text-[var(--fp-navy)] text-sm font-bold hover:underline"
-              >
-                Criar conta →
-              </button>
-            </div>
-          )}
-          {loginMode === 'register' && (
-            <div className="space-y-3 text-left">
-              <label className="block text-sm font-bold text-slate-700">
-                Seu nome
-                <input
-                type="text"
-                placeholder="Seu nome"
-                value={loginName}
-                onChange={(e) => setLoginName(e.target.value)}
-                className="fp-auth-input w-full px-5 py-3 bg-white rounded-xl border border-[var(--fp-border)] font-bold"
-                />
-              </label>
-              <label className="block text-sm font-bold text-slate-700">
-                E-mail
-                <input
+            >
+              <AuthField
+                label="E-mail"
                 type="email"
-                placeholder="E-mail"
+                autoComplete="email"
+                placeholder="voce@exemplo.com"
                 value={loginEmail}
-                onChange={(e) => setLoginEmail(e.target.value)}
-                className="fp-auth-input w-full px-5 py-3 bg-white rounded-xl border border-[var(--fp-border)] font-bold"
-                />
-              </label>
-              <label className="block text-sm font-bold text-slate-700">
-                Telefone com DDD
-                <input
-                id="register-phone"
-                type="tel"
-                placeholder="Telefone com DDD"
-                value={loginPhone}
-                onChange={(e) => setLoginPhone(e.target.value)}
-                className="fp-auth-input w-full px-5 py-3 bg-white rounded-xl border border-[var(--fp-border)] font-bold"
-                />
-              </label>
-              <label className="block text-sm font-bold text-slate-700">
-                Senha
-                <input
+                onChange={(event) => setLoginEmail(event.target.value)}
+              />
+              <AuthField
+                label="Senha"
                 type="password"
-                placeholder="Senha (min. 8 caracteres)"
+                autoComplete="current-password"
+                placeholder="Sua senha"
                 value={loginPassword}
-                onChange={(e) => setLoginPassword(e.target.value)}
-                className="fp-auth-input w-full px-5 py-3 bg-white rounded-xl border border-[var(--fp-border)] font-bold"
-                />
-              </label>
-              {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
-              <label
-                style={{
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: 8,
-                  fontSize: 13,
-                  color: '#64748b',
+                onChange={(event) => setLoginPassword(event.target.value)}
+              />
+              {errorMessage}
+              <Button type="submit" block>Entrar</Button>
+              <button
+                type="button"
+                className="fp-text-link fp-auth-help"
+                onClick={() => {
+                  setLoginMode('forgot');
+                  setLoginError('');
+                  setForgotSent(false);
                 }}
               >
+                Esqueceu a senha?
+              </button>
+            </form>
+            <p className="fp-auth-footer">
+              Primeira vez aqui?{' '}
+              <Link className="fp-text-link" to="/cadastro" onClick={() => setLoginError('')}>
+                Criar conta
+              </Link>
+            </p>
+          </>
+        )}
+
+        {loginMode === 'register' && (
+          <form
+            className="fp-auth-form"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleRegister(loginName, loginEmail, loginPassword, loginPhone);
+            }}
+          >
+            <AuthField
+              label="Nome completo"
+              type="text"
+              autoComplete="name"
+              placeholder="Seu nome"
+              value={loginName}
+              onChange={(event) => setLoginName(event.target.value)}
+            />
+            <AuthField
+              label="E-mail"
+              type="email"
+              autoComplete="email"
+              placeholder="voce@exemplo.com"
+              value={loginEmail}
+              onChange={(event) => setLoginEmail(event.target.value)}
+            />
+            <AuthField
+              id="register-phone"
+              label="Telefone com DDD"
+              type="tel"
+              autoComplete="tel-national"
+              placeholder="(00) 00000-0000"
+              value={loginPhone}
+              onChange={(event) => setLoginPhone(event.target.value)}
+            />
+            <AuthField
+              label="Senha"
+              type="password"
+              autoComplete="new-password"
+              placeholder="Pelo menos 8 caracteres"
+              value={loginPassword}
+              onChange={(event) => setLoginPassword(event.target.value)}
+            />
+            {errorMessage}
+            <div className="fp-auth-consent">
+              <label>
                 <input
                   type="checkbox"
                   checked={consentAccepted}
-                  onChange={(e) => setConsentAccepted(e.target.checked)}
-                  style={{ marginTop: 2 }}
+                  onChange={(event) => setConsentAccepted(event.target.checked)}
                 />
-                <span>
-                  Li e aceito a{' '}
-                  <a href="/privacidade" target="_blank" style={{ color: 'var(--fp-navy)' }}>
-                    Política de Privacidade
-                  </a>{' '}
-                  e os{' '}
-                  <a href="/termos" target="_blank" style={{ color: 'var(--fp-navy)' }}>
-                    Termos de Uso
-                  </a>
-                </span>
+                <span>Li e aceito os termos e a política de privacidade.</span>
               </label>
-              <button
-                onClick={() => handleRegister(loginName, loginEmail, loginPassword, loginPhone)}
-                disabled={!consentAccepted}
-                className="w-full py-4 bg-[var(--fp-navy)] text-white rounded-2xl font-bold shadow-xl disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Criar Conta
-              </button>
-              <button
-                onClick={() => {
-                  setLoginMode('login');
-                  setLoginError('');
-                  setConsentAccepted(false);
-                }}
-                className="w-full text-center text-slate-400 text-sm font-bold hover:underline"
-              >
-                ← Voltar para login
-              </button>
+              <div className="fp-auth-consent-links">
+                <a className="fp-text-link" href="/termos" target="_blank" rel="noopener">Termos de Uso</a>
+                <a className="fp-text-link" href="/privacidade" target="_blank" rel="noopener">Política de Privacidade</a>
+              </div>
             </div>
-          )}
-          {loginMode === 'forgot' && (
-            <div className="space-y-4 text-left">
-              {forgotSent ? (
-                <div className="text-center py-4">
-                  <p className="text-green-600 font-bold text-base">E-mail enviado!</p>
-                  <p className="text-slate-500 text-sm mt-2">
-                    Verifique sua caixa de entrada e clique no link para redefinir sua senha.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <p className="text-slate-500 text-sm">
-                    Digite seu e-mail e enviaremos um link para redefinir sua senha.
-                  </p>
-                  <label className="block text-sm font-bold text-slate-700">
-                    E-mail
-                    <input
-                    type="email"
-                    placeholder="E-mail"
-                    value={forgotEmail}
-                    onChange={(e) => setForgotEmail(e.target.value)}
-                  className="fp-auth-input w-full px-5 py-3 bg-white rounded-xl border border-[var(--fp-border)] font-bold"
-                    />
-                  </label>
-                  {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
-                  <button
-                    onClick={handleForgotPassword}
-                    className="w-full py-4 bg-[var(--fp-navy)] text-white rounded-2xl font-bold shadow-xl"
-                  >
-                    Enviar link
-                  </button>
-                </div>
-              )}
-              <button
-                onClick={() => {
-                  setLoginMode('login');
-                  setLoginError('');
-                }}
-                className="w-full text-center text-slate-600 text-sm font-bold hover:underline"
-              >
-                ← Voltar para login
-              </button>
+            <Button type="submit" block disabled={!consentAccepted}>Criar conta</Button>
+          </form>
+        )}
+
+        {loginMode === 'forgot' && (
+          forgotSent ? (
+            <div className="fp-auth-status" role="status">
+              <strong>E-mail enviado!</strong>
+              <p>Verifique sua caixa de entrada e clique no link para redefinir sua senha.</p>
             </div>
-          )}
-          {loginMode === 'reset' && (
-            <div className="space-y-3 text-left">
-              <p className="text-slate-500 text-sm">Digite sua nova senha.</p>
-              <label className="block text-sm font-bold text-slate-700">
-                Nova senha (mín. 8 caracteres)
-                <input
-                type="password"
-                placeholder="Nova senha (min. 8 caracteres)"
-                value={resetNewPassword}
-                onChange={(e) => setResetNewPassword(e.target.value)}
-                  className="fp-auth-input w-full px-5 py-3 bg-white rounded-xl border border-[var(--fp-border)] font-bold"
-                />
-              </label>
-              <label className="block text-sm font-bold text-slate-700">
-                Confirmar nova senha
-                <input
-                type="password"
-                placeholder="Confirmar nova senha"
-                value={resetConfirm}
-                onChange={(e) => setResetConfirm(e.target.value)}
-                className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-                />
-              </label>
-              {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
-              <button
-                onClick={handleResetPassword}
-                className="w-full py-4 bg-[var(--fp-navy)] text-white rounded-2xl font-bold shadow-xl"
-              >
-                Redefinir senha
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
+          ) : (
+            <form
+              className="fp-auth-form"
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                void handleForgotPassword();
+              }}
+            >
+              <AuthField
+                label="E-mail"
+                type="email"
+                autoComplete="email"
+                placeholder="voce@exemplo.com"
+                value={forgotEmail}
+                onChange={(event) => setForgotEmail(event.target.value)}
+              />
+              {errorMessage}
+              <Button type="submit" block>Enviar link</Button>
+            </form>
+          )
+        )}
+
+        {loginMode === 'reset' && (
+          <form
+            className="fp-auth-form"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleResetPassword();
+            }}
+          >
+            <AuthField
+              label="Nova senha (mín. 8 caracteres)"
+              type="password"
+              autoComplete="new-password"
+              placeholder="Pelo menos 8 caracteres"
+              value={resetNewPassword}
+              onChange={(event) => setResetNewPassword(event.target.value)}
+            />
+            <AuthField
+              label="Confirmar nova senha"
+              type="password"
+              autoComplete="new-password"
+              placeholder="Confirmar nova senha"
+              value={resetConfirm}
+              onChange={(event) => setResetConfirm(event.target.value)}
+            />
+            {errorMessage}
+            <Button type="submit" block>Redefinir senha</Button>
+          </form>
+        )}
+      </AuthLayout>
     );
   }
 
