@@ -2669,9 +2669,6 @@ const CustomerDetailView = ({
             >
               <Share2 size={18} strokeWidth={1.5} />
             </button>
-            <button type="button" aria-label="Editar" onClick={() => setIsEditCustomerModalOpen()}>
-              <Edit3 size={18} strokeWidth={1.5} />
-            </button>
             {!selectedCustomer.linkedUserId && <button
               type="button"
               aria-label="Excluir"
@@ -2686,6 +2683,7 @@ const CustomerDetailView = ({
       />
       <CustomerIdentity
         name={selectedCustomer.name}
+        onOpenSettings={!selectedCustomer.isCounterpart ? setIsEditCustomerModalOpen : undefined}
         phone={selectedCustomer.phone}
         email={selectedCustomer.email}
         balanceText={selectedCustomer.rawBalance === 0
@@ -2706,7 +2704,11 @@ const CustomerDetailView = ({
             prev.map((c) => (c.id === selectedCustomer.id ? { ...c, trusted: !c.trusted } : c)),
           );
         } : undefined}
-      />
+      >
+        {!selectedCustomer.isCounterpart && selectedCustomer.isActive !== false && !selectedCustomer.counterpartClosed && selectedCustomer.rawBalance > 0 && (
+          <button type="button" className="fp-btn fp-btn-secondary fp-btn-block" onClick={() => { setTransactionType('PAYMENT'); setEditTransactionData(null); setIsTransactionModalOpen(true); }}>Registrar pagamento</button>
+        )}
+      </CustomerIdentity>
       {inviteOpen && !selectedCustomer.isCounterpart && (
         <CustomerInvitePanel customer={selectedCustomer} onClose={() => setInviteOpen(false)} />
       )}
@@ -3453,6 +3455,7 @@ const App: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
   const [isEditCustomerModalOpen, setIsEditCustomerModalOpen] = useState(false);
+  const [isCustomerSettingsOpen, setIsCustomerSettingsOpen] = useState(false);
   useEffect(() => {
     if (isCustomerModalOpen || isEditCustomerModalOpen) setRegistrationData((isEditCustomerModalOpen ? customers.find(c => c.id === selectedCustomerId)?.registrationData : undefined) ?? emptyRegistration());
   }, [isCustomerModalOpen, isEditCustomerModalOpen, selectedCustomerId]);
@@ -5128,16 +5131,6 @@ const App: React.FC = () => {
               onNew={() => setIsCustomerModalOpen(true)}
               formatCurrency={formatCurrency}
               planLimit={plan.maxCustomers}
-              onToggleActive={async (customer) => {
-                const isActive = customer.isActive === false;
-                const result = await updateCustomerActiveStatus(customer.id, isActive);
-                if (result.error) {
-                  showToast(result.error);
-                  return;
-                }
-                setCustomers((previous) => previous.map((item) => item.id === customer.id ? { ...item, isActive } : item));
-                showToast(isActive ? 'Cliente reativado.' : 'Cliente inativado. O histórico foi preservado.');
-              }}
             />
           )}
           {(activeView === AppView.CUSTOMER_DETAIL || (isTransactionModalOpen && pendingQuickTransactionOpen.current)) && (
@@ -5170,7 +5163,7 @@ const App: React.FC = () => {
                 setCustomers((prev) => prev.filter((c) => c.id !== id));
                 setActiveView(AppView.CUSTOMERS);
               }}
-              setIsEditCustomerModalOpen={() => setIsEditCustomerModalOpen(true)}
+              setIsEditCustomerModalOpen={() => setIsCustomerSettingsOpen(true)}
               setCustomers={setCustomers}
               formatCurrency={formatCurrency}
               language={language}
@@ -5501,6 +5494,24 @@ const App: React.FC = () => {
               setQuickAddStep(1);
             }}
           />
+        )}
+
+        {isCustomerSettingsOpen && selectedCustomer && !selectedCustomer.isCounterpart && (
+          <BottomSheet title="Dados e configurações" subtitle={selectedCustomer.name} onClose={() => setIsCustomerSettingsOpen(false)}>
+            <div className="fp-registration-stack">
+              <p>Telefone: {selectedCustomer.phone ? formatPhoneDisplay(selectedCustomer.phone) : 'Não informado'}</p>
+              <p>E-mail: {selectedCustomer.email || 'Não informado'}</p>
+              <button type="button" className="fp-btn fp-btn-primary fp-btn-block" onClick={() => { setIsCustomerSettingsOpen(false); setIsEditCustomerModalOpen(true); }}>Editar dados cadastrais</button>
+              <button type="button" className="fp-btn fp-btn-secondary fp-btn-block" onClick={async () => {
+                const isActive = selectedCustomer.isActive === false;
+                if (!(await confirmDialog(`${isActive ? 'Reativar' : 'Inativar'} ${selectedCustomer.name}?`, isActive ? 'Reativar' : 'Inativar'))) return;
+                const result = await updateCustomerActiveStatus(selectedCustomer.id, isActive);
+                if (result.error) { showToast(result.error); return; }
+                setCustomers((previous) => previous.map((item) => item.id === selectedCustomer.id ? { ...item, isActive } : item));
+                showToast(isActive ? 'Cliente reativado.' : 'Cliente inativado. O histórico foi preservado.');
+              }}>{selectedCustomer.isActive === false ? 'Reativar cliente' : 'Inativar cliente'}</button>
+            </div>
+          </BottomSheet>
         )}
 
         {isNotesModalOpen && selectedCustomer && (

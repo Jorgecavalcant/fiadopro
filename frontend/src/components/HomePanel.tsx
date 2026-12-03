@@ -15,7 +15,7 @@ const HIDE_KEY = 'fiado_pro_hide_values';
 
 type Point = { date: string; Offered: number; Received: number };
 
-function Chart({ data }: { data: Point[] }) {
+function Chart({ data, formatCurrency }: { data: Point[]; formatCurrency: (value: number) => string }) {
   const reducedMotion = usePrefersReducedMotion();
   return (
     <div className="fp-chart">
@@ -23,7 +23,7 @@ function Chart({ data }: { data: Point[] }) {
         <BarChart data={data} margin={{ top: 8, right: 0, bottom: 0, left: 0 }} barGap={2}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--fp-line)" />
           <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: 'var(--fp-muted)', fontSize: 12 }} tickFormatter={(value: string) => value.slice(0, 5)} interval={2} />
-          <Tooltip formatter={(value: number) => value} />
+          <Tooltip formatter={(value: number) => formatCurrency(value)} />
           <Bar dataKey="Offered" name="Me devem" fill="var(--fp-debt)" radius={[2, 2, 0, 0]} isAnimationActive={!reducedMotion} />
           <Bar dataKey="Received" name="Recebi" fill="var(--fp-received)" radius={[2, 2, 0, 0]} isAnimationActive={!reducedMotion} />
         </BarChart>
@@ -264,7 +264,7 @@ export function HomePanel({
           </div>
           {!hidden && (
             <div className="fp-chart-mobile">
-              <Chart data={evolution} />
+              <Chart data={evolution} formatCurrency={formatCurrency} />
               <p className="fp-legend">Me devem e Recebi · últimos 14 dias</p>
             </div>
           )}
@@ -303,7 +303,7 @@ export function HomePanel({
               <h2>Evolução</h2>
               <span>Últimos 14 dias</span>
             </div>
-            <Chart data={evolution} />
+            <Chart data={evolution} formatCurrency={formatCurrency} />
           </article>
         )}
       </div>

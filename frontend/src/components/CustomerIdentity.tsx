@@ -15,6 +15,7 @@ export function CustomerIdentity({
   scoreLabel,
   trusted,
   onToggleTrusted,
+  onOpenSettings,
   balanceLabel = 'Dívida atual',
   showScore = true,
   children,
@@ -30,6 +31,7 @@ export function CustomerIdentity({
   scoreLabel: string;
   trusted?: boolean;
   onToggleTrusted?: () => void;
+  onOpenSettings?: () => void;
   balanceLabel?: string;
   showScore?: boolean;
   children?: ReactNode;
@@ -39,7 +41,7 @@ export function CustomerIdentity({
       <div className="fp-identity-top">
         <Initials name={name} />
         <div>
-          {balanceAmount !== undefined && <h1 className="fp-view-title">{name}</h1>}
+          {balanceAmount !== undefined && <h1 className="fp-view-title">{onOpenSettings ? <button type="button" className="fp-text-link" onClick={onOpenSettings} aria-label={`Dados e configurações de ${name}`}>{name}</button> : name}</h1>}
           {phone ? (
             <p>{formatPhoneDisplay(phone)}</p>
           ) : (
