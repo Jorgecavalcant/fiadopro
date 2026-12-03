@@ -1,5 +1,5 @@
 import { emptyRegistration, registrationErrors, focusRegistrationError } from './components/RegistrationFields';
-import React, { useState, useEffect, useMemo, useCallback, useRef, useReducer } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, useReducer } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import LandingPage from './pages/LandingPage';
 import { AuthField, AuthLayout } from './components/AuthLayout';
@@ -1875,6 +1875,7 @@ const EventDetailView = ({
                     <input
                       autoFocus
                       aria-label="Buscar cliente para adicionar"
+                      autoComplete="off"
                       value={addingParticipantSearch}
                       onChange={(e) => setAddingParticipantSearch(e.target.value)}
                       placeholder="Buscar cliente ou digitar nome"
@@ -3436,7 +3437,6 @@ const App: React.FC = () => {
   const [quickAddStep, setQuickAddStep] = useState<1 | 2>(1);
   const [quickAddType, setQuickAddType] = useState<'DEBT' | 'PAYMENT'>('DEBT');
   const [pendingTransactionAfterCreate, setPendingTransactionAfterCreate] = useState(false);
-  const [pendingNewCustomerName, setPendingNewCustomerName] = useState('');
   const [isOffline, setIsOffline] = useState(false);
   const [isInstallment, setIsInstallment] = useState(false);
   const [installmentCount, setInstallmentCount] = useState(2);
@@ -3455,8 +3455,12 @@ const App: React.FC = () => {
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
   const [isEditCustomerModalOpen, setIsEditCustomerModalOpen] = useState(false);
   const [isCustomerSettingsOpen, setIsCustomerSettingsOpen] = useState(false);
-  useEffect(() => {
-    if (isCustomerModalOpen || isEditCustomerModalOpen) setRegistrationData((isEditCustomerModalOpen ? customers.find(c => c.id === selectedCustomerId)?.registrationData : undefined) ?? emptyRegistration());
+  useLayoutEffect(() => {
+    if (isCustomerModalOpen || isEditCustomerModalOpen) {
+      setRegistrationData((isEditCustomerModalOpen ? customers.find(c => c.id === selectedCustomerId)?.registrationData : undefined) ?? emptyRegistration());
+      setRegistrationFieldErrors({});
+      setCustomerNameError('');
+    }
   }, [isCustomerModalOpen, isEditCustomerModalOpen, selectedCustomerId]);
 
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
@@ -4087,7 +4091,7 @@ const App: React.FC = () => {
     setIsCustomerModalOpen(false);
     setIsEditCustomerModalOpen(false);
     setPendingTransactionAfterCreate(false);
-    setPendingNewCustomerName('');
+
     navigateToCustomer(id);
   };
 
@@ -5524,8 +5528,7 @@ const App: React.FC = () => {
               }
               openQuickTransactionForCustomer(customer.id, quickAddType);
             }}
-            onNew={(name) => {
-              setPendingNewCustomerName(name);
+            onNew={() => {
               setPendingTransactionAfterCreate(true);
               setIsQuickAddOpen(false);
               setQuickAddSearch('');
@@ -5609,12 +5612,12 @@ const App: React.FC = () => {
         )}
 
         {(isCustomerModalOpen || isEditCustomerModalOpen) && (
-          <FullScreenModal onClose={() => { setDuplicateCustomer(null); setCustomerFormWarning(''); setIsCustomerModalOpen(false); setIsEditCustomerModalOpen(false); setPendingTransactionAfterCreate(false); setPendingNewCustomerName(''); }}>
+          <FullScreenModal onClose={() => { setDuplicateCustomer(null); setCustomerFormWarning(''); setIsCustomerModalOpen(false); setIsEditCustomerModalOpen(false); setPendingTransactionAfterCreate(false); }}>
             <div className="fp-registration" role="dialog" aria-modal="true" aria-labelledby="customer-registration-title">
               <RegistrationBack label={(isEditCustomerModalOpen && customers.find(c => c.id === selectedCustomerId)?.name) || t.customers}
-                onBack={() => { setDuplicateCustomer(null); setCustomerFormWarning(''); setIsCustomerModalOpen(false); setIsEditCustomerModalOpen(false); setPendingTransactionAfterCreate(false); setPendingNewCustomerName(''); }} />
+                onBack={() => { setDuplicateCustomer(null); setCustomerFormWarning(''); setIsCustomerModalOpen(false); setIsEditCustomerModalOpen(false); setPendingTransactionAfterCreate(false); }} />
               <form
-                    noValidate
+                    noValidate autoComplete="off"
                     onSubmit={async (e) => {
                       e.preventDefault();
                       if (savingCustomerRef.current) return;
@@ -5649,8 +5652,7 @@ const App: React.FC = () => {
                           email: fd.get('email') as string,
                           pixKey: fd.get('pixKey') as string,
                         };
-                        const phoneDigits = (cData.phone || '').replace(/\D/g, '');
-                        const phoneError = customerPhoneError(phoneDigits);
+                        const phoneError = customerPhoneError(typedPhone);
                         if (phoneError) {
                           showToast(t.phoneInvalid || phoneError);
                           return;
@@ -5765,7 +5767,6 @@ const App: React.FC = () => {
                           if (pendingTransactionAfterCreate) {
                             openQuickTransactionForCustomer(newId, quickAddType);
                             setPendingTransactionAfterCreate(false);
-                            setPendingNewCustomerName('');
                           }
                         }
                         setIsCustomerModalOpen(false);
@@ -5787,7 +5788,7 @@ const App: React.FC = () => {
                       cpfRequired={false}
                       defaultName={isEditCustomerModalOpen
                         ? customers.find(c => c.id === selectedCustomerId)?.name
-                        : pendingTransactionAfterCreate ? pendingNewCustomerName : undefined}
+                        : undefined}
                       defaultPhone={isEditCustomerModalOpen ? formatPhoneDisplay(customers.find(c => c.id === selectedCustomerId)?.phone) : undefined}
                       defaultEmail={isEditCustomerModalOpen ? customers.find(c => c.id === selectedCustomerId)?.email : undefined}
                       defaultPix={isEditCustomerModalOpen ? customers.find(c => c.id === selectedCustomerId)?.pixKey : undefined}

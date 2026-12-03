@@ -187,7 +187,7 @@ describe('medição do POST /api/customers com 20 clientes', () => {
     expect(body.error?.code).toBe('VALIDATION_ERROR');
   });
 
-  it('exige documento no fluxo novo e preserva chamadas legadas', async () => {
+  it('aceita somente nome no fluxo novo', async () => {
     const res = await fetch(`${baseUrl}/api/customers`, {
       method: 'POST',
       headers: {
@@ -195,11 +195,11 @@ describe('medição do POST /api/customers com 20 clientes', () => {
         Cookie: `fiado_token=${token}`,
         'X-Registration-Flow': 'v1',
       },
-      body: JSON.stringify({ name: 'Cadastro novo', phone: '11971000999' }),
+      body: JSON.stringify({ name: 'Cadastro novo' }),
     });
-    const body = await res.json() as { error?: { code?: string } };
-    expect(res.status).toBe(400);
-    expect(body.error?.code).toBe('REGISTRATION_REQUIRED');
+    expect(res.status).toBe(201);
+    const body = await res.json() as { customer: { id: string } };
+    await query('UPDATE customers SET deleted_at = NOW() WHERE id = $1', [body.customer.id]);
   });
 
   it('aceita PF sem CPF no fluxo novo de cadastro', async () => {
