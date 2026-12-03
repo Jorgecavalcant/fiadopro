@@ -767,7 +767,7 @@ const CustomerManagementView = ({
                         width: 44,
                         height: 44,
                         borderRadius: 14,
-                        background: '#ECEDF7',
+                        background: 'var(--fp-brand-soft)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -1334,7 +1334,7 @@ const EventDetailView = ({
       .join('');
 
     const statusColor = event.isCompleted ? '#10b981' : '#f59e0b';
-    const content = `<html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(event.name)}</title><style>@page{margin:16mm}*{box-sizing:border-box}body{font-family:"IBM Plex Sans",sans-serif;padding:24px;color:#141820}.brand{color:#1B2450;font-weight:700;letter-spacing:.04em}table{width:100%;border-collapse:collapse;margin-bottom:24px}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}th,td{padding:8px;border-bottom:1px solid #d8d9d4;text-align:left;font-size:12px}th{color:#4b5563}.status{font-weight:bold;color:${statusColor}}@media print{body{padding:0}}</style></head><body><div class="brand">FIADO PRO</div><h1>${esc(event.name)} <span class="status">${event.isCompleted ? 'Quitado' : 'Pendente'}</span></h1><p>Data: ${esc(formatBrDate(event.date))} | Total: ${formatCurrency(totalBill)}</p><h3>Itens consumidos</h3><table><thead><tr><th>Item</th><th style="text-align:right">Qtd</th><th style="text-align:right">Valor unitário</th><th style="text-align:right">Total</th></tr></thead><tbody>${itemsList}</tbody></table><h3>Divisão por cliente</h3><table><thead><tr><th>Nome</th><th>Itens</th><th style="text-align:right">Parte</th></tr></thead><tbody>${participantsList}</tbody></table><script>window.onload = () => window.print();</script></body></html>`;
+    const content = `<html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(event.name)}</title><style>@page{margin:16mm}*{box-sizing:border-box}body{font-family:"IBM Plex Sans",sans-serif;padding:24px;color:#141820}.brand{color:${getComputedStyle(document.documentElement).getPropertyValue('--fp-brand').trim() || '#094d38'};font-weight:700;letter-spacing:.04em}table{width:100%;border-collapse:collapse;margin-bottom:24px}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}th,td{padding:8px;border-bottom:1px solid #d8d9d4;text-align:left;font-size:12px}th{color:#4b5563}.status{font-weight:bold;color:${statusColor}}@media print{body{padding:0}}</style></head><body><div class="brand">FIADO PRO</div><h1>${esc(event.name)} <span class="status">${event.isCompleted ? 'Quitado' : 'Pendente'}</span></h1><p>Data: ${esc(formatBrDate(event.date))} | Total: ${formatCurrency(totalBill)}</p><h3>Itens consumidos</h3><table><thead><tr><th>Item</th><th style="text-align:right">Qtd</th><th style="text-align:right">Valor unitário</th><th style="text-align:right">Total</th></tr></thead><tbody>${itemsList}</tbody></table><h3>Divisão por cliente</h3><table><thead><tr><th>Nome</th><th>Itens</th><th style="text-align:right">Parte</th></tr></thead><tbody>${participantsList}</tbody></table><script>window.onload = () => window.print();</script></body></html>`;
     printWindow.document.write(content);
     printWindow.document.close();
   };
@@ -1727,7 +1727,7 @@ const EventDetailView = ({
                           }))
                         }
                         placeholder={t.itemName}
-                        className="flex-1 px-5 py-3 bg-white border-2 border-[#E4E8F5] rounded-t42md font-bold text-sm outline-none focus:border-[#1B2450]"
+                        className="flex-1 px-5 py-3 bg-white border-2 border-[var(--fp-divider)] rounded-t42md font-bold text-sm focus:border-[var(--fp-brand)]"
                       />
                       <button
                         onClick={() =>
@@ -1771,7 +1771,7 @@ const EventDetailView = ({
                             }));
                           }}
                           placeholder="1"
-                          className="w-16 px-3 py-2 bg-white border-2 border-[#E4E8F5] rounded-t42sm !font-semibold !text-base text-center outline-none focus:border-[#1B2450]"
+                          className="w-16 px-3 py-2 bg-white border-2 border-[var(--fp-divider)] rounded-t42sm !font-semibold !text-base text-center focus:border-[var(--fp-brand)]"
                         />
                       </div>
                       <div className="relative flex-1">
@@ -1801,7 +1801,7 @@ const EventDetailView = ({
                             }));
                           }}
                           placeholder="R$ 0,00"
-                          className="w-full px-4 py-2 bg-white border-2 border-[#E4E8F5] rounded-t42sm !font-semibold !text-base text-right outline-none focus:border-[#1B2450]"
+                          className="w-full px-4 py-2 bg-white border-2 border-[var(--fp-divider)] rounded-t42sm !font-semibold !text-base text-right focus:border-[var(--fp-brand)]"
                         />
                       </div>
                       <div className="flex flex-col items-end">
@@ -2605,7 +2605,7 @@ const CustomerDetailView = ({
   :root { --fp-debt: #C62828; --fp-received: #187A3F; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #fff; color: #0f172a; padding: 40px; }
-  .logo { font-size: 20px; font-weight: 900; color: #2B2F77; margin-bottom: 28px; }
+  .logo { font-size: 20px; font-weight: 900; color: ${getComputedStyle(document.documentElement).getPropertyValue('--fp-brand').trim() || '#094d38'}; margin-bottom: 28px; }
   .logo span { color: #94a3b8; font-weight: 400; font-size: 13px; margin-left: 10px; }
   .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 28px; padding-bottom: 20px; border-bottom: 2px solid #e2e8f0; }
   .customer-name { font-size: 22px; font-weight: 900; }
@@ -5941,7 +5941,7 @@ const App: React.FC = () => {
                           setDraftDescription(e.target.value);
                           if (descriptionError) setDescriptionError('');
                         }}
-                        className="w-full px-5 py-4 bg-white border-2 border-[#CCD2E9] rounded-t42md font-bold focus:outline-none focus:border-[#1B2450]"
+                        className="w-full px-5 py-4 bg-white border-2 border-[var(--fp-divider)] rounded-t42md font-bold focus:border-[var(--fp-brand)]"
                       />
                       {descriptionError ? (
                         <p role="alert" className="text-sm font-bold text-red-600 mt-2">
@@ -5976,7 +5976,7 @@ const App: React.FC = () => {
                       <select
                         name="eventId"
                         defaultValue={editTransactionData?.eventId || ''}
-                        className="w-full px-5 py-3 bg-white border-2 border-[#CCD2E9] rounded-t42md font-bold focus:outline-none focus:border-[#1B2450]"
+                        className="w-full px-5 py-3 bg-white border-2 border-[var(--fp-divider)] rounded-t42md font-bold focus:border-[var(--fp-brand)]"
                       >
                         <option value="">Nenhum evento</option>
                         {/* Alteração crítica: Mostrar TODOS os eventos para permitir vínculo retroativo */}
@@ -5995,7 +5995,7 @@ const App: React.FC = () => {
                           ariaLabel={t.dueDate}
                           value={dueDateInput}
                           onChange={setDueDateInput}
-                          className="w-full px-5 py-3 bg-white border-2 border-[#CCD2E9] rounded-t42md font-bold focus:outline-none focus:border-[#1B2450]"
+                          className="w-full px-5 py-3 bg-white border-2 border-[var(--fp-divider)] rounded-t42md font-bold focus:border-[var(--fp-brand)]"
                         />
                       </div>
                     ) : (
@@ -6005,7 +6005,7 @@ const App: React.FC = () => {
                         </label>
                         <select
                           name="paymentMethod"
-                          className="w-full px-5 py-3 bg-white border-2 border-[#CCD2E9] rounded-t42md font-bold focus:outline-none focus:border-[#1B2450]"
+                          className="w-full px-5 py-3 bg-white border-2 border-[var(--fp-divider)] rounded-t42md font-bold focus:border-[var(--fp-brand)]"
                         >
                           <option value="PIX">Pix</option>
                           <option value="CREDIT_CARD">Cartão Crédito</option>
