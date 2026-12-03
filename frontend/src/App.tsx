@@ -95,7 +95,7 @@ import { LedgerTitle } from './components/ui/LedgerTitle';
 import { ledgerDueText } from './components/ui/ledgerDue';
 import { Switch } from './components/ui/Switch';
 import { esc } from './utils/escapeHtml';
-import { cumulativeThrough, periodRange, periodToReceive, sumConfirmed, sumConfirmedPaymentsByCustomer, type PeriodPreset } from './utils/ledgerPeriod';
+import { homeEvolution, periodRange, periodToReceive, sumConfirmed, sumConfirmedPaymentsByCustomer, type PeriodPreset } from './utils/ledgerPeriod';
 import { persistCache } from './utils/persistCache';
 import { formatPhoneDisplay } from './utils/formatPhoneDisplay';
 import { SplitItemNameInput, SplitItemPriceInput, SplitItemQuantityInput } from './components/SplitItemFields';
@@ -414,7 +414,8 @@ const DashboardView = ({
       launched={month.debt}
       received={month.payment}
       stillToReceive={periodToReceive(month)}
-      evolution={stats.evolutionData || []}
+      evolution={stats.evolutionData.weekly}
+      dailyEvolution={stats.evolutionData.daily}
     />
   );
 };
@@ -4118,16 +4119,7 @@ const App: React.FC = () => {
         customerName: customers.find((c) => c.id === t.customerId && !c.isCounterpart)?.name || 'Unknown',
       }));
 
-    const evolutionData = Array.from({ length: 14 }, (_, i) => {
-      const d = new Date();
-      d.setDate(d.getDate() - (13 - i));
-      const point = cumulativeThrough(merchantTransactions, d.getTime());
-      return {
-        date: formatBrDate(d),
-        Offered: point.Offered,
-        Received: point.Received,
-      };
-    });
+    const evolutionData = homeEvolution(merchantTransactions, Date.now());
 
     return {
       totalReceivable,

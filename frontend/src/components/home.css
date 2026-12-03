@@ -198,7 +198,32 @@
 
 .fp-home .fp-legend { font-size: 13px; }
 .fp-home .fp-chart-mobile { margin-top: 16px; }
-.fp-home .fp-chart { height: 372px; min-height: 372px; }
+.fp-home .fp-chart { height: 180px; }
+.fp-home .fp-chart-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--fp-muted); }
+.fp-home .fp-chart-legend span::before {
+  display: inline-block;
+  width: 12px;
+  height: 2px;
+  margin: 0 5px 3px 0;
+  border-radius: 2px;
+}
+.fp-home .fp-chart :is(.recharts-wrapper, .recharts-surface):focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
+}
+.fp-home .fp-chart :is(.recharts-wrapper, .recharts-surface):focus-visible {
+  outline: 2px solid var(--fp-muted);
+  outline-offset: 2px;
+  border: 0;
+  box-shadow: none;
+}
+.fp-home .fp-chart-debt::before { content: ''; background: var(--fp-debt); }
+.fp-home .fp-chart-received::before { content: ''; background: var(--fp-received); }
+.fp-home .fp-chart-tooltip {
+  color: var(--fp-muted);
+  font-size: 11px;
+}
+.fp-home .fp-chart-active-point text { font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--fp-paper); stroke-width: 3px; stroke-linejoin: round; }
 
 @media (hover: hover) and (pointer: fine) {
   .fp-home .fp-quick:hover .fp-quick-pill { filter: brightness(.92); }

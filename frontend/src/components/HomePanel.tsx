@@ -4,7 +4,7 @@ import './home.css';
 import { AppHeader } from './AppHeader';
 import { AlertTriangle, ArrowDownLeft, ArrowRight, ChevronRight, Clock, Eye, EyeOff, Plus, Search, SquareSplitHorizontal, Undo2, UserPlus } from 'lucide-react';
 import { HomeFull, HomeStrip, useHomeAds, type AdPlan } from './HomeAds';
-import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { activeDebtorLabel } from '../utils/ledgerPeriod';
 import type { AttentionItem } from '../utils/attention';
 import { AiAsk } from './AiAsk';
@@ -15,36 +15,82 @@ const HIDE_KEY = 'fiado_pro_hide_values';
 
 type Point = { date: string; Offered: number; Received: number };
 
-function Chart({ data, formatCurrency }: { data: Point[]; formatCurrency: (value: number) => string }) {
+function ActivePoint({ cx, cy, index, value, payload, color, formatCurrency, count, upper, scaleMax, plotHeight }: {
+  cx?: number; cy?: number; index?: number; value?: number; payload?: Point;
+  color: string; formatCurrency: (value: number) => string; count: number; upper: boolean;
+  scaleMax: number; plotHeight: number;
+}) {
+  if (cx == null || cy == null || value == null || !payload) return <g />;
+  const verticalGap = Math.abs(payload.Offered - payload.Received) / scaleMax * plotHeight;
+  const close = verticalGap < 20;
+  const anchor = (index ?? 0) < 2 ? 'start' : (index ?? 0) >= count - 2 ? 'end' : 'middle';
+  return <g className="fp-chart-active-point">
+    <circle cx={cx} cy={cy} r={4} fill={color} />
+    <text x={cx} y={cy - (close && upper ? 25 : 9)} textAnchor={anchor} fill={color}>{formatCurrency(value)}</text>
+  </g>;
+}
+
+function Chart({
+  data,
+  daily,
+  formatCurrency,
+}: {
+  data: Point[];
+  daily: Point[];
+  formatCurrency: (value: number) => string;
+}) {
   const reducedMotion = usePrefersReducedMotion();
-  const maxValue = Math.max(0, ...data.flatMap((point) => [point.Offered, point.Received]));
-  const labelWidth = Math.max(84, formatCurrency(maxValue).length * 7 + 12);
+  const scaleMax = Math.max(1, ...data.flatMap((point) => [point.Offered, point.Received]));
+  const plotHeight = 180 - 40 - 10;
+  const [tooltipTrigger, setTooltipTrigger] = useState<'hover' | 'click'>(() =>
+    typeof window !== 'undefined' && window.matchMedia?.('(hover: none)').matches ? 'click' : 'hover',
+  );
   return (
     <>
-    <p className="fp-legend">Me devem (vermelho) · Recebi (verde) · últimos 14 dias</p>
-    <div className="fp-chart" aria-label="Evolução dos lançamentos e recebimentos">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart layout="vertical" data={data} margin={{ top: 8, right: labelWidth, bottom: 0, left: 0 }} barGap={2}>
-          <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="var(--fp-line)" />
-          <XAxis type="number" axisLine={false} tickLine={false} tick={{ fill: 'var(--fp-muted)', fontSize: 10 }} tickFormatter={formatCurrency} ticks={maxValue > 0 ? [0, maxValue] : [0]} />
-          <YAxis type="category" dataKey="date" width={42} axisLine={false} tickLine={false} tick={{ fill: 'var(--fp-muted)', fontSize: 11 }} tickFormatter={(value: string) => value.slice(0, 5)} interval={0} />
-          <Tooltip formatter={(value: number) => formatCurrency(value)} />
-          <Bar dataKey="Offered" name="Me devem" fill="var(--fp-debt)" radius={[0, 2, 2, 0]} isAnimationActive={!reducedMotion}>
-            <LabelList dataKey="Offered" position="right" formatter={(value: number) => value === 0 ? '' : formatCurrency(value)} fill="var(--fp-ink)" fontSize={10} />
-          </Bar>
-          <Bar dataKey="Received" name="Recebi" fill="var(--fp-received)" radius={[0, 2, 2, 0]} isAnimationActive={!reducedMotion}>
-            <LabelList dataKey="Received" position="right" formatter={(value: number) => value === 0 ? '' : formatCurrency(value)} fill="var(--fp-ink)" fontSize={10} />
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
-    <details>
-      <summary className="fp-text-link">Ver valores por dia</summary>
-      <table className="fp-table">
-        <thead><tr><th>Data</th><th>Me devem</th><th>Recebi</th></tr></thead>
-        <tbody>{data.map((point) => <tr key={point.date}><td>{point.date}</td><td>{formatCurrency(point.Offered)}</td><td>{formatCurrency(point.Received)}</td></tr>)}</tbody>
-      </table>
-    </details>
+      <p className="fp-legend fp-chart-legend">
+        <span className="fp-chart-debt">Me devem</span>
+        <span className="fp-chart-received">Recebi</span>
+        <span>Por semana</span>
+      </p>
+      {data.length > 0 ? (
+        <div
+          className="fp-chart"
+          aria-label="Evolução semanal dos lançamentos e recebimentos"
+          onPointerDownCapture={(event) => setTooltipTrigger(event.pointerType === 'mouse' ? 'hover' : 'click')}
+          onPointerMoveCapture={(event) => {
+            if (event.pointerType === 'mouse') setTooltipTrigger('hover');
+          }}
+        >
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={data} margin={{ top: 40, right: 8, bottom: 10, left: 8 }} accessibilityLayer>
+              <CartesianGrid vertical={false} stroke="var(--fp-line)" strokeDasharray="3 3" />
+              <XAxis dataKey="date" hide />
+              <YAxis hide domain={[0, scaleMax]} />
+              <Tooltip
+                trigger={tooltipTrigger}
+                isAnimationActive={!reducedMotion}
+                cursor={{ stroke: 'var(--fp-muted)', strokeDasharray: '4 4' }}
+                content={({ active, payload }) => {
+                  const point: Point | undefined = payload?.[0]?.payload;
+                  if (!active || !point) return null;
+                  return (
+                    <div className="fp-chart-tooltip">{point.date}</div>
+                  );
+                }}
+              />
+              <Line type="monotoneX" dataKey="Offered" name="Me devem" stroke="var(--fp-debt)" strokeWidth={2.5} dot={data.length === 1} activeDot={(props) => <ActivePoint {...props} color="var(--fp-debt)" formatCurrency={formatCurrency} count={data.length} upper={props.payload.Offered >= props.payload.Received} scaleMax={scaleMax} plotHeight={plotHeight} />} isAnimationActive={!reducedMotion} animationDuration={500} />
+              <Line type="monotoneX" dataKey="Received" name="Recebi" stroke="var(--fp-received)" strokeWidth={2.5} dot={data.length === 1} activeDot={(props) => <ActivePoint {...props} color="var(--fp-received)" formatCurrency={formatCurrency} count={data.length} upper={props.payload.Received > props.payload.Offered} scaleMax={scaleMax} plotHeight={plotHeight} />} isAnimationActive={!reducedMotion} animationDuration={500} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      ) : <p className="fp-legend">Sem lançamentos para exibir.</p>}
+      <details>
+        <summary className="fp-text-link">Ver valores por dia</summary>
+        <table className="fp-table">
+          <thead><tr><th>Data</th><th>Me devem</th><th>Recebi</th></tr></thead>
+          <tbody>{daily.map((point) => <tr key={point.date}><td>{point.date}</td><td>{formatCurrency(point.Offered)}</td><td>{formatCurrency(point.Received)}</td></tr>)}</tbody>
+        </table>
+      </details>
     </>
   );
 }
@@ -84,6 +130,7 @@ export function HomePanel({
   received = 0,
   stillToReceive = 0,
   evolution = [],
+  dailyEvolution = [],
 }: {
   showHeader?: boolean;
   userName?: string;
@@ -121,6 +168,7 @@ export function HomePanel({
   received?: number;
   stillToReceive?: number;
   evolution?: Point[];
+  dailyEvolution?: Point[];
 }) {
   const [hidden, setHidden] = useState(() => {
     try {
@@ -281,7 +329,7 @@ export function HomePanel({
           </div>
           {!hidden && (
             <div className="fp-chart-mobile">
-              <Chart data={evolution} formatCurrency={formatCurrency} />
+              <Chart data={evolution} daily={dailyEvolution} formatCurrency={formatCurrency} />
             </div>
           )}
           <div className="fp-month-fill">
@@ -317,9 +365,8 @@ export function HomePanel({
           <article className="fp-card fp-chart-desk">
             <div className="fp-card-head">
               <h2>Evolução</h2>
-              <span>Últimos 14 dias</span>
             </div>
-            <Chart data={evolution} formatCurrency={formatCurrency} />
+            <Chart data={evolution} daily={dailyEvolution} formatCurrency={formatCurrency} />
           </article>
         )}
       </div>
