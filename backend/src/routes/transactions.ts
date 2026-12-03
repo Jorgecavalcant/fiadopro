@@ -82,6 +82,13 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
       params.push(String(req.query.customer_id));
       where += ` AND t.customer_id = $${params.length}`;
     }
+    if (req.query.cursor_time !== undefined || req.query.cursor_id !== undefined) {
+      const cursorTime = z.string().datetime({ offset: true }).safeParse(req.query.cursor_time);
+      const cursorId = z.string().uuid().safeParse(req.query.cursor_id);
+      if (!cursorTime.success || !cursorId.success) return next(new ApiError(400, 'Cursor de lançamentos inválido.', 'VALIDATION_ERROR'));
+      params.push(cursorTime.data, cursorId.data);
+      where += ` AND (t.occurred_at, t.id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`;
+    }
     if (req.query.months !== undefined) {
       const months = Number(req.query.months);
       if (!Number.isInteger(months) || months < 1 || months > 120) {
@@ -100,7 +107,9 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
       where += ` AND t.occurred_at >= NOW() - ($${params.length}::int * INTERVAL '1 month')`;
     }
     const result = await query(
-      `SELECT t.*, COALESCE((SELECT json_agg(json_build_object('debtId', a.debt_id, 'amount', a.amount)) FROM payment_allocations a WHERE a.payment_id = t.id), '[]'::json) AS allocations FROM transactions t WHERE ${where} ORDER BY t.occurred_at DESC LIMIT 2000`,
+      `SELECT t.*, to_char(t.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_time,
+              COALESCE((SELECT json_agg(json_build_object('debtId', a.debt_id, 'amount', a.amount)) FROM payment_allocations a WHERE a.payment_id = t.id), '[]'::json) AS allocations
+         FROM transactions t WHERE ${where} ORDER BY t.occurred_at DESC, t.id DESC LIMIT 2001`,
       params,
     );
     const balances = await query(
@@ -111,7 +120,10 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
         GROUP BY c.id`,
       [req.user!.sub],
     );
-    res.json({ success: true, transactions: result.rows, total: result.rowCount, balances: balances.rows });
+    const rows = result.rows.slice(0, 2000);
+    const last = rows[rows.length - 1];
+    const next_cursor = result.rows.length > 2000 && last ? { time: last.cursor_time, id: last.id } : null;
+    res.json({ success: true, transactions: rows, total: rows.length, balances: balances.rows, next_cursor });
   } catch (err) {
     next(err);
   }

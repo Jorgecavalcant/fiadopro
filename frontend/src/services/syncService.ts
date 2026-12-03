@@ -148,6 +148,27 @@ const jsonFetch = async (
   }
 };
 
+async function readTransactionPages(
+  first: Record<string, unknown>,
+  mayContinue: () => boolean = () => true,
+): Promise<ServerTransaction[] | null> {
+  if (!Array.isArray(first.transactions)) return null;
+  const rows = [...first.transactions] as ServerTransaction[];
+  let cursor = first.next_cursor as { time?: unknown; id?: unknown } | null | undefined;
+  const seen = new Set<string>();
+  while (cursor) {
+    if (typeof cursor.time !== 'string' || typeof cursor.id !== 'string') return null;
+    const key = new URLSearchParams({ cursor_time: cursor.time, cursor_id: cursor.id }).toString();
+    if (seen.has(key)) return null;
+    seen.add(key);
+    const page = await jsonFetch(`/transactions?${key}`);
+    if (!mayContinue() || !page || !Array.isArray(page.transactions)) return null;
+    rows.push(...page.transactions as ServerTransaction[]);
+    cursor = page.next_cursor as typeof cursor;
+  }
+  return rows;
+}
+
 const toClientCustomer = (s: ServerCustomer, local?: Customer): Customer => ({
   ...(local ?? {}),
   id: s.id,
@@ -374,6 +395,9 @@ export async function bootstrapSync(
       cacheReset,
     };
   }
+  const serverRows = await readTransactionPages(transactionsData, mayContinue);
+  if (!mayContinue()) return cancelledResult();
+  if (!serverRows) return { customers: workingCustomers, transactions: workingTransactions, online: false, cacheReset };
 
   const localCustomerById = new Map(workingCustomers.map((c) => [c.id, c]));
   const localTransactionById = new Map(workingTransactions.map((t) => [t.id, t]));
@@ -387,7 +411,7 @@ export async function bootstrapSync(
   if (!cacheReset) {
     customers = customers.concat(workingCustomers.filter((c) => !serverCustomerIds.has(c.id)));
   }
-  const serverTransactions = (transactionsData.transactions as ServerTransaction[]).map((s) =>
+  const serverTransactions = serverRows.map((s) =>
     toClientTransaction(s, localTransactionById.get(s.id)),
   );
   const serverTransactionIds = new Set(serverTransactions.map((t) => t.id));
@@ -628,7 +652,8 @@ export async function pushLocalChanges(
       const message = result.code ? installmentRejectionMessages[result.code] : undefined;
       if (result.code && message) {
         const data = await jsonFetch('/transactions');
-        const serverTransactions = data?.transactions as ServerTransaction[] | undefined;
+        const serverTransactions = data ? await readTransactionPages(data, () => generation === syncGeneration) : null;
+        if (generation !== syncGeneration) return;
         const serverTransaction = serverTransactions?.find((item) => item.id === t.id);
         if (serverTransaction) {
           const restored = toClientTransaction(serverTransaction, t);
@@ -663,7 +688,8 @@ export async function pushLocalChanges(
         shadowTransactions.delete(id);
       } else if (result.code === 'DEBT_HAS_ALLOCATIONS') {
         const data = await jsonFetch('/transactions');
-        const row = (data?.transactions as ServerTransaction[] | undefined)?.find((item) => item.id === id);
+        const row = (data ? await readTransactionPages(data, () => generation === syncGeneration) : null)?.find((item) => item.id === id);
+        if (generation !== syncGeneration) return;
         if (row) {
           const restored = toClientTransaction(row);
           shadowTransactions.set(id, fingerprintTransaction(restored));

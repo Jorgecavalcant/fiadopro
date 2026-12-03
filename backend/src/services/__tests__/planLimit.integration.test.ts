@@ -288,6 +288,23 @@ describe('limite de plano no servidor', () => {
     expect(result.rows.map((row) => Number(row.amount))).toEqual([35]);
   });
 
+  it('pagina todo o histórico sem perder lançamentos com a mesma data', async () => {
+    const owner = await userOf();
+    const customer = randomUUID();
+    await query(`INSERT INTO customers (id,owner_user_id,name,phone) VALUES ($1,$2,'Cliente fictício','')`, [customer, owner]);
+    await query(`INSERT INTO transactions (id,customer_id,owner_user_id,created_by_user_id,type,status,amount,occurred_at)
+      SELECT gen_random_uuid(),$1,$2,$2,'DEBT','CONFIRMED',1,'2026-01-01T12:00:00.123456Z' FROM generate_series(1,2005)`, [customer, owner]);
+    const first = await fetch(`${baseUrl}/api/transactions`, { headers: cookie(owner) });
+    const body = await first.json() as { transactions: Array<{ id: string }>; next_cursor: { time: string; id: string } };
+    expect(body.transactions).toHaveLength(2000);
+    const params = new URLSearchParams({ cursor_time: body.next_cursor.time, cursor_id: body.next_cursor.id });
+    const second = await fetch(`${baseUrl}/api/transactions?${params}`, { headers: cookie(owner) });
+    const next = await second.json() as { transactions: Array<{ id: string }>; next_cursor: unknown };
+    expect(next.transactions).toHaveLength(5);
+    expect(new Set([...body.transactions, ...next.transactions].map((tx) => tx.id)).size).toBe(2005);
+    expect(next.next_cursor).toBeNull();
+  });
+
   it('o 21º cliente no Free é recusado', async () => {
     const userId = await userOf();
     for (let n = 0; n < 20; n += 1) {

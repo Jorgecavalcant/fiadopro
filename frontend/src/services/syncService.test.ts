@@ -90,6 +90,26 @@ beforeEach(() => {
 });
 
 describe('bootstrapSync', () => {
+  it('carrega todas as páginas de transações antes de montar o estado', async () => {
+    store.set(MIGRATED_FLAG, '1');
+    mockFetch.mockReturnValueOnce(ok({ success: true, user: { id: 'u1' } }))
+      .mockReturnValueOnce(ok({ success: true, customers: [serverCustomer] }))
+      .mockReturnValueOnce(ok({ success: true, transactions: [serverTx], next_cursor: { time: '2026-01-01T12:00:00.123456Z', id: serverTx.id } }))
+      .mockReturnValueOnce(ok({ success: true, transactions: [{ ...serverTx, id: 'cccccccc-0000-4000-8000-000000000002' }], next_cursor: null }));
+    const result = await bootstrapSync([], []);
+    expect(result.transactions).toHaveLength(2);
+    expect(String(mockFetch.mock.calls[3][0])).toContain('cursor_time=');
+  });
+  it('mantém cache local se uma página posterior falhar', async () => {
+    store.set(MIGRATED_FLAG, '1');
+    mockFetch.mockReturnValueOnce(ok({ success: true, user: { id: 'u1' } }))
+      .mockReturnValueOnce(ok({ success: true, customers: [serverCustomer] }))
+      .mockReturnValueOnce(ok({ success: true, transactions: [serverTx], next_cursor: { time: '2026-01-01T12:00:00.123456Z', id: serverTx.id } }))
+      .mockRejectedValueOnce(new Error('offline'));
+    const result = await bootstrapSync([localCustomer], [localTx]);
+    expect(result.online).toBe(false);
+    expect(result.transactions).toEqual([localTx]);
+  });
   it('cancela a migração local se o logout acontecer durante /auth/me', async () => {
     let resolveAuth: ((value: Response) => void) | undefined;
     let mayContinue = true;

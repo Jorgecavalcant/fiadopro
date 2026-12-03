@@ -58,6 +58,7 @@ describe('transactions — GET / (dono e contraparte vinculada)', () => {
       transactions: [{ id: 'tx-1' }],
       total: 1,
       balances: [{ customer_id: CUSTOMER_ID, balance: '50.00' }],
+      next_cursor: null,
     });
   });
 });

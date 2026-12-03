@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS payment_allocations (
   CHECK (payment_id <> debt_id)
 );
 CREATE INDEX IF NOT EXISTS payment_allocations_debt_id_idx ON payment_allocations(debt_id);
+CREATE INDEX IF NOT EXISTS transactions_owner_occurred_id_idx ON transactions(owner_user_id, occurred_at DESC, id DESC);
 
 -- Uma dívida não pode perder o saldo já reservado por pagamentos ativos.
 -- A trava também serializa alterações concorrentes com a criação de vínculos.

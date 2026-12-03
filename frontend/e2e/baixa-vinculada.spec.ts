@@ -13,18 +13,26 @@ for (const width of [390, 1440]) {
     const customer = { id: customerId, owner_user_id: owner, linked_user_id: null, is_active: true, name: 'Cliente Fictício', phone: '11999990000', email: null, pix_key: null, trusted: false, overpayment_strategy: 'RETURN', notes: [], score: null, created_at: today, balance: 180 };
     const debt = (id: string, amount: number, description: string) => ({ id, customer_id: customerId, owner_user_id: owner, created_by_user_id: owner, type: 'DEBT', status: 'CONFIRMED', amount, description, occurred_at: today, due_date: due, payment_method: null, attachment: null, installment_number: null, total_installments: null, installment_group_id: null, interest_rate: null, event_id: null, allocations: [] });
     const transactions: Array<Record<string, unknown>> = [debt(debtId, 100, 'Compra A'), debt(debt2Id, 80, 'Compra B')];
+    let authCalls = 0;
     await page.addInitScript(() => localStorage.setItem('fiado_pro_migrated_v1', '1'));
     await page.route('**/api/**', async (route) => {
       const url = new URL(route.request().url());
       const path = url.pathname;
       const method = route.request().method();
-      if (path.endsWith('/auth/me')) return route.fulfill({ json: { success: true, user: { id: owner, full_name: 'Pessoa Fictícia', email: 'teste@example.test', phone: '11999990000' } } });
+      if (path.endsWith('/auth/me')) {
+        authCalls += 1;
+        if (authCalls === 2) await new Promise((resolve) => setTimeout(resolve, 300));
+        return route.fulfill({ json: { success: true, user: { id: owner, full_name: 'Pessoa Fictícia', email: 'teste@example.test', phone: '11999990000' } } });
+      }
       if (path.endsWith('/status') && path.includes('/customers/')) {
         customer.is_active = route.request().postDataJSON().isActive;
         return route.fulfill({ json: { success: true, customer: { id: customerId, is_active: customer.is_active } } });
       }
       if (path.endsWith('/customers') && method === 'GET') return route.fulfill({ json: { success: true, customers: [customer] } });
-      if (path.endsWith('/transactions') && method === 'GET') return route.fulfill({ json: { success: true, transactions, balances: [{ customer_id: customerId, balance: customer.balance }] } });
+      if (path.endsWith('/transactions') && method === 'GET') {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        return route.fulfill({ json: { success: true, transactions, balances: [{ customer_id: customerId, balance: customer.balance }] } });
+      }
       if (path.endsWith('/transactions') && method === 'POST') {
         const body = route.request().postDataJSON();
         let left = Math.round(body.amount * 100);
@@ -43,6 +51,7 @@ for (const width of [390, 1440]) {
     });
     await page.goto('/app');
     await expect(page.getByRole('heading', { name: 'Olá, Pessoa' })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: /Me devem R\$ 180,00/ })).toBeVisible({ timeout: 20000 });
     const chart = page.locator(width === 390 ? '.fp-chart-mobile .fp-chart' : '.fp-chart-desk .fp-chart');
     await expect(chart).toBeVisible();
     await expect(chart.locator('svg')).toContainText('R$');

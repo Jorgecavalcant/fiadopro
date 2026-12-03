@@ -3514,6 +3514,11 @@ const App: React.FC = () => {
   const applySessionUser = useCallback(
     (next: User) => {
       clearLogoutIntent();
+      // Sessões duplicadas para a mesma pessoa não devem invalidar um pull em andamento.
+      if (eventsUserRef.current === next.id && !isStoredUserMismatch({ id: next.id, email: next.email })) {
+        setUser(next);
+        return;
+      }
       sessionVersionRef.current += 1;
       if (isStoredUserMismatch({ id: next.id, email: next.email })) {
         const previousUserId = readStoredUserIdentity()?.id;
