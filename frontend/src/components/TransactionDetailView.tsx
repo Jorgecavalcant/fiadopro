@@ -49,6 +49,7 @@ export default function TransactionDetailView({
   onEdit,
   onCancel,
   canCancel,
+  onReceive,
 }: {
   transaction: Transaction;
   customer: Customer | undefined;
@@ -58,6 +59,7 @@ export default function TransactionDetailView({
   onEdit: () => void;
   onCancel: () => Promise<void>;
   canCancel: boolean;
+  onReceive?: () => void;
 }) {
   const [history, setHistory] = useState<TransactionHistoryEvent[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -104,6 +106,7 @@ export default function TransactionDetailView({
             <span className={`fp-transaction-state ${state.tone}`}>{state.label}</span>
           </div>
           <p className="fp-transaction-amount">{formatCurrency(transaction.amount)}</p>
+          {onReceive && <button type="button" className="fp-btn fp-btn-primary" onClick={onReceive}>Registrar pagamento</button>}
           <dl className="fp-transaction-fields">
             <div>
               <dt>Descrição</dt>

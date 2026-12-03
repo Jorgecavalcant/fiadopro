@@ -8,9 +8,10 @@ export function remainingDebtCents(debt: Transaction, transactions: Transaction[
     const summary = summarizeInstallmentGroup(debts, customerTransactions);
     return Math.max(0, Math.round((summary.remainingByTransactionId.get(debt.id) ?? 0) * 100));
   }
-  const payments = transactions.filter((tx) => tx.type === 'PAYMENT' && tx.appliesToTransactionId === debt.id
+  const payments = transactions.filter((tx) => tx.customerId === debt.customerId && tx.type === 'PAYMENT'
     && (tx.status === 'CONFIRMED' || tx.status === 'PENDING') && !tx.deletedAt)
-    .reduce((sum, tx) => sum + Math.round(tx.amount * 100), 0);
+    .reduce((sum, tx) => sum + (tx.appliesToTransactionId === debt.id ? Math.round(tx.amount * 100) : 0)
+      + (tx.allocations ?? []).filter((a) => a.debtId === debt.id).reduce((n, a) => n + Math.round(a.amount * 100), 0), 0);
   return Math.max(0, Math.round(debt.amount * 100) - payments);
 }
 

@@ -1,4 +1,4 @@
-import { Search, UserMinus, UserPlus, Users } from 'lucide-react';
+import { Search, UserPlus, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { CustomerWithBalance } from '../types';
 import { getVisibleCustomers } from '../utils/customerList';
@@ -17,7 +17,6 @@ interface CustomersListViewProps {
   onNew: () => void;
   formatCurrency: (value: number) => string;
   planLimit: number;
-  onToggleActive: (customer: CustomerWithBalance) => void;
 }
 
 export default function CustomersListView({
@@ -29,7 +28,6 @@ export default function CustomersListView({
   onNew,
   formatCurrency,
   planLimit,
-  onToggleActive,
 }: CustomersListViewProps) {
   const [filter, setFilter] = useState<Filter>('all');
   const receivable = customers.reduce((sum, customer) => sum + Math.max(0, customer.rawBalance), 0);
@@ -103,8 +101,6 @@ export default function CustomersListView({
                 : customer.isCounterpart
                   ? 'Você deve'
                   : 'A devolver';
-            const statusLabel = customer.isActive === false ? 'Reativar' : 'Inativar';
-            const StatusIcon = customer.isActive === false ? UserPlus : UserMinus;
             return (
               <div key={customer.id} className="fp-customer-row-wrap">
                 <button type="button" className="fp-list-row" onClick={() => onOpen(customer.id)}>
@@ -126,17 +122,6 @@ export default function CustomersListView({
                     )}
                   </span>
                 </button>
-                {!customer.isCounterpart && (
-                  <button
-                    type="button"
-                    className="fp-customer-status-button"
-                    title={statusLabel}
-                    onClick={() => onToggleActive(customer)}
-                  >
-                    <StatusIcon size={17} strokeWidth={1.5} aria-hidden="true" />
-                    <span className="sr-only">{statusLabel}</span>
-                  </button>
-                )}
               </div>
             );
           })}

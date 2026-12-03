@@ -171,7 +171,7 @@ describe('início', () => {
     expect(text).toContain('Me devem');
     expect(text).toContain('Recebi');
     expect(text).toContain('Falta receber');
-    expect(text).toContain('Me devem e Recebi · últimos 14 dias');
+    expect(text).toContain('Me devem (vermelho) · Recebi (verde) · últimos 14 dias');
     expect(text).not.toContain('Lançado');
     expect(text).not.toContain('Fiado e Recebido');
     expect(text).not.toContain('Recebido sobre o lançado');

@@ -189,6 +189,8 @@ import { pastZeroPrompt } from './utils/launchBalance';
 import { captureTransactionFormData } from './utils/transactionForm';
 import { summarizeInstallmentGroup } from './utils/installments';
 
+const brlFormatter = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+
 function balanceBeforeEdit(rawBalance: number, edited: Transaction | null): number {
   if (!edited || edited.status !== 'CONFIRMED' || edited.deletedAt) return rawBalance;
   const cents = Math.round(rawBalance * 100);
@@ -2546,17 +2548,7 @@ const CustomerDetailView = ({
         (debt.status !== 'CONFIRMED' && debt.status !== 'PENDING') ||
         debt.deletedAt
       ) continue;
-      const directPaidCents = transactions
-        .filter(
-          (payment) =>
-            payment.customerId === selectedCustomer?.id &&
-            payment.type === 'PAYMENT' &&
-            (payment.status === 'CONFIRMED' || payment.status === 'PENDING') &&
-            !payment.deletedAt &&
-            payment.appliesToTransactionId === debt.id,
-        )
-        .reduce((sum, payment) => sum + Math.round(payment.amount * 100), 0);
-      if (directPaidCents >= Math.round(debt.amount * 100)) paid.add(debt.id);
+      if (remainingDebtCents(debt, transactions) === 0) paid.add(debt.id);
     }
     return paid;
   }, [installmentGroups, transactions, selectedCustomer?.id]);
@@ -2647,6 +2639,10 @@ const CustomerDetailView = ({
   };
 
   const handleDeleteTransaction = async (id: string) => {
+    if (transactions.some((payment: Transaction) => payment.type === 'PAYMENT' && ['CONFIRMED', 'PENDING'].includes(payment.status) && !payment.deletedAt && payment.allocations?.some((allocation) => allocation.debtId === id))) {
+      showToast('Este lançamento possui pagamentos vinculados ativos. Cancele os pagamentos antes de excluí-lo.');
+      return;
+    }
     if (await confirmDialog(t.confirmDelete, 'Excluir')) {
       setTransactions((prev: Transaction[]) => prev.filter((tx) => tx.id !== id));
     }
@@ -2669,9 +2665,6 @@ const CustomerDetailView = ({
             >
               <Share2 size={18} strokeWidth={1.5} />
             </button>
-            <button type="button" aria-label="Editar" onClick={() => setIsEditCustomerModalOpen()}>
-              <Edit3 size={18} strokeWidth={1.5} />
-            </button>
             {!selectedCustomer.linkedUserId && <button
               type="button"
               aria-label="Excluir"
@@ -2686,6 +2679,7 @@ const CustomerDetailView = ({
       />
       <CustomerIdentity
         name={selectedCustomer.name}
+        onOpenSettings={!selectedCustomer.isCounterpart ? setIsEditCustomerModalOpen : undefined}
         phone={selectedCustomer.phone}
         email={selectedCustomer.email}
         balanceText={selectedCustomer.rawBalance === 0
@@ -2706,7 +2700,11 @@ const CustomerDetailView = ({
             prev.map((c) => (c.id === selectedCustomer.id ? { ...c, trusted: !c.trusted } : c)),
           );
         } : undefined}
-      />
+      >
+        {!selectedCustomer.isCounterpart && selectedCustomer.isActive !== false && !selectedCustomer.counterpartClosed && selectedCustomer.rawBalance > 0 && (
+          <button type="button" className="fp-btn fp-btn-secondary fp-btn-block" onClick={() => { setTransactionType('PAYMENT'); setEditTransactionData(null); setIsTransactionModalOpen(true); }}>Registrar pagamento</button>
+        )}
+      </CustomerIdentity>
       {inviteOpen && !selectedCustomer.isCounterpart && (
         <CustomerInvitePanel customer={selectedCustomer} onClose={() => setInviteOpen(false)} />
       )}
@@ -3453,11 +3451,14 @@ const App: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
   const [isEditCustomerModalOpen, setIsEditCustomerModalOpen] = useState(false);
+  const [isCustomerSettingsOpen, setIsCustomerSettingsOpen] = useState(false);
   useEffect(() => {
     if (isCustomerModalOpen || isEditCustomerModalOpen) setRegistrationData((isEditCustomerModalOpen ? customers.find(c => c.id === selectedCustomerId)?.registrationData : undefined) ?? emptyRegistration());
   }, [isCustomerModalOpen, isEditCustomerModalOpen, selectedCustomerId]);
 
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
+  const [selectedDebtIds, setSelectedDebtIds] = useState<string[]>([]);
+  const [debtPaymentPrefill, setDebtPaymentPrefill] = useState<{ amount: number; description: string } | null>(null);
   const [dueDateInput, setDueDateInput] = useState('');
   const [isEventModalOpen, setIsEventModalOpen] = useState(false);
 
@@ -3513,6 +3514,11 @@ const App: React.FC = () => {
   const applySessionUser = useCallback(
     (next: User) => {
       clearLogoutIntent();
+      // Sessões duplicadas para a mesma pessoa não devem invalidar um pull em andamento.
+      if (eventsUserRef.current === next.id && !isStoredUserMismatch({ id: next.id, email: next.email })) {
+        setUser(next);
+        return;
+      }
       sessionVersionRef.current += 1;
       if (isStoredUserMismatch({ id: next.id, email: next.email })) {
         const previousUserId = readStoredUserIdentity()?.id;
@@ -3718,7 +3724,7 @@ const App: React.FC = () => {
         setTransactions((prev) =>
           prev.map((tx) => {
             const patch = patches.find((p) => p.id === tx.id);
-            return patch ? { ...tx, status: patch.status, ...(patch.synced ? { pixPendingSync: undefined } : {}) } : tx;
+            return patch ? { ...tx, status: patch.status, ...(patch.allocations ? { allocations: patch.allocations } : {}), ...(patch.synced ? { pixPendingSync: undefined, allocationPendingSync: undefined } : {}) } : tx;
           }),
         );
       },
@@ -3755,9 +3761,9 @@ const App: React.FC = () => {
       (notice) => {
         setTransactions((previous) =>
           notice.transaction
-            ? previous.map((transaction) =>
-                transaction.id === notice.id ? notice.transaction! : transaction,
-              )
+            ? previous.some((transaction) => transaction.id === notice.id)
+              ? previous.map((transaction) => transaction.id === notice.id ? notice.transaction! : transaction)
+              : [...previous, notice.transaction]
             : previous.filter((transaction) => transaction.id !== notice.id),
         );
         showToast(notice.message);
@@ -3809,8 +3815,7 @@ const App: React.FC = () => {
   };
 
   const formatCurrency = useCallback(
-    (val: number) =>
-      `R$ ${val.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+    (val: number) => brlFormatter.format(val).replace(/\u00a0/g, ' '),
     [],
   );
 
@@ -3869,11 +3874,8 @@ const App: React.FC = () => {
         await SplashScreen.hide();
       } catch {}
       try {
-        await StatusBar.setStyle({ style: Style.Light });
-        const statusBarColor = getComputedStyle(document.documentElement)
-          .getPropertyValue('--fp-canvas')
-          .trim();
-        await StatusBar.setBackgroundColor({ color: statusBarColor });
+        await StatusBar.setStyle({ style: Style.Dark });
+        await StatusBar.setBackgroundColor({ color: '#094d38' });
       } catch {}
       try {
         const status = await Network.getStatus();
@@ -3966,6 +3968,8 @@ const App: React.FC = () => {
       setDescriptionError('');
       setCurrentAmountValue(null);
       setDraftDescription('');
+      setSelectedDebtIds([]);
+      setDebtPaymentPrefill(null);
       return;
     }
     setAmountError('');
@@ -3984,10 +3988,22 @@ const App: React.FC = () => {
       setDueDateInput('');
       return;
     }
+    if (debtPaymentPrefill) {
+      setCurrentAmountValue(debtPaymentPrefill.amount);
+      setDraftDescription(debtPaymentPrefill.description);
+      setDueDateInput('');
+      return;
+    }
     setCurrentAmountValue(null);
     setDraftDescription('');
     setDueDateInput('');
-  }, [isTransactionModalOpen, editTransactionData, installmentPreFill]);
+  }, [isTransactionModalOpen, editTransactionData, installmentPreFill, debtPaymentPrefill]);
+
+  const openRelatedDebts = useMemo(() => !isTransactionModalOpen || transactionType !== 'PAYMENT' || installmentPreFill ? [] : transactions
+    .filter((tx) => tx.customerId === selectedCustomerId && tx.type === 'DEBT' && ['CONFIRMED', 'PENDING'].includes(tx.status) && !tx.deletedAt)
+    .map((tx) => ({ tx, cents: remainingDebtCents(tx, transactions) }))
+    .filter((item) => item.cents > 0)
+    .sort((a, b) => (a.tx.dueDate ?? Infinity) - (b.tx.dueDate ?? Infinity) || a.tx.timestamp - b.tx.timestamp || a.tx.id.localeCompare(b.tx.id)), [transactions, selectedCustomerId, isTransactionModalOpen, transactionType, installmentPreFill]);
 
   const customersWithBalance: CustomerWithBalance[] = useMemo(() => {
     const rows = customers.map((c) => {
@@ -3998,7 +4014,8 @@ const App: React.FC = () => {
           !tData.deletedAt,
       );
       // DEBT e REFUND aumentam. PAYMENT e ABATIMENTO diminuem.
-      const rawBalance = c.serverBalance ?? computeRawBalance(customerTransactions);
+      const pendingLinkedCents = customerTransactions.filter((tx) => tx.type === 'PAYMENT' && tx.allocationPendingSync).reduce((sum, tx) => sum + Math.round(tx.amount * 100), 0);
+      const rawBalance = c.serverBalance === undefined ? computeRawBalance(customerTransactions) : (Math.round(c.serverBalance * 100) - pendingLinkedCents) / 100;
 
       const lastActivity =
         customerTransactions.length > 0
@@ -4481,6 +4498,13 @@ const App: React.FC = () => {
           setCurrentAmountValue(null);
         } else {
           const newId = generateId();
+          let remainingPaymentCents = Math.round(amount * 100);
+          const allocations = openRelatedDebts.filter(({ tx }) => selectedDebtIds.includes(tx.id))
+            .flatMap(({ tx, cents }) => {
+              const allocated = Math.min(remainingPaymentCents, cents);
+              remainingPaymentCents -= allocated;
+              return allocated > 0 ? [{ debtId: tx.id, amount: allocated / 100 }] : [];
+            });
           setTransactions((prev) => [
             ...prev,
             {
@@ -4495,6 +4519,7 @@ const App: React.FC = () => {
               dueDate: brDateInputToTimestamp(dueDate),
               status: 'CONFIRMED',
               eventId: eventId || undefined,
+              ...(selectedDebtIds.length ? { selectedDebtIds, allocations, allocationPendingSync: true } : {}),
               ...(creditConfirmed ? { creditConfirmed: true } : {}),
               ...(attachment ? { attachment } : {}),
               ...(installmentPreFill
@@ -5046,6 +5071,16 @@ const App: React.FC = () => {
               customer={customers.find((item) => item.id === selectedTransaction.customerId)}
               user={user}
               formatCurrency={formatCurrency}
+              onReceive={selectedTransaction.type === 'DEBT' && selectedTransaction.ownerUserId === user?.id && customers.find((item) => item.id === selectedTransaction.customerId)?.isActive !== false && remainingDebtCents(selectedTransaction, transactions) > 0 ? () => {
+                setSelectedCustomerId(selectedTransaction.customerId);
+                setSelectedDebtIds([selectedTransaction.id]);
+                setDebtPaymentPrefill({ amount: remainingDebtCents(selectedTransaction, transactions) / 100, description: `Pagamento referente à baixa do lançamento ${selectedTransaction.description || selectedTransaction.id}` });
+                setTransactionType('PAYMENT');
+                setEditTransactionData(null);
+                pendingQuickTransactionOpen.current = true;
+                setIsTransactionModalOpen(true);
+                setActiveView(AppView.CUSTOMER_DETAIL);
+              } : undefined}
               onBack={() => setActiveView(AppView.CUSTOMER_DETAIL)}
               onEdit={() => {
                 setEditTransactionData(selectedTransaction);
@@ -5131,16 +5166,6 @@ const App: React.FC = () => {
               onNew={() => setIsCustomerModalOpen(true)}
               formatCurrency={formatCurrency}
               planLimit={plan.maxCustomers}
-              onToggleActive={async (customer) => {
-                const isActive = customer.isActive === false;
-                const result = await updateCustomerActiveStatus(customer.id, isActive);
-                if (result.error) {
-                  showToast(result.error);
-                  return;
-                }
-                setCustomers((previous) => previous.map((item) => item.id === customer.id ? { ...item, isActive } : item));
-                showToast(isActive ? 'Cliente reativado.' : 'Cliente inativado. O histórico foi preservado.');
-              }}
             />
           )}
           {(activeView === AppView.CUSTOMER_DETAIL || (isTransactionModalOpen && pendingQuickTransactionOpen.current)) && (
@@ -5173,7 +5198,7 @@ const App: React.FC = () => {
                 setCustomers((prev) => prev.filter((c) => c.id !== id));
                 setActiveView(AppView.CUSTOMERS);
               }}
-              setIsEditCustomerModalOpen={() => setIsEditCustomerModalOpen(true)}
+              setIsEditCustomerModalOpen={() => setIsCustomerSettingsOpen(true)}
               setCustomers={setCustomers}
               formatCurrency={formatCurrency}
               language={language}
@@ -5504,6 +5529,24 @@ const App: React.FC = () => {
               setQuickAddStep(1);
             }}
           />
+        )}
+
+        {isCustomerSettingsOpen && selectedCustomer && !selectedCustomer.isCounterpart && (
+          <BottomSheet title="Dados e configurações" subtitle={selectedCustomer.name} onClose={() => setIsCustomerSettingsOpen(false)}>
+            <div className="fp-registration-stack">
+              <p>Telefone: {selectedCustomer.phone ? formatPhoneDisplay(selectedCustomer.phone) : 'Não informado'}</p>
+              <p>E-mail: {selectedCustomer.email || 'Não informado'}</p>
+              <button type="button" className="fp-btn fp-btn-primary fp-btn-block" onClick={() => { setIsCustomerSettingsOpen(false); setIsEditCustomerModalOpen(true); }}>Editar dados cadastrais</button>
+              <button type="button" className="fp-btn fp-btn-secondary fp-btn-block" onClick={async () => {
+                const isActive = selectedCustomer.isActive === false;
+                if (!(await confirmDialog(`${isActive ? 'Reativar' : 'Inativar'} ${selectedCustomer.name}?`, isActive ? 'Reativar' : 'Inativar'))) return;
+                const result = await updateCustomerActiveStatus(selectedCustomer.id, isActive);
+                if (result.error) { showToast(result.error); return; }
+                setCustomers((previous) => previous.map((item) => item.id === selectedCustomer.id ? { ...item, isActive } : item));
+                showToast(isActive ? 'Cliente reativado.' : 'Cliente inativado. O histórico foi preservado.');
+              }}>{selectedCustomer.isActive === false ? 'Reativar cliente' : 'Inativar cliente'}</button>
+            </div>
+          </BottomSheet>
         )}
 
         {isNotesModalOpen && selectedCustomer && (
@@ -5905,6 +5948,19 @@ const App: React.FC = () => {
                     </div>
                     <div className="fp-form-card">
                       <h2>{transactionType === 'DEBT' ? 'Vencimento e evento' : 'Evento e pagamento'}</h2>
+                      {transactionType === 'PAYMENT' && !editTransactionData && !installmentPreFill && selectedCustomer?.isActive !== false && (
+                        <fieldset>
+                          <legend className="fp-label">Lançamentos relacionados</legend>
+                          <p className="fp-view-lead">Selecionar é opcional. O valor será distribuído entre os escolhidos, começando pelo vencimento mais antigo.</p>
+                          {openRelatedDebts.length === 0 && <p>Nenhum lançamento em aberto.</p>}
+                          {openRelatedDebts.map(({ tx, cents }) => (
+                              <label key={tx.id} className="flex items-start gap-3 py-2">
+                                <input type="checkbox" checked={selectedDebtIds.includes(tx.id)} onChange={(event) => setSelectedDebtIds((previous) => event.target.checked ? [...previous, tx.id] : previous.filter((id) => id !== tx.id))} />
+                                <span>{tx.description || 'Lançamento'} · {formatBrDate(tx.timestamp)} · Vencimento: {tx.dueDate ? formatBrDate(tx.dueDate) : 'sem vencimento'} · Em aberto: {formatCurrency(cents / 100)}</span>
+                              </label>
+                            ))}
+                        </fieldset>
+                      )}
                       <label className="fp-label">
                         {t.relatedEvent}
                       </label>

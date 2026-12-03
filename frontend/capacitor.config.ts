@@ -16,7 +16,7 @@ const config: CapacitorConfig = {
     },
     StatusBar: {
       style: 'DARK' as any,
-      backgroundColor: '#553C9A',
+      backgroundColor: '#094d38',
     },
     Keyboard: {
       resize: 'body' as any,

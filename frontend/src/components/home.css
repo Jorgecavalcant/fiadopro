@@ -198,7 +198,7 @@
 
 .fp-home .fp-legend { font-size: 13px; }
 .fp-home .fp-chart-mobile { margin-top: 16px; }
-.fp-home .fp-chart-mobile .fp-chart { height: 90px; }
+.fp-home .fp-chart { height: 372px; min-height: 372px; }
 
 @media (hover: hover) and (pointer: fine) {
   .fp-home .fp-quick:hover .fp-quick-pill { filter: brightness(.92); }

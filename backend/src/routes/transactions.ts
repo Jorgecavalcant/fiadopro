@@ -8,6 +8,7 @@ import { getUserPlan, maxReportMonths } from '../services/plans.js';
 import { reportMonthsAllowed } from '../services/planLimits.js';
 import { confirmedBalanceExpr, paymentLeavesCredit } from '../domain/balance.js';
 import { loadInstallmentPaymentState } from '../domain/transactionReferences.js';
+import { allocateSelectedDebts } from '../domain/paymentAllocation.js';
 
 export { paymentLeavesCredit };
 
@@ -54,6 +55,7 @@ export const TransactionSchema = z.object({
   // Referência opcional a um lançamento específico (ex.: pagamento contra
   // uma dívida pontual). Ausente = pagamento avulso contra o saldo total.
   applies_to_transaction_id: z.string().uuid().optional().nullable(),
+  selected_debt_ids: z.array(z.string().uuid()).max(500).optional(),
 });
 
 const toDate = (v: number | string | null | undefined): Date | null => {
@@ -80,6 +82,13 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
       params.push(String(req.query.customer_id));
       where += ` AND t.customer_id = $${params.length}`;
     }
+    if (req.query.cursor_time !== undefined || req.query.cursor_id !== undefined) {
+      const cursorTime = z.string().datetime({ offset: true }).safeParse(req.query.cursor_time);
+      const cursorId = z.string().uuid().safeParse(req.query.cursor_id);
+      if (!cursorTime.success || !cursorId.success) return next(new ApiError(400, 'Cursor de lançamentos inválido.', 'VALIDATION_ERROR'));
+      params.push(cursorTime.data, cursorId.data);
+      where += ` AND (t.occurred_at, t.id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`;
+    }
     if (req.query.months !== undefined) {
       const months = Number(req.query.months);
       if (!Number.isInteger(months) || months < 1 || months > 120) {
@@ -98,7 +107,9 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
       where += ` AND t.occurred_at >= NOW() - ($${params.length}::int * INTERVAL '1 month')`;
     }
     const result = await query(
-      `SELECT t.* FROM transactions t WHERE ${where} ORDER BY t.occurred_at DESC LIMIT 2000`,
+      `SELECT t.*, to_char(t.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_time,
+              COALESCE((SELECT json_agg(json_build_object('debtId', a.debt_id, 'amount', a.amount)) FROM payment_allocations a WHERE a.payment_id = t.id), '[]'::json) AS allocations
+         FROM transactions t WHERE ${where} ORDER BY t.occurred_at DESC, t.id DESC LIMIT 2001`,
       params,
     );
     const balances = await query(
@@ -109,7 +120,10 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
         GROUP BY c.id`,
       [req.user!.sub],
     );
-    res.json({ success: true, transactions: result.rows, total: result.rowCount, balances: balances.rows });
+    const rows = result.rows.slice(0, 2000);
+    const last = rows[rows.length - 1];
+    const next_cursor = result.rows.length > 2000 && last ? { time: last.cursor_time, id: last.id } : null;
+    res.json({ success: true, transactions: rows, total: rows.length, balances: balances.rows, next_cursor });
   } catch (err) {
     next(err);
   }
@@ -126,6 +140,13 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
   let transactionOpen = false;
   try {
     const body = TransactionSchema.parse(req.body);
+    const selectedIds = body.selected_debt_ids ?? [];
+    if (selectedIds.length && (Math.round(body.amount * 100) < 1 || Math.abs(body.amount * 100 - Math.round(body.amount * 100)) > 1e-7)) {
+      return next(new ApiError(400, 'Informe um valor válido em centavos.', 'VALIDATION_ERROR'));
+    }
+    if (selectedIds.length && (body.type !== 'PAYMENT' || body.applies_to_transaction_id || body.installment_group_id)) {
+      return next(new ApiError(400, 'Referência de pagamento inválida.', 'INVALID_REFERENCE'));
+    }
     if (body.applies_to_transaction_id && body.type !== 'PAYMENT') {
       return next(new ApiError(400, 'A referência da parcela só pode ser usada em um pagamento.', 'INVALID_REFERENCE'));
     }
@@ -178,7 +199,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
       );
     }
     const hasInstallmentReference = body.type === 'PAYMENT' &&
-      Boolean(body.applies_to_transaction_id || body.installment_group_id);
+      Boolean(body.applies_to_transaction_id || body.installment_group_id || selectedIds.length);
     if (hasInstallmentReference) {
       client = await getClient();
       await client.query('BEGIN');
@@ -186,6 +207,26 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
     }
     const runQuery = (sql: string, params?: unknown[]) =>
       client ? client.query(sql, params) : query(sql, params);
+
+    if (hasInstallmentReference) {
+      await runQuery('SELECT id FROM customers WHERE id = $1 FOR UPDATE', [body.customer_id]);
+    }
+    if (body.id && selectedIds.length) {
+      const existing = await runQuery('SELECT * FROM transactions WHERE id = $1 AND customer_id = $2', [body.id, body.customer_id]);
+      const row = existing.rows[0];
+      if (row) {
+        const same = row.type === 'PAYMENT' && Math.round(Number(row.amount) * 100) === Math.round(body.amount * 100)
+          && JSON.stringify([...(row.selected_debt_ids ?? [])].sort()) === JSON.stringify([...selectedIds].sort());
+        if (!same) return next(new ApiError(409, 'ID de lançamento já usado.', 'ALREADY_EXISTS'));
+        const linked = await runQuery('SELECT debt_id AS "debtId", amount FROM payment_allocations WHERE payment_id = $1', [row.id]);
+        const balance = await runQuery(`SELECT ${confirmedBalanceExpr()} AS balance FROM transactions WHERE customer_id = $1`, [body.customer_id]);
+        await client!.query('COMMIT'); transactionOpen = false;
+        return res.status(200).json({ success: true, balance: balance.rows[0]?.balance, transaction: { ...row, allocations: linked.rows } });
+      }
+    }
+    const allocations = selectedIds.length
+      ? await allocateSelectedDebts((sql, params) => runQuery(sql, params), body.customer_id, c.owner_user_id, selectedIds, body.amount)
+      : [];
 
     if (body.applies_to_transaction_id || (body.type === 'PAYMENT' && body.installment_group_id)) {
       const state = await loadInstallmentPaymentState(
@@ -274,9 +315,9 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
        INSERT INTO transactions (id, customer_id, owner_user_id, created_by_user_id, type, status, amount, description,
                                  occurred_at, due_date, payment_method, attachment,
                                  installment_number, total_installments, installment_group_id, interest_rate,
-                                 applies_to_transaction_id, event_id)
+                                 applies_to_transaction_id, event_id, selected_debt_ids)
        VALUES (COALESCE($1::uuid, uuid_generate_v4()), $2, $3, $4, $5, $6, $7, $8,
-               COALESCE($9, NOW()), $10, $11, $12::jsonb, $13, $14, $15, $16, $17, $18)
+               COALESCE($9, NOW()), $10, $11, $12::jsonb, $13, $14, $15, $16, $17, $18, $20::uuid[])
        ON CONFLICT (id) DO NOTHING
        RETURNING ${TX_COLUMNS}
       ), logged AS (
@@ -305,6 +346,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
         body.applies_to_transaction_id ?? null,
         body.event_id ?? null,
         req.user!.sub,
+        selectedIds.length ? selectedIds : null,
       ],
     );
     if (!result.rows[0]) {
@@ -329,11 +371,15 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
       }
       return next(new ApiError(409, 'Lançamento já existe', 'ALREADY_EXISTS'));
     }
+    for (const allocation of allocations) {
+      await runQuery('INSERT INTO payment_allocations (payment_id, debt_id, amount) VALUES ($1, $2, $3)', [result.rows[0].id, allocation.debtId, allocation.amount]);
+    }
+    const updatedBalance = selectedIds.length ? await runQuery(`SELECT ${confirmedBalanceExpr()} AS balance FROM transactions WHERE customer_id = $1`, [body.customer_id]) : null;
     if (transactionOpen && client) {
       await client.query('COMMIT');
       transactionOpen = false;
     }
-    res.status(201).json({ success: true, transaction: result.rows[0] });
+    res.status(201).json({ success: true, ...(updatedBalance ? { balance: updatedBalance.rows[0]?.balance } : {}), transaction: { ...result.rows[0], selected_debt_ids: selectedIds, allocations } });
   } catch (err) {
     if (transactionOpen && client) await client.query('ROLLBACK').catch(() => undefined);
     transactionOpen = false;
@@ -350,7 +396,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
 router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const parsed = TransactionSchema.partial()
-      .omit({ id: true, customer_id: true, isInstallmentSettlement: true })
+      .omit({ id: true, customer_id: true, isInstallmentSettlement: true, selected_debt_ids: true })
       .parse(req.body);
     const confirmCredit = parsed.confirmCredit === true;
     const body = { ...parsed };
@@ -361,16 +407,19 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
 
     const own = await query(
       `SELECT t.id, t.type, t.amount, t.customer_id, t.status, t.installment_group_id,
-              t.applies_to_transaction_id, c.linked_user_id
+              t.applies_to_transaction_id, t.selected_debt_ids, c.linked_user_id
          FROM transactions t
         JOIN customers c ON c.id = t.customer_id
        WHERE t.id = $1 AND t.owner_user_id = $2 AND t.deleted_at IS NULL`,
       [req.params.id, req.user!.sub],
     );
     if (!own.rows[0]) return next(new ApiError(404, 'Lançamento não encontrado', 'NOT_FOUND'));
+    if (own.rows[0].status === 'REJECTED' && own.rows[0].selected_debt_ids?.length) {
+      return next(new ApiError(409, 'Registre outro pagamento para selecionar novamente os lançamentos em aberto.', 'INSTALLMENT_PAYMENT_IMMUTABLE'));
+    }
 
     const hasInstallmentReference = Boolean(
-      own.rows[0].installment_group_id || own.rows[0].applies_to_transaction_id,
+      own.rows[0].installment_group_id || own.rows[0].applies_to_transaction_id || own.rows[0].selected_debt_ids?.length,
     );
     const referenceChanged =
       (body.installment_group_id !== undefined &&
@@ -492,6 +541,8 @@ function decision(action: 'APPROVED' | 'REJECTED', newStatus: 'CONFIRMED' | 'REJ
 // POST /api/transactions/:id/resend — só quem criou de fato; REJECTED volta para PENDING
 router.post('/:id/resend', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
+    const selected = await query(`SELECT id FROM transactions WHERE id = $1 AND created_by_user_id = $2 AND status = 'REJECTED' AND cardinality(selected_debt_ids) > 0 AND deleted_at IS NULL`, [req.params.id, req.user!.sub]);
+    if (selected.rows.length) return next(new ApiError(409, 'Registre outro pagamento para selecionar novamente os lançamentos em aberto.', 'INSTALLMENT_PAYMENT_IMMUTABLE'));
     const result = await query(
       `WITH changed AS (
          UPDATE transactions SET status = 'PENDING'

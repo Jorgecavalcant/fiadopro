@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import CustomersListView from './CustomersListView';
 import type { CustomerWithBalance } from '../types';
 
@@ -15,18 +15,15 @@ afterEach(() => {
 });
 
 describe('CustomersListView status', () => {
-  it('indicates inactive customers and offers reactivation', async () => {
+  it('indicates inactive customers without offering reactivation in the list', async () => {
     const customer = { id: 'inactive', name: 'Cliente Pausado', phone: '', createdAt: Date.now(), isActive: false, balance: 0, rawBalance: 0, lastActivity: 0, isOverdue: false } as CustomerWithBalance;
-    const onToggleActive = vi.fn();
     const host = document.createElement('div');
     document.body.appendChild(host);
     root = createRoot(host);
-    await act(async () => root?.render(<CustomersListView customers={[customer]} search="" onSearch={() => undefined} onOpen={() => undefined} onNew={() => undefined} formatCurrency={() => 'R$ 0,00'} planLimit={20} onToggleActive={onToggleActive} />));
+    await act(async () => root?.render(<CustomersListView customers={[customer]} search="" onSearch={() => undefined} onOpen={() => undefined} onNew={() => undefined} formatCurrency={() => 'R$ 0,00'} planLimit={20} />));
 
     expect(document.body.textContent).toContain('Inativo');
     const action = [...document.querySelectorAll('button')].find((button) => button.textContent === 'Reativar');
-    expect(action).toBeDefined();
-    await act(async () => action?.click());
-    expect(onToggleActive).toHaveBeenCalledWith(customer);
+    expect(action).toBeUndefined();
   });
 });
