@@ -40,7 +40,7 @@ export default {
         ice:    { 100: 'var(--fp-brand-soft)' },
         mist:   { 50: 'var(--fp-canvas)' },
         line:   { 200: 'var(--fp-divider)' },
-        slate:  { 500: '#65759D' },
+        slate:  { 400: '#5C5C5C', 500: '#65759D' },
         danger: {
           50:  '#F8E8E6',
           100: '#F8E8E6',

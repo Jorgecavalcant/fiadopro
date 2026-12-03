@@ -105,6 +105,7 @@ const Layout = ({
     activeView === AppView.EVENT_DETAIL;
   const hasHeading =
     activeView === AppView.DASHBOARD ||
+    activeView === AppView.SUBSCRIPTIONS ||
     activeView === AppView.CUSTOMERS ||
     activeView === AppView.STATEMENT ||
     activeView === AppView.SPLIT_BILL ||
@@ -170,7 +171,7 @@ const Layout = ({
             />
           </div>
         )}
-        <main className={isRegistration ? 'fp-registration-main' : 'fp-scroll'} ref={scrollRef}>
+        <main className={isRegistration ? 'fp-registration-main' : 'fp-scroll'} ref={scrollRef} tabIndex={0}>
           <div className="fp-content">
             {!hasHeading && !isRegistration && <h1 className="fp-view-title">{title}</h1>}
             {children}

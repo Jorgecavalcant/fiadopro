@@ -85,6 +85,7 @@ import { skipFullscreenThisSession } from './components/HomeAds';
 import { CustomerIdentity } from './components/CustomerIdentity';
 import CustomerInvitePanel from './components/CustomerInvitePanel';
 import { EmptyState } from './components/ui/EmptyState';
+import { useDialogFocus } from './hooks/useDialogFocus';
 import { PageHeader } from './components/ui/PageHeader';
 import { IconCircle } from './components/ui/IconCircle';
 import { BalanceSummary } from './components/ui/BalanceSummary';
@@ -1172,6 +1173,9 @@ const EventDetailView = ({
 }: any) => {
   const [isScanning, setIsScanning] = useState(false);
   const [invoiceReview, dispatchInvoiceReview] = useReducer(invoiceReviewReducer, initialInvoiceReviewState);
+  const invoiceDialogRef = useRef<HTMLDivElement>(null);
+  const invoiceTriggerRef = useRef<HTMLElement | null>(null);
+  useDialogFocus(invoiceDialogRef, () => dispatchInvoiceReview({ type: 'dismiss' }), invoiceReview.isOpen, undefined, invoiceTriggerRef);
   const invoicePreview = invoiceReview.items;
   const [invoiceError, setInvoiceError] = useState<string | null>(null);
   const [confirmEventDelete, setConfirmEventDelete] = useState(false);
@@ -1677,10 +1681,10 @@ const EventDetailView = ({
                   />
                 </label>
                 {invoiceError && <p role="alert" className="w-full text-sm text-red-700 bg-red-50 rounded-xl p-3">{invoiceError}</p>}
-                {invoicePreview.length > 0 && !invoiceReview.isOpen && <button type="button" className="fp-btn fp-btn-secondary min-h-11" onClick={() => dispatchInvoiceReview({ type: 'open', items: invoicePreview })}>{t.continueInvoiceReview} ({invoicePreview.length})</button>}
-                {invoiceReview.isOpen && invoicePreview.length > 0 && <div role="dialog" aria-modal="true" aria-label="Revisar itens da nota fiscal" className="fixed inset-0 z-[100] bg-black/50 p-4 flex items-center justify-center" onClick={() => dispatchInvoiceReview({ type: 'dismiss' })}>
+                {invoicePreview.length > 0 && !invoiceReview.isOpen && <button type="button" className="fp-btn fp-btn-secondary min-h-11" onClick={(event) => { invoiceTriggerRef.current = event.currentTarget; dispatchInvoiceReview({ type: 'open', items: invoicePreview }); }}>{t.continueInvoiceReview} ({invoicePreview.length})</button>}
+                {invoiceReview.isOpen && invoicePreview.length > 0 && <div ref={invoiceDialogRef} role="dialog" aria-modal="true" aria-labelledby="invoice-review-title" tabIndex={-1} className="fixed inset-0 z-[100] bg-black/50 p-4 flex items-center justify-center" onClick={() => dispatchInvoiceReview({ type: 'dismiss' })}>
                   <div className="bg-white rounded-2xl p-5 w-full max-w-xl max-h-[85vh] overflow-auto" onClick={(event) => event.stopPropagation()}>
-                    <h3 className="text-lg font-bold mb-1">Revise os itens da nota</h3><p className="text-sm text-slate-600 mb-4">Edite nome e valor antes de adicionar ao evento.</p>
+                    <h3 id="invoice-review-title" className="text-lg font-bold mb-1">Revise os itens da nota</h3><p className="text-sm text-slate-600 mb-4">Edite nome e valor antes de adicionar ao evento.</p>
                     <div className="space-y-3">{invoicePreview.map((item, index) => <div key={index} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <input aria-label={`Nome do item ${index + 1}`} value={item.name} onChange={(event) => updateInvoiceItem(index, { name: event.target.value })} className="border rounded-lg px-3 py-2 min-w-0" />
                       <input aria-label={`Valor do item ${index + 1}`} inputMode="decimal" value={item.price.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} onChange={(event) => { const digits = event.target.value.replace(/\D/g, ''); updateInvoiceItem(index, { price: Number(digits) / 100 }); }} className="border rounded-lg px-3 py-2 min-w-0" />
@@ -3011,7 +3015,7 @@ const CustomerDetailView = ({
                     event.currentTarget.focus({ preventScroll: true });
                     setIsNotesModalOpen(true);
                   }}
-                  className="p-2 bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 transition-all"
+                  aria-label="Ver histórico de notas" className="min-h-[44px] min-w-[44px] p-2 bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 transition-all"
                 >
                   <History className="w-4 h-4" />
                 </button>
@@ -3029,7 +3033,8 @@ const CustomerDetailView = ({
                   <button
                     onClick={handleAddNote}
                     disabled={!noteText.trim()}
-                    className="absolute bottom-3 right-3 p-2 bg-slate-900 text-white rounded-xl disabled:opacity-50 transition-all"
+                    aria-label="Adicionar nota"
+                    className="absolute bottom-3 right-3 min-h-[44px] min-w-[44px] p-2 bg-slate-900 text-white rounded-xl disabled:opacity-50 transition-all"
                   >
                     <Plus className="w-4 h-4" />
                   </button>

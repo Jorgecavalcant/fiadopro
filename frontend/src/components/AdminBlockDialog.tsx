@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { BLOCK_REASON_LABEL } from './adminLabels';
+import FullScreenModal from './FullScreenModal';
 
 const NOTE_MIN = 8;
 
@@ -8,19 +9,19 @@ export const AdminBlockDialog: React.FC<{
   blocking: boolean;
   saving: boolean;
   onClose: () => void;
+  returnFocusRef: React.RefObject<HTMLElement>;
   onConfirm: (input: { reason: string; note: string }) => void;
-}> = ({ userName, blocking, saving, onClose, onConfirm }) => {
+}> = ({ userName, blocking, saving, onClose, onConfirm, returnFocusRef }) => {
   const [reason, setReason] = useState('fraude');
   const [note, setNote] = useState('');
   const noteRequired = !blocking || reason === 'judicial' || reason === 'outro';
   const noteOk = !noteRequired || note.trim().length >= NOTE_MIN;
 
   return (
-    <div className="fp-overlay flex items-center justify-center p-4" onClick={onClose}>
+    <FullScreenModal onClose={onClose} returnFocusRef={returnFocusRef}>
+    <div className="fp-overlay flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="block-dialog-title" onClick={onClose}>
       <div
         className="fp-modal box-border w-full max-w-md p-6 sm:p-8"
-        role="dialog"
-        aria-labelledby="block-dialog-title"
         onClick={(event) => event.stopPropagation()}
       >
         <h3 id="block-dialog-title" className="text-lg font-semibold text-slate-900 mb-2">
@@ -44,7 +45,7 @@ export const AdminBlockDialog: React.FC<{
                 id="block-reason"
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
-                className="fp-input"
+                className="fp-input min-h-[44px]"
               >
                 {Object.entries(BLOCK_REASON_LABEL).map(([value, label]) => (
                   <option key={value} value={value}>{label}</option>
@@ -76,5 +77,6 @@ export const AdminBlockDialog: React.FC<{
         </form>
       </div>
     </div>
+    </FullScreenModal>
   );
 };

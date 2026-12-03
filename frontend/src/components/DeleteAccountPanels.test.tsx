@@ -142,7 +142,7 @@ describe('exclusão de conta', () => {
     clickText('Excluir agora');
     typeIn('Digite EXCLUIR', 'EXCLUIR');
 
-    const dialog = document.querySelector('[aria-label="Excluir conta agora"]');
+    const dialog = document.querySelector('[aria-labelledby="delete-account-now-title"]');
     const confirmButton = Array.from(dialog?.querySelectorAll('button') ?? []).find((button) =>
       (button.textContent ?? '').trim() === 'Excluir agora',
     );

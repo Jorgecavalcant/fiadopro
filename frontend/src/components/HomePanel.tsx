@@ -55,6 +55,7 @@ function Chart({
       {data.length > 0 ? (
         <div
           className="fp-chart"
+          role="region"
           aria-label="Evolução semanal dos lançamentos e recebimentos"
           onPointerDownCapture={(event) => setTooltipTrigger(event.pointerType === 'mouse' ? 'hover' : 'click')}
           onPointerMoveCapture={(event) => {
@@ -279,7 +280,7 @@ export function HomePanel({
           <article className="fp-attention">
             <div className="fp-card-head">
               <h2>Precisa da sua atenção</h2>
-              <button type="button" className="min-h-11 px-2" onClick={onSeeAll}>
+              <button type="button" className="min-h-[44px] px-2" onClick={onSeeAll}>
                 Ver tudo
               </button>
             </div>
@@ -313,7 +314,7 @@ export function HomePanel({
               <span className="fp-only-desk">Resumo de </span>
               {monthLabel}
             </h2>
-            <button type="button" className="min-h-11 px-2" onClick={onStatement}>
+            <button type="button" className="min-h-[44px] px-2" onClick={onStatement}>
               Ver extrato
             </button>
           </div>
