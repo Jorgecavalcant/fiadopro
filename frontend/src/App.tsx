@@ -3869,11 +3869,8 @@ const App: React.FC = () => {
         await SplashScreen.hide();
       } catch {}
       try {
-        await StatusBar.setStyle({ style: Style.Light });
-        const statusBarColor = getComputedStyle(document.documentElement)
-          .getPropertyValue('--fp-canvas')
-          .trim();
-        await StatusBar.setBackgroundColor({ color: statusBarColor });
+        await StatusBar.setStyle({ style: Style.Dark });
+        await StatusBar.setBackgroundColor({ color: '#094d38' });
       } catch {}
       try {
         const status = await Network.getStatus();
