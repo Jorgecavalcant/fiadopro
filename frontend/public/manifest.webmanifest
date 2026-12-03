@@ -2,7 +2,7 @@
   "name": "Fiado Pro",
   "short_name": "Fiado Pro",
   "lang": "pt-BR",
-  "start_url": "/",
+  "start_url": "/entrar",
   "scope": "/",
   "display": "standalone",
   "theme_color": "#1b2450",

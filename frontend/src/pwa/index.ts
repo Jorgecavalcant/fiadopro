@@ -58,6 +58,11 @@ function isStandalone(win: Window): boolean {
   return mediaStandalone || iosStandalone;
 }
 
+/** Installed PWA and native shells open the app, including older installs starting at /. */
+export function isAppLaunch(win: Window): boolean {
+  return isCapacitor(win) || isStandalone(win);
+}
+
 function installPlatform(win: Window): 'ios' | 'android' | null {
   const ua = win.navigator.userAgent;
   const isIosDevice =

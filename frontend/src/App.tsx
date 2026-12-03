@@ -1,6 +1,8 @@
 import { emptyRegistration, registrationErrors, focusRegistrationError } from './components/RegistrationFields';
 import React, { useState, useEffect, useMemo, useCallback, useRef, useReducer } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import LandingPage from './pages/LandingPage';
+import { isAppLaunch } from './pwa';
 import {
   Plus,
   Search,
@@ -3331,6 +3333,7 @@ const calcInstallment = (principal: number, ratePercent: number, n: number): num
 
 const App: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [language, setLanguage] = useState<Language>('pt-BR');
   const [user, setUser] = useState<User | null>(null);
   const [activeView, setActiveViewState] = useState<AppView>(AppView.DASHBOARD);
@@ -3352,7 +3355,10 @@ const App: React.FC = () => {
   const [plan, setPlan] = useState<SubscriptionPlan>(PLANS.FREE);
   const [ownerExpenses, setOwnerExpenses] = useState<OwnerExpense[]>([]);
   const [credentials, setCredentials] = useState<UserCredentials | null>(null);
-  const [loginMode, setLoginMode] = useState<'login' | 'register' | 'forgot' | 'reset'>('login');
+  const [loginMode, setLoginMode] = useState<'login' | 'register' | 'forgot' | 'reset'>(() => location.pathname === '/cadastro' ? 'register' : 'login');
+  useEffect(() => {
+    if (location.pathname === '/cadastro') setLoginMode('register');
+  }, [location.pathname]);
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [loginName, setLoginName] = useState('');
@@ -3535,7 +3541,7 @@ const App: React.FC = () => {
     setSyncReady(false);
     setUser(null);
     setActiveViewState(AppView.DASHBOARD);
-    navigate('/', { replace: true });
+    navigate('/entrar', { replace: true });
     setIsAuthLoading(true);
     await logoutSession();
     setIsAuthLoading(false);
@@ -4644,9 +4650,9 @@ const App: React.FC = () => {
     if (token) {
       setResetToken(token);
       setLoginMode('reset');
-      window.history.replaceState({}, '', window.location.pathname);
+      navigate(`/entrar${window.location.hash}`, { replace: true });
     }
-  }, []);
+  }, [navigate]);
 
   const handleForgotPassword = async () => {
     if (!forgotEmail) {
@@ -4735,11 +4741,22 @@ const App: React.FC = () => {
     );
   }
 
+  if (location.pathname === '/login') {
+    return <Navigate to={`/entrar${location.search}${location.hash}`} replace />;
+  }
+  if (location.pathname === '/') {
+    if (user) return <Navigate to={`/app${location.search}${location.hash}`} replace />;
+    if (isAppLaunch(window) || location.search || location.hash || loginMode === 'reset') {
+      return <Navigate to={`/entrar${location.search}${location.hash}`} replace />;
+    }
+    return <LandingPage />;
+  }
+
   if (sessionGateState === 'login') {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
         <div className="bg-white w-full max-w-md p-10 rounded-t42xl shadow-2xl text-center space-y-6 animate-in fade-in zoom-in">
-          <Wallet className="w-10 h-10 mx-auto text-[var(--fp-navy)] mb-2" aria-hidden="true" />
+          <a href="/" aria-label="Fiado Pro — início"><Wallet className="w-10 h-10 mx-auto text-[var(--fp-navy)] mb-2" aria-hidden="true" /></a>
           <div>
             <h1 className="text-3xl font-bold text-slate-900">{t.loginTitle}</h1>
             <p className="text-slate-500 font-medium mt-2">
