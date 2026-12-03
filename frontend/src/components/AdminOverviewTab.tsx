@@ -155,8 +155,8 @@ export const AdminOverviewTab: React.FC = () => {
           sub: 'Equivalente mensal das assinaturas ativas',
           accent: 'primary',
           icon: <BadgeDollarSign className="w-4 h-4" />,
-          iconBg: '#E7EDF2',
-          iconColor: '#193D5C',
+          iconBg: 'var(--fp-brand-soft)',
+          iconColor: 'var(--fp-brand)',
         },
         {
           label: 'Assinantes ativos',
