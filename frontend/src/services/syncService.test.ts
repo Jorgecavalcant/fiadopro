@@ -457,3 +457,23 @@ describe('fila Pix após reinício', () => {
     expect(result.transactions).toEqual([pix]);
   });
 });
+
+describe('fila de baixa vinculada após reinício', () => {
+  it('preserva a dívida e o pagamento pendentes, envia o vínculo e aceita a alocação do servidor', async () => {
+    store.set(MIGRATED_FLAG, '1');
+    const payment: Transaction = { ...localTx, id: 'cccccccc-0000-4000-8000-000000000001', type: 'PAYMENT', amount: 30, selectedDebtIds: [localTx.id], allocations: [{ debtId: localTx.id, amount: 30 }], allocationPendingSync: true };
+    mockPull({ customers: [serverCustomer] });
+    const result = await bootstrapSync([localCustomer], [localTx, payment]);
+    expect(result.transactions.map((tx) => tx.id)).toEqual([localTx.id, payment.id]);
+    mockFetch.mockReset();
+    mockFetch.mockReturnValueOnce(ok({ success: true, transaction: { ...serverTx, status: 'CONFIRMED' } }))
+      .mockReturnValueOnce(ok({ success: true, balance: 20, transaction: { id: payment.id, status: 'CONFIRMED', allocations: [{ debtId: localTx.id, amount: '30.00' }] } }))
+      .mockReturnValueOnce(ok({ success: true, customers: [] }));
+    const patches = vi.fn();
+    const balances = vi.fn();
+    await pushLocalChanges(result.customers, result.transactions, patches, undefined, undefined, balances);
+    expect(JSON.parse(String(mockFetch.mock.calls[1][1].body)).selected_debt_ids).toEqual([localTx.id]);
+    expect(patches).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: payment.id, allocations: [{ debtId: localTx.id, amount: 30 }] })]));
+    expect(balances).toHaveBeenCalledWith([{ id: localCustomer.id, balance: 20 }]);
+  });
+});

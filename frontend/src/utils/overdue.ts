@@ -8,6 +8,9 @@
  * lojista escolheu). "Hoje" é o dia civil em São Paulo.
  */
 
+import type { Transaction } from '../types';
+import { remainingDebtCents } from './pixCharge';
+
 export const SAO_PAULO_TZ = 'America/Sao_Paulo';
 
 export interface OverdueTx {
@@ -95,7 +98,9 @@ export function summarizeOverdue(
     count += 1;
     customerIds.add(tx.customerId);
     const entries = overdueEntriesByCustomer.get(tx.customerId) || [];
-    entries.push({ id: tx.id ?? `${tx.customerId}:${count}`, amount: tx.amount, dueDate: tx.dueDate });
+    const amount = tx.id ? remainingDebtCents(tx as Transaction, transactions as Transaction[]) / 100 : tx.amount;
+    if (amount <= 0) continue;
+    entries.push({ id: tx.id ?? `${tx.customerId}:${count}`, amount, dueDate: tx.dueDate });
     overdueEntriesByCustomer.set(tx.customerId, entries);
   }
   const customersWithOverdue = [...overdueEntriesByCustomer].map(([id, entries]) => {

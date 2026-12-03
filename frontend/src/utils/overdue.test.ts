@@ -92,3 +92,14 @@ describe('summarizeOverdue', () => {
     expect(result.amount).toBe(220);
   });
 });
+
+it('retira apenas a dívida vinculada quitada e mantém a outra em atraso', () => {
+  const dueDate = Date.parse('2026-10-28T00:00:00Z');
+  const rows = [
+    { id: 'a', customerId: 'c1', type: 'DEBT', status: 'CONFIRMED', amount: 80, dueDate },
+    { id: 'b', customerId: 'c1', type: 'DEBT', status: 'CONFIRMED', amount: 80, dueDate },
+    { id: 'p', customerId: 'c1', type: 'PAYMENT', status: 'CONFIRMED', amount: 80, allocations: [{ debtId: 'a', amount: 80 }] },
+  ];
+  const result = summarizeOverdue(rows, [{ id: 'c1', rawBalance: 80 }], now);
+  expect(result.customers[0].transactions).toEqual([{ id: 'b', amount: 80 }]);
+});

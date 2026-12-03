@@ -4,7 +4,7 @@ import './home.css';
 import { AppHeader } from './AppHeader';
 import { AlertTriangle, ArrowDownLeft, ArrowRight, ChevronRight, Clock, Eye, EyeOff, Plus, Search, SquareSplitHorizontal, Undo2, UserPlus } from 'lucide-react';
 import { HomeFull, HomeStrip, useHomeAds, type AdPlan } from './HomeAds';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { activeDebtorLabel } from '../utils/ledgerPeriod';
 import type { AttentionItem } from '../utils/attention';
 import { AiAsk } from './AiAsk';
@@ -17,18 +17,35 @@ type Point = { date: string; Offered: number; Received: number };
 
 function Chart({ data, formatCurrency }: { data: Point[]; formatCurrency: (value: number) => string }) {
   const reducedMotion = usePrefersReducedMotion();
+  const maxValue = Math.max(0, ...data.flatMap((point) => [point.Offered, point.Received]));
+  const labelWidth = Math.max(84, formatCurrency(maxValue).length * 7 + 12);
   return (
-    <div className="fp-chart">
+    <>
+    <p className="fp-legend">Me devem (vermelho) · Recebi (verde) · últimos 14 dias</p>
+    <div className="fp-chart" aria-label="Evolução dos lançamentos e recebimentos">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 8, right: 0, bottom: 0, left: 0 }} barGap={2}>
-          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--fp-line)" />
-          <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: 'var(--fp-muted)', fontSize: 12 }} tickFormatter={(value: string) => value.slice(0, 5)} interval={2} />
+        <BarChart layout="vertical" data={data} margin={{ top: 8, right: labelWidth, bottom: 0, left: 0 }} barGap={2}>
+          <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="var(--fp-line)" />
+          <XAxis type="number" axisLine={false} tickLine={false} tick={{ fill: 'var(--fp-muted)', fontSize: 10 }} tickFormatter={formatCurrency} ticks={maxValue > 0 ? [0, maxValue] : [0]} />
+          <YAxis type="category" dataKey="date" width={42} axisLine={false} tickLine={false} tick={{ fill: 'var(--fp-muted)', fontSize: 11 }} tickFormatter={(value: string) => value.slice(0, 5)} interval={0} />
           <Tooltip formatter={(value: number) => formatCurrency(value)} />
-          <Bar dataKey="Offered" name="Me devem" fill="var(--fp-debt)" radius={[2, 2, 0, 0]} isAnimationActive={!reducedMotion} />
-          <Bar dataKey="Received" name="Recebi" fill="var(--fp-received)" radius={[2, 2, 0, 0]} isAnimationActive={!reducedMotion} />
+          <Bar dataKey="Offered" name="Me devem" fill="var(--fp-debt)" radius={[0, 2, 2, 0]} isAnimationActive={!reducedMotion}>
+            <LabelList dataKey="Offered" position="right" formatter={(value: number) => value === 0 ? '' : formatCurrency(value)} fill="var(--fp-ink)" fontSize={10} />
+          </Bar>
+          <Bar dataKey="Received" name="Recebi" fill="var(--fp-received)" radius={[0, 2, 2, 0]} isAnimationActive={!reducedMotion}>
+            <LabelList dataKey="Received" position="right" formatter={(value: number) => value === 0 ? '' : formatCurrency(value)} fill="var(--fp-ink)" fontSize={10} />
+          </Bar>
         </BarChart>
       </ResponsiveContainer>
     </div>
+    <details>
+      <summary className="fp-text-link">Ver valores por dia</summary>
+      <table className="fp-table">
+        <thead><tr><th>Data</th><th>Me devem</th><th>Recebi</th></tr></thead>
+        <tbody>{data.map((point) => <tr key={point.date}><td>{point.date}</td><td>{formatCurrency(point.Offered)}</td><td>{formatCurrency(point.Received)}</td></tr>)}</tbody>
+      </table>
+    </details>
+    </>
   );
 }
 
@@ -265,7 +282,6 @@ export function HomePanel({
           {!hidden && (
             <div className="fp-chart-mobile">
               <Chart data={evolution} formatCurrency={formatCurrency} />
-              <p className="fp-legend">Me devem e Recebi · últimos 14 dias</p>
             </div>
           )}
           <div className="fp-month-fill">

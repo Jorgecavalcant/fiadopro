@@ -93,6 +93,9 @@ export interface Transaction {
   totalInstallments?: number;
   installmentGroupId?: string;
   appliesToTransactionId?: string;
+  selectedDebtIds?: string[];
+  allocations?: Array<{ debtId: string; amount: number }>;
+  allocationPendingSync?: boolean;
   /** Metadado local/de sync que identifica quitação integral de um grupo. */
   isInstallmentSettlement?: boolean;
   interestRate?: number;
