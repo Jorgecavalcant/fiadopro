@@ -207,6 +207,16 @@
   margin: 0 5px 3px 0;
   border-radius: 2px;
 }
+.fp-home .fp-chart :is(.recharts-wrapper, .recharts-surface):focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
+}
+.fp-home .fp-chart :is(.recharts-wrapper, .recharts-surface):focus-visible {
+  outline: 2px solid var(--fp-muted);
+  outline-offset: 2px;
+  border: 0;
+  box-shadow: none;
+}
 .fp-home .fp-chart-debt::before { content: ''; background: var(--fp-debt); }
 .fp-home .fp-chart-received::before { content: ''; background: var(--fp-received); }
 .fp-home .fp-chart-tooltip {
