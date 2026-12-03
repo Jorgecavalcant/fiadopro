@@ -212,7 +212,7 @@ const UpgradePlano: React.FC<{ notice?: string | null }> = ({ notice }) => {
         <section className="fp-subscriptions__plans" aria-label="Planos disponíveis">
           <article className="fp-subscriptions__plan">
             <h2>Grátis</h2>
-            <p className="fp-subscriptions__price">R$ 0</p>
+            <p className="fp-subscriptions__price">{brl(0)}</p>
             <p>Para começar e organizar seus clientes.</p>
             <ul>
               <li>
