@@ -229,7 +229,7 @@
 }
 .fp-sponsor-quiet a {
   flex: none;
-  color: var(--fp-navy, #2b2f77);
+  color: var(--fp-brand);
   font-size: 14px;
   font-weight: 600;
   text-decoration: none;
@@ -286,7 +286,7 @@
   right: 16px;
   bottom: 52px;
   text-align: center;
-  color: #2b2f77;
+  color: var(--fp-brand);
   padding: 14px 16px;
 }
 .fp-sponsor-note {

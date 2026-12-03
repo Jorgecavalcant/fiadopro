@@ -4,23 +4,23 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Paleta Tech 42 — navy/cobalt/violet, regra 70/20/10
+        // Aliases legados ligados aos tokens atuais do Fiado Pro
         ink:    { 900: '#10162F' },
-        navy:   { 800: '#1C2446', 700: '#26315B' },
-        blue:   { 600: '#3D559C' },
+        navy:   { 800: 'var(--fp-brand-pressed)', 700: 'var(--fp-brand)' },
+        blue:   { 600: 'var(--fp-brand)' },
         primary: {
-          50:  '#ECEDF7',
-          100: '#ECEDF7',
-          500: '#2B2F77',
-          600: '#2B2F77',
-          700: '#23265F',
+          50:  'var(--fp-brand-soft)',
+          100: 'var(--fp-brand-soft)',
+          500: 'var(--fp-brand)',
+          600: 'var(--fp-brand)',
+          700: 'var(--fp-brand-pressed)',
         },
         indigo: {
-          50: '#ECEDF7',
-          100: '#ECEDF7',
-          500: '#2B2F77',
-          600: '#2B2F77',
-          700: '#23265F',
+          50: 'var(--fp-brand-soft)',
+          100: 'var(--fp-brand-soft)',
+          500: 'var(--fp-brand)',
+          600: 'var(--fp-brand)',
+          700: 'var(--fp-brand-pressed)',
           900: '#1A1A1A',
         },
         slate: {
@@ -35,11 +35,11 @@ export default {
         emerald: { 600: '#1F7A4D', 700: '#1F7A4D' },
         green: { 600: '#1F7A4D', 700: '#1F7A4D' },
         accent: {
-          500: '#2B2F77',
+          500: 'var(--fp-brand)',
         },
-        ice:    { 100: '#F0F3FD' },
-        mist:   { 50: '#F8FAFF' },
-        line:   { 200: '#CCD2E9' },
+        ice:    { 100: 'var(--fp-brand-soft)' },
+        mist:   { 50: 'var(--fp-canvas)' },
+        line:   { 200: 'var(--fp-divider)' },
         slate:  { 500: '#65759D' },
         danger: {
           50:  '#F8E8E6',

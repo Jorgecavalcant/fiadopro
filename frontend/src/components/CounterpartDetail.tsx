@@ -341,7 +341,7 @@ function PaymentModal({ openDebts, ownerName, onClose, onSubmit }: PaymentModalP
                     setAmount(next);
                     if (amountError) setAmountError('');
                   }}
-                  className="w-full px-5 py-4 bg-white border-2 border-[#CCD2E9] rounded-t42md text-4xl font-bold focus:outline-none focus:border-[#2E9D6F]"
+                  className="w-full px-5 py-4 bg-white border-2 border-[var(--fp-divider)] rounded-t42md text-4xl font-bold focus:border-[var(--fp-brand)]"
                 />
                 {amountError ? (
                   <p role="alert" className="text-sm font-bold text-red-600 mt-2">
@@ -357,7 +357,7 @@ function PaymentModal({ openDebts, ownerName, onClose, onSubmit }: PaymentModalP
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Ex: Pagamento via Pix"
-                  className="w-full px-5 py-4 bg-white border-2 border-[#CCD2E9] rounded-t42md font-bold focus:outline-none focus:border-[#2E9D6F]"
+                  className="w-full px-5 py-4 bg-white border-2 border-[var(--fp-divider)] rounded-t42md font-bold focus:border-[var(--fp-brand)]"
                 />
               </div>
               <div>
@@ -367,7 +367,7 @@ function PaymentModal({ openDebts, ownerName, onClose, onSubmit }: PaymentModalP
                 <select
                   value={reference}
                   onChange={(e) => setReference(e.target.value)}
-                  className="w-full px-5 py-3 bg-white border-2 border-[#CCD2E9] rounded-t42md font-bold focus:outline-none focus:border-[#2E9D6F]"
+                  className="w-full px-5 py-3 bg-white border-2 border-[var(--fp-divider)] rounded-t42md font-bold focus:border-[var(--fp-brand)]"
                 >
                   <option value="">Pagamento avulso (contra o saldo total)</option>
                   {openDebts.map((d) => (
@@ -384,7 +384,7 @@ function PaymentModal({ openDebts, ownerName, onClose, onSubmit }: PaymentModalP
                 <select
                   value={paymentMethod}
                   onChange={(e) => setPaymentMethod(e.target.value as typeof paymentMethod)}
-                  className="w-full px-5 py-3 bg-white border-2 border-[#CCD2E9] rounded-t42md font-bold focus:outline-none focus:border-[#2E9D6F]"
+                  className="w-full px-5 py-3 bg-white border-2 border-[var(--fp-divider)] rounded-t42md font-bold focus:border-[var(--fp-brand)]"
                 >
                   <option value="PIX">Pix</option>
                   <option value="CREDIT_CARD">Cartão Crédito</option>
@@ -396,7 +396,7 @@ function PaymentModal({ openDebts, ownerName, onClose, onSubmit }: PaymentModalP
                 <label className="block text-xs font-semibold text-slate-600 mb-2">
                   Comprovante (opcional)
                 </label>
-                <label className="flex items-center gap-2 bg-white border-2 border-dashed border-[#CCD2E9] text-slate-600 px-5 py-3 rounded-t42md font-bold text-sm cursor-pointer hover:border-[#2E9D6F] hover:text-[#2E9D6F] transition-all w-fit">
+                <label className="flex items-center gap-2 bg-white border-2 border-dashed border-[var(--fp-divider)] text-slate-600 px-5 py-3 rounded-t42md font-bold text-sm cursor-pointer hover:border-[var(--fp-brand)] hover:text-[var(--fp-brand)] transition-all w-fit">
                   <Paperclip size={16} /> {attachment ? attachment.name : 'Anexar comprovante'}
                   <input
                     type="file"
