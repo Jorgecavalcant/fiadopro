@@ -282,11 +282,12 @@ router.post('/confirm-split', async (req: AuthRequest, res: Response, next: Next
     await client.query('SELECT id FROM users WHERE id=$1 FOR UPDATE', [ownerId]);
     const event = await client.query(`SELECT id FROM bill_events WHERE id=$1 AND owner_user_id=$2 AND deleted_at IS NULL FOR UPDATE`, [body.eventId, ownerId]);
     if (!event.rows[0]) throw new ApiError(404, 'Evento não encontrado.', 'NOT_FOUND');
-    const inactive = await client.query(`SELECT name FROM customers WHERE owner_user_id=$1 AND deleted_at IS NULL AND is_active=FALSE FOR UPDATE`, [ownerId]);
+    await client.query('SELECT id FROM customers WHERE owner_user_id=$1 AND deleted_at IS NULL ORDER BY id FOR UPDATE', [ownerId]);
+    const inactive = await client.query(`SELECT name FROM customers WHERE owner_user_id=$1 AND deleted_at IS NULL AND is_active=FALSE ORDER BY id FOR UPDATE`, [ownerId]);
     if (body.customers.some((customer) => inactive.rows.some((row) => normalizeCustomerName(String(row.name)) === normalizeCustomerName(customer.name)))) {
       throw new ApiError(409, 'Um participante está inativo. Reative o cliente antes de confirmar o rateio.', 'INACTIVE_SPLIT_CUSTOMER');
     }
-    const customers = await client.query(`SELECT id, name, linked_user_id FROM customers WHERE owner_user_id=$1 AND deleted_at IS NULL AND is_active=TRUE FOR UPDATE`, [ownerId]);
+    const customers = await client.query(`SELECT id, name, linked_user_id FROM customers WHERE owner_user_id=$1 AND deleted_at IS NULL AND is_active=TRUE ORDER BY id FOR UPDATE`, [ownerId]);
     const resolved = new Map<string, { id: string; name: string; linkedUserId: string | null }>();
     for (const row of customers.rows) resolved.set(normalizeCustomerName(String(row.name)), { id: String(row.id), name: String(row.name), linkedUserId: row.linked_user_id ? String(row.linked_user_id) : null });
     const requestedNew = body.customers.filter((customer) => !resolved.has(normalizeCustomerName(customer.name)));
