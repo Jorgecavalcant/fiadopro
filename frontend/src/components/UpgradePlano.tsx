@@ -94,7 +94,7 @@ const UpgradePlano: React.FC<{ notice?: string | null }> = ({ notice }) => {
     !data?.currentPeriodEnd || new Date(data.currentPeriodEnd).getTime() <= Date.now();
 
   return (
-    <main className="fp-subscriptions" aria-labelledby="subscriptions-title">
+    <section className="fp-subscriptions" aria-labelledby="subscriptions-title">
       <header className="fp-subscriptions__header">
         <h1 id="subscriptions-title">Assinaturas</h1>
         <p>Escolha o plano que acompanha o ritmo do seu negócio.</p>
@@ -312,7 +312,7 @@ const UpgradePlano: React.FC<{ notice?: string | null }> = ({ notice }) => {
           ? 'O teste dura 10 dias. Você pode cancelar a qualquer momento pelo portal de cobrança.'
           : 'Para comprar ou gerenciar seu plano, acesse o site.'}
       </p>
-    </main>
+    </section>
   );
 };
 

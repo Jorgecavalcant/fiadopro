@@ -22,7 +22,7 @@ function Chart({ data, formatCurrency }: { data: Point[]; formatCurrency: (value
   return (
     <>
     <p className="fp-legend">Me devem (vermelho) · Recebi (verde) · últimos 14 dias</p>
-    <div className="fp-chart" aria-label="Evolução dos lançamentos e recebimentos">
+    <div className="fp-chart" role="region" aria-label="Evolução dos lançamentos e recebimentos">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart layout="vertical" data={data} margin={{ top: 8, right: labelWidth, bottom: 0, left: 0 }} barGap={2}>
           <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="var(--fp-line)" />
@@ -231,7 +231,7 @@ export function HomePanel({
           <article className="fp-attention">
             <div className="fp-card-head">
               <h2>Precisa da sua atenção</h2>
-              <button type="button" className="min-h-11 px-2" onClick={onSeeAll}>
+              <button type="button" className="min-h-[44px] min-w-[44px] px-2" onClick={onSeeAll}>
                 Ver tudo
               </button>
             </div>
@@ -265,7 +265,7 @@ export function HomePanel({
               <span className="fp-only-desk">Resumo de </span>
               {monthLabel}
             </h2>
-            <button type="button" className="min-h-11 px-2" onClick={onStatement}>
+            <button type="button" className="min-h-[44px] min-w-[44px] px-2" onClick={onStatement}>
               Ver extrato
             </button>
           </div>

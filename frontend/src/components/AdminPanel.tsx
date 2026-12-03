@@ -366,6 +366,7 @@ const UsersTab: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => {
   const [error, setError] = useState('');
   const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
   const [accessUser, setAccessUser] = useState<AdminUser | null>(null);
+  const accessTriggerRef = React.useRef<HTMLButtonElement | null>(null);
   const [revealedUsers, setRevealedUsers] = useState<Record<string, AdminUser>>({});
   const [editForm, setEditForm] = useState({ full_name: '', phone: '' });
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -610,7 +611,8 @@ const UsersTab: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => {
                             type="button"
                             aria-label={u.is_active ? 'Bloquear acesso' : 'Desbloquear acesso'}
                             title={u.is_active ? 'Desativar' : 'Ativar'}
-                            onClick={async () => {
+                            onClick={async (event) => {
+                              accessTriggerRef.current = event.currentTarget;
                               setSavingId(u.id);
                               try {
                                 setAccessUser(await loadFullUser(u));
@@ -683,6 +685,7 @@ const UsersTab: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => {
 
       {accessUser && (
         <AdminBlockDialog
+          returnFocusRef={accessTriggerRef}
           userName={accessUser.full_name || accessUser.email || 'Usuário'}
           blocking={accessUser.is_active}
           saving={savingId === accessUser.id}

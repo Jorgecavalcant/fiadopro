@@ -3010,7 +3010,7 @@ const CustomerDetailView = ({
                     event.currentTarget.focus({ preventScroll: true });
                     setIsNotesModalOpen(true);
                   }}
-                  className="p-2 bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 transition-all"
+                  aria-label="Ver histórico de notas" className="min-h-[44px] min-w-[44px] p-2 bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 transition-all"
                 >
                   <History className="w-4 h-4" />
                 </button>
@@ -3028,7 +3028,8 @@ const CustomerDetailView = ({
                   <button
                     onClick={handleAddNote}
                     disabled={!noteText.trim()}
-                    className="absolute bottom-3 right-3 p-2 bg-slate-900 text-white rounded-xl disabled:opacity-50 transition-all"
+                    aria-label="Adicionar nota"
+                    className="absolute bottom-3 right-3 min-h-[44px] min-w-[44px] p-2 bg-slate-900 text-white rounded-xl disabled:opacity-50 transition-all"
                   >
                     <Plus className="w-4 h-4" />
                   </button>

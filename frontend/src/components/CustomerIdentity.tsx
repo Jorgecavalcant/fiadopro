@@ -76,7 +76,7 @@ export function CustomerIdentity({
             {onToggleTrusted ? (
               <button
                 type="button"
-                className="fp-text-link min-h-11 px-2"
+                className="fp-text-link min-h-[44px] min-w-[44px] px-2"
                 onClick={onToggleTrusted}
                 title="A marcação é manual e não altera a pontuação."
               >

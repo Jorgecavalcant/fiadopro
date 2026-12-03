@@ -5,6 +5,7 @@ interface FullScreenModalProps {
   children: React.ReactNode;
   onClose?: () => void;
   initialFocusRef?: React.RefObject<HTMLElement>;
+  returnFocusRef?: React.RefObject<HTMLElement>;
   variant?: 'sheet' | 'form';
   label?: string;
 }
@@ -21,6 +22,7 @@ export default function FullScreenModal({
   children,
   onClose,
   initialFocusRef,
+  returnFocusRef,
   variant,
   label,
 }: FullScreenModalProps) {
@@ -31,7 +33,7 @@ export default function FullScreenModal({
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previous = returnFocusRef?.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     const entry = {
       element: dialog,
       close: () => {
@@ -80,7 +82,7 @@ export default function FullScreenModal({
       if (shell) shell.inert = Boolean(wasInert);
       if (previous?.isConnected && !dialog.contains(previous)) previous.focus();
     };
-  }, [initialFocusRef, variant]);
+  }, [initialFocusRef, returnFocusRef, variant]);
 
   const hasDialog =
     React.isValidElement<{ role?: string }>(children) && children.props.role === 'dialog';

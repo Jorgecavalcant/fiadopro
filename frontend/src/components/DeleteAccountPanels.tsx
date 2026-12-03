@@ -97,14 +97,14 @@ export default function DeleteAccountPanels({ googleOnly, onDelete, onDeleteNow 
           <button
             type="button"
             onClick={() => setStep(1)}
-            className="px-6 py-3 bg-red-600 text-white rounded-xl font-bold hover:bg-red-700 transition-all text-sm"
+            className="min-h-[44px] px-6 py-3 bg-red-600 text-white rounded-xl font-bold hover:bg-red-700 transition-all text-sm"
           >
             Cancelar Conta
           </button>
           <button
             type="button"
             onClick={openImmediateModal}
-            className="px-6 py-3 bg-red-800 text-white rounded-xl font-bold hover:bg-red-900 transition-all text-sm"
+            className="min-h-[44px] px-6 py-3 bg-red-800 text-white rounded-xl font-bold hover:bg-red-900 transition-all text-sm"
           >
             Excluir agora
           </button>
