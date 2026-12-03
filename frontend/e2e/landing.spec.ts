@@ -25,7 +25,7 @@ test('cadastro abre sem selecionar assinatura', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('link', { name: 'Criar conta', exact: true }).click();
   await expect(page).toHaveURL(/\/cadastro$/);
-  await expect(page.getByLabel(/^(Nome completo|Seu nome)$/)).toBeVisible();
+  await expect(page.getByLabel('Nome completo')).toBeVisible();
 });
 
 test('falha no catálogo mostra estado em breve', async ({ page }) => {
@@ -96,12 +96,12 @@ test('navegação do Router e histórico entre cadastro e entrar atualiza o form
     history.pushState({}, '', '/cadastro');
     window.dispatchEvent(new PopStateEvent('popstate'));
   });
-  await expect(page.getByLabel(/^(Nome completo|Seu nome)$/)).toBeVisible();
+  await expect(page.getByLabel('Nome completo')).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/entrar$/);
   await expect(page.getByRole('button', { name: 'Esqueceu a senha?' })).toBeVisible();
   await page.goForward();
-  await expect(page.getByLabel(/^(Nome completo|Seu nome)$/)).toBeVisible();
+  await expect(page.getByLabel('Nome completo')).toBeVisible();
   await page.evaluate(() => {
     history.pushState({}, '', '/entrar');
     window.dispatchEvent(new PopStateEvent('popstate'));
@@ -109,7 +109,7 @@ test('navegação do Router e histórico entre cadastro e entrar atualiza o form
   await expect(page.getByRole('button', { name: 'Esqueceu a senha?' })).toBeVisible();
   await page.getByRole('button', { name: 'Esqueceu a senha?' }).click();
   await expect(page.getByRole('button', { name: 'Enviar link' })).toBeVisible();
-  await page.getByRole('button', { name: '← Voltar para login' }).click();
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Esqueceu a senha?' })).toBeVisible();
 });
 
