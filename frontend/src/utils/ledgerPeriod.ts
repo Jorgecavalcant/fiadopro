@@ -107,13 +107,10 @@ export function homeEvolution(transactions: LedgerTx[], now: number) {
   const weekly: typeof daily = [];
   if (!Number.isFinite(firstTimestamp)) return { daily, weekly };
 
-  const firstDay = todayKey(firstTimestamp);
   for (let offset = -83; offset <= 0; offset += 7) {
     const start = addCalendarDays(today, offset);
     const end = addCalendarDays(today, offset + 6);
-    if (end < firstDay) continue;
-
-    const from = start < firstDay ? firstDay : start;
+    const from = start;
     const startLabel = formatBrDate(startOfSpDay(from)).slice(0, 5);
     const endLabel = formatBrDate(startOfSpDay(end)).slice(0, 5);
     const week = { date: `${startLabel} a ${endLabel}`, Offered: 0, Received: 0 };

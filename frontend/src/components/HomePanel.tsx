@@ -15,6 +15,19 @@ const HIDE_KEY = 'fiado_pro_hide_values';
 
 type Point = { date: string; Offered: number; Received: number };
 
+function ActivePoint({ cx, cy, index, value, payload, color, formatCurrency, count, upper }: {
+  cx?: number; cy?: number; index?: number; value?: number; payload?: Point;
+  color: string; formatCurrency: (value: number) => string; count: number; upper: boolean;
+}) {
+  if (cx == null || cy == null || value == null || !payload) return <g />;
+  const close = Math.abs(payload.Offered - payload.Received) < Math.max(payload.Offered, payload.Received, 1) * 0.2;
+  const anchor = (index ?? 0) < 2 ? 'start' : (index ?? 0) >= count - 2 ? 'end' : 'middle';
+  return <g className="fp-chart-active-point">
+    <circle cx={cx} cy={cy} r={4} fill={color} />
+    <text x={cx} y={cy - (close && upper ? 25 : 9)} textAnchor={anchor} fill={color}>{formatCurrency(value)}</text>
+  </g>;
+}
+
 function Chart({
   data,
   daily,
@@ -25,7 +38,9 @@ function Chart({
   formatCurrency: (value: number) => string;
 }) {
   const reducedMotion = usePrefersReducedMotion();
-  const [tooltipTrigger, setTooltipTrigger] = useState<'hover' | 'click'>('hover');
+  const [tooltipTrigger, setTooltipTrigger] = useState<'hover' | 'click'>(() =>
+    typeof window !== 'undefined' && window.matchMedia?.('(hover: none)').matches ? 'click' : 'hover',
+  );
   return (
     <>
       <p className="fp-legend fp-chart-legend">
@@ -43,7 +58,7 @@ function Chart({
           }}
         >
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={data} margin={{ top: 10, right: 8, bottom: 10, left: 8 }} accessibilityLayer>
+            <LineChart data={data} margin={{ top: 40, right: 8, bottom: 10, left: 8 }} accessibilityLayer>
               <CartesianGrid vertical={false} stroke="var(--fp-line)" strokeDasharray="3 3" />
               <XAxis dataKey="date" hide />
               <YAxis hide domain={[0, 'auto']} />
@@ -55,16 +70,12 @@ function Chart({
                   const point: Point | undefined = payload?.[0]?.payload;
                   if (!active || !point) return null;
                   return (
-                    <div className="fp-chart-tooltip">
-                      <strong>{point.date}</strong>
-                      <span className="fp-chart-debt">Me devem {formatCurrency(point.Offered)}</span>
-                      <span className="fp-chart-received">Recebi {formatCurrency(point.Received)}</span>
-                    </div>
+                    <div className="fp-chart-tooltip">{point.date}</div>
                   );
                 }}
               />
-              <Line type="monotoneX" dataKey="Offered" name="Me devem" stroke="var(--fp-debt)" strokeWidth={2.5} dot={data.length === 1} isAnimationActive={!reducedMotion} animationDuration={500} />
-              <Line type="monotoneX" dataKey="Received" name="Recebi" stroke="var(--fp-received)" strokeWidth={2.5} dot={data.length === 1} isAnimationActive={!reducedMotion} animationDuration={500} />
+              <Line type="monotoneX" dataKey="Offered" name="Me devem" stroke="var(--fp-debt)" strokeWidth={2.5} dot={data.length === 1} activeDot={(props) => <ActivePoint {...props} color="var(--fp-debt)" formatCurrency={formatCurrency} count={data.length} upper={props.payload.Offered >= props.payload.Received} />} isAnimationActive={!reducedMotion} animationDuration={500} />
+              <Line type="monotoneX" dataKey="Received" name="Recebi" stroke="var(--fp-received)" strokeWidth={2.5} dot={data.length === 1} activeDot={(props) => <ActivePoint {...props} color="var(--fp-received)" formatCurrency={formatCurrency} count={data.length} upper={props.payload.Received > props.payload.Offered} />} isAnimationActive={!reducedMotion} animationDuration={500} />
             </LineChart>
           </ResponsiveContainer>
         </div>

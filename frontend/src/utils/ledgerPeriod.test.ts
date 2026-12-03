@@ -74,14 +74,15 @@ describe('período do extrato', () => {
 });
 
 describe('evolução da Início', () => {
-  it('soma cada semana e começa no primeiro lançamento válido', () => {
+  it('soma 12 semanas, incluindo semanas sem movimento', () => {
     const { daily, weekly } = homeEvolution(rows, day('2026-10-04'));
-    expect(weekly).toEqual([
-      { date: '20/09 a 20/09', Offered: 50, Received: 0 },
+    expect(weekly).toHaveLength(12);
+    expect(weekly.slice(-3)).toEqual([
+      { date: '14/09 a 20/09', Offered: 50, Received: 0 },
       { date: '21/09 a 27/09', Offered: 0, Received: 0 },
       { date: '28/09 a 04/10', Offered: 100, Received: 40 },
     ]);
-    expect(daily).toHaveLength(15);
+    expect(daily).toHaveLength(84);
     expect(daily[0]).toEqual({ date: '04/10/2026', Offered: 0, Received: 0 });
   });
 
