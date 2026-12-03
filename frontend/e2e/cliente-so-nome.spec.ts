@@ -34,7 +34,11 @@ test('cadastra cliente somente com nome pelo atalho em 390px', async ({ page }) 
   const listForm = page.getByRole('dialog', { name: 'Novo cliente' });
   for (const field of ['name', 'phone', 'email', 'pixKey']) await expect(listForm.locator(`[name="${field}"]`)).toHaveValue('');
   await expect(listForm.locator('[data-registration-field="cpf"]')).toHaveValue('');
-  await listForm.getByRole('button', { name: 'Clientes' }).click();
+  await listForm.locator('[name="name"]').fill('Pessoa da Lista');
+  const fromList = page.waitForRequest(request => request.url().endsWith('/customers') && request.method() === 'POST');
+  await listForm.getByRole('button', { name: 'Salvar cliente' }).click();
+  expect((await fromList).postDataJSON().name).toBe('Pessoa da Lista');
+  await expect(listForm).toBeHidden();
   await page.getByRole('button', { name: 'Início', exact: true }).click();
   await page.getByRole('button', { name: 'Recebi', exact: true }).first().click();
   await page.getByRole('dialog').getByRole('button', { name: 'Novo cliente' }).click();
