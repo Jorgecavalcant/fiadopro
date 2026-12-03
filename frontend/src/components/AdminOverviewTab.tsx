@@ -200,8 +200,8 @@ export const AdminOverviewTab: React.FC = () => {
           sub: 'Encerramento no período',
           accent: 'warning',
           icon: <UserX className="w-4 h-4" />,
-          iconBg: '#eef0f7',
-          iconColor: '#1b2450',
+          iconBg: 'var(--fp-brand-soft)',
+          iconColor: 'var(--fp-brand)',
         },
       ]
     : [];
