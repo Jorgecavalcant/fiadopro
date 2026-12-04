@@ -777,9 +777,6 @@ button.fp-kpi-card {
 .fp-customer-detail { container-type: inline-size; min-width: 0; }
 .fp-customer-detail > * { min-width: 0; }
 .fp-customer-detail-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
-@container (min-width: 800px) {
-  .fp-customer-detail-layout { grid-template-columns: minmax(480px, 1.8fr) minmax(280px, .9fr); }
-}
 .fp-customer-ledger > * { min-width: 0; }
 .fp-customer-detail-layout .fp-ledger-copy > div { overflow-wrap: normal; }
 @container (max-width: 400px) {
