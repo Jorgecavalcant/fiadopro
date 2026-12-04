@@ -214,7 +214,7 @@
   box-shadow: var(--shadow-sm);
   position: relative;
   overflow: hidden;
-  transition: all var(--t-normal);
+  transition: background-color var(--t-normal), color var(--t-normal), border-color var(--t-normal), box-shadow var(--t-normal);
 }
 
 .fp-stat-card::before {
@@ -467,7 +467,6 @@ button.fp-kpi-card {
 .fp-score-bar-fill {
   height: 100%;
   border-radius: 99px;
-  transition: width 1s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* ============================================================
@@ -503,7 +502,7 @@ button.fp-kpi-card {
   font-size: 14px;
   font-weight: 600;
   color: rgba(255,255,255,0.6);
-  transition: all var(--t-fast);
+  transition: background-color var(--t-fast), color var(--t-fast);
   cursor: pointer;
   position: relative;
   text-decoration: none;
@@ -580,7 +579,7 @@ button.fp-kpi-card {
   font-weight: 800;
   font-size: 16px;
   flex-shrink: 0;
-  transition: all var(--t-normal);
+  transition: background-color var(--t-normal), color var(--t-normal), border-color var(--t-normal), box-shadow var(--t-normal);
 }
 
 .fp-avatar-lg {
@@ -618,7 +617,6 @@ button.fp-kpi-card {
 .fp-progress-fill {
   height: 100%;
   border-radius: 99px;
-  transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* ============================================================
@@ -865,3 +863,27 @@ button.fp-kpi-card {
 
 /* Public documents share the application link and focus treatment. */
 .fp-public-document a { color: var(--fp-brand); }
+
+@media (min-width: 960px) {
+  @keyframes fp-page-from-right {
+    from { opacity: 0; transform: translateX(16px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  .fp-page-slide { animation-duration: 200ms; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @keyframes fp-reduced-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  :is(.fp-view-enter, .fp-slide-right, .fp-scale-in, .fp-page-slide) {
+    animation: fp-reduced-fade 150ms ease-out both !important;
+  }
+}
+
+@media (max-width: 959px) and (prefers-reduced-motion: no-preference) {
+  .fp-score-bar-fill { transition: width 1s cubic-bezier(0.4, 0, 0.2, 1); }
+  .fp-progress-fill { transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1); }
+  .fp-score-dynamic-fill { transition: width 600ms; }
+}

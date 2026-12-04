@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { usePrefersReducedMotion } from '../utils/usePrefersReducedMotion';
+import { useDesktopLayout } from '../utils/useDesktopLayout';
 import './home.css';
 import { AppHeader } from './AppHeader';
 import { AlertTriangle, ArrowDownLeft, ArrowRight, ChevronRight, Clock, Eye, EyeOff, Plus, Search, SquareSplitHorizontal, Undo2, UserPlus } from 'lucide-react';
@@ -40,6 +41,7 @@ function Chart({
   formatCurrency: (value: number) => string;
 }) {
   const reducedMotion = usePrefersReducedMotion();
+  const desktop = useDesktopLayout();
   const scaleMax = Math.max(1, ...data.flatMap((point) => [point.Offered, point.Received]));
   const plotHeight = 180 - 40 - 10;
   const [tooltipTrigger, setTooltipTrigger] = useState<'hover' | 'click'>(() =>
@@ -79,8 +81,8 @@ function Chart({
                   );
                 }}
               />
-              <Line type="monotoneX" dataKey="Offered" name="Me devem" stroke="var(--fp-debt)" strokeWidth={2.5} dot={data.length === 1} activeDot={(props) => <ActivePoint {...props} color="var(--fp-debt)" formatCurrency={formatCurrency} count={data.length} upper={props.payload.Offered >= props.payload.Received} scaleMax={scaleMax} plotHeight={plotHeight} />} isAnimationActive={!reducedMotion} animationDuration={500} />
-              <Line type="monotoneX" dataKey="Received" name="Recebi" stroke="var(--fp-received)" strokeWidth={2.5} dot={data.length === 1} activeDot={(props) => <ActivePoint {...props} color="var(--fp-received)" formatCurrency={formatCurrency} count={data.length} upper={props.payload.Received > props.payload.Offered} scaleMax={scaleMax} plotHeight={plotHeight} />} isAnimationActive={!reducedMotion} animationDuration={500} />
+              <Line type="monotoneX" dataKey="Offered" name="Me devem" stroke="var(--fp-debt)" strokeWidth={2.5} dot={data.length === 1} activeDot={(props) => <ActivePoint {...props} color="var(--fp-debt)" formatCurrency={formatCurrency} count={data.length} upper={props.payload.Offered >= props.payload.Received} scaleMax={scaleMax} plotHeight={plotHeight} />} isAnimationActive={!reducedMotion && !desktop} animationDuration={500} />
+              <Line type="monotoneX" dataKey="Received" name="Recebi" stroke="var(--fp-received)" strokeWidth={2.5} dot={data.length === 1} activeDot={(props) => <ActivePoint {...props} color="var(--fp-received)" formatCurrency={formatCurrency} count={data.length} upper={props.payload.Received > props.payload.Offered} scaleMax={scaleMax} plotHeight={plotHeight} />} isAnimationActive={!reducedMotion && !desktop} animationDuration={500} />
             </LineChart>
           </ResponsiveContainer>
         </div>
