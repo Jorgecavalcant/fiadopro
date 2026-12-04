@@ -669,7 +669,7 @@ function transactionsWhere(filters: { ownerId?: string; from?: string; to?: stri
   return { where: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '', params };
 }
 
-const TRANSACTION_SELECT = `SELECT t.id, t.type, t.status, t.amount, t.created_at,
+const TRANSACTION_SELECT = `SELECT t.id, t.type, t.status, t.amount, t.created_at, t.owner_user_id,
   owner.full_name AS owner_name, customer.name AS customer_name
  FROM transactions t
  JOIN users owner ON owner.id = t.owner_user_id
@@ -699,18 +699,25 @@ router.get('/transactions', async (req: AuthRequest, res: Response, next: NextFu
       `${TRANSACTION_SELECT} ${where} ORDER BY t.created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
       [...params, limit, offset],
     );
+    const plans = await readUserPlansBatch([
+      ...new Set(transactionsResult.rows.map((transaction) => transaction.owner_user_id)),
+    ]);
 
-    const transactions = transactionsResult.rows.map((transaction) => ({
-      ...transaction,
-      owner_name: displayName(transaction.owner_name),
-      customer_name: displayName(transaction.customer_name),
-      linked_user_name: displayName(transaction.linked_user_name),
-      dono: displayName(transaction.owner_name),
-      cliente: displayName(transaction.customer_name),
-      tipo: transaction.type,
-      valor: transaction.amount,
-      data: transaction.created_at,
-    }));
+    const transactions = transactionsResult.rows.map((transaction) => {
+      const { owner_user_id, ...transactionData } = transaction;
+      return {
+        ...transactionData,
+        plan: plans.get(owner_user_id) ?? 'FREE',
+        owner_name: displayName(transaction.owner_name),
+        customer_name: displayName(transaction.customer_name),
+        linked_user_name: displayName(transaction.linked_user_name),
+        dono: displayName(transaction.owner_name),
+        cliente: displayName(transaction.customer_name),
+        tipo: transaction.type,
+        valor: transaction.amount,
+        data: transaction.created_at,
+      };
+    });
 
     res.json({
       success: true,
@@ -748,11 +755,15 @@ router.get(
         `${TRANSACTION_SELECT} ${where} ORDER BY t.created_at DESC LIMIT 10000`,
         params,
       );
-      const header = ['Dono', 'Cliente', 'Tipo', 'Status', 'Valor', 'Data'];
+      const plans = await readUserPlansBatch([
+        ...new Set(result.rows.map((row) => row.owner_user_id)),
+      ]);
+      const header = ['Dono', 'Cliente', 'Plano', 'Tipo', 'Status', 'Valor', 'Data'];
       const lines = result.rows.map((row) =>
         [
           displayName(row.owner_name),
           displayName(row.customer_name),
+          plans.get(row.owner_user_id) ?? 'FREE',
           row.type,
           row.status,
           row.amount,

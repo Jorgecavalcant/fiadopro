@@ -22,6 +22,7 @@ describe('lançamentos administrativos', () => {
               id: 1,
               owner_name: 'Conta teste',
               customer_name: 'Cliente teste',
+              plan: 'PRO',
               type: 'DEBT',
               status: 'CONFIRMED',
               amount: 20,
@@ -41,6 +42,9 @@ describe('lançamentos administrativos', () => {
     });
     expect(document.body.textContent).toContain('Fiado');
     expect(document.body.textContent).toContain('Confirmado');
+    expect(document.body.textContent).toContain('Plano');
+    expect(document.body.textContent).toContain('PRO');
+    expect(document.querySelectorAll('thead th')).toHaveLength(7);
     expect(document.body.textContent).not.toContain('DEBT');
     expect(document.body.textContent).not.toContain('CONFIRMED');
     act(() => root.unmount());

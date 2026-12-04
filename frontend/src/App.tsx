@@ -76,6 +76,7 @@ import UpgradePlano from './components/UpgradePlano';
 import { MinhaConta } from './components/MinhaConta';
 import PixChargeFlow from './components/PixChargeFlow';
 import { remainingDebtCents } from './utils/pixCharge';
+import { countUnreadNotifications } from './utils/notificationCount';
 import { queueManualPixPayment } from './services/manualPixPayment';
 import { StatementView } from './components/StatementView';
 import { AppDialog } from './components/ui/AppDialog';
@@ -146,6 +147,7 @@ import {
   schedulePush,
   resetSyncState,
   fetchInbox,
+  fetchSentPending,
   resendTransaction,
   cancelTransaction,
   saveCustomerToServer,
@@ -3608,8 +3610,8 @@ const App: React.FC = () => {
   }, [user]);
 
   const refreshInbox = useCallback(async (mayApply: () => boolean = () => true) => {
-    const items = await fetchInbox();
-    if (mayApply()) setInboxCount(items.filter((item) => !item.is_read).length);
+    const [items, sent] = await Promise.all([fetchInbox(), fetchSentPending()]);
+    if (mayApply()) setInboxCount(countUnreadNotifications(items, sent));
   }, []);
 
   const refreshSyncedInbox = useCallback(async () => {

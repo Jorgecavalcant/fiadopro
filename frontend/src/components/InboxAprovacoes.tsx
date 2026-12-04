@@ -104,7 +104,10 @@ export default function InboxAprovacoes({
   };
 
   const markAllViewed = async () => {
-    const unread = items.filter((item) => !readIds.has(item.id));
+    const unread = [
+      ...items,
+      ...sent.filter((item) => item.status === 'PENDING' && item.linked),
+    ].filter((item) => !readIds.has(item.id));
     const results = await Promise.all(
       unread.map(async (item) => [item.id, await markNotificationRead(item.id)] as const),
     );
