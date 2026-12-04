@@ -752,7 +752,7 @@ const CustomerManagementView = ({
                       borderRadius: 18,
                       border: '1px solid #F1F5F9',
                       cursor: 'pointer',
-                      transition: 'background-color 150ms, color 150ms, border-color 150ms',
+                      transition: 'background-color 150ms, color 150ms, border-color 150ms, box-shadow 150ms',
                     }}
                     onMouseEnter={(e) => {
                       (e.currentTarget as HTMLDivElement).style.borderColor = 'var(--fp-border)';
@@ -886,7 +886,7 @@ const CustomerManagementView = ({
                     borderRadius: 18,
                     border: '1px solid #F1F5F9',
                     cursor: 'pointer',
-                    transition: 'background-color 150ms, color 150ms, border-color 150ms',
+                    transition: 'background-color 150ms, color 150ms, border-color 150ms, box-shadow 150ms',
                   }}
                   onMouseEnter={(e) => {
                     (e.currentTarget as HTMLDivElement).style.borderColor = 'var(--fp-border)';
