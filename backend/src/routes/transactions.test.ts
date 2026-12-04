@@ -747,6 +747,7 @@ describe('transactions — PATCH de metadado transitório', () => {
       });
     clientQueryMock
       .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({ rows: [] }) // trava cliente primeiro
       .mockResolvedValueOnce({ rows: [{ id: 'tx-1', description: 'Atualizado' }] })
       .mockResolvedValueOnce({ rows: [] }); // COMMIT
     const patchHandler = getRouteHandler('patch', '/:id');
@@ -760,8 +761,8 @@ describe('transactions — PATCH de metadado transitório', () => {
     await patchHandler(req, fakeRes(), next);
 
     expect(next).not.toHaveBeenCalled();
-    expect(String(clientQueryMock.mock.calls[1][0])).toContain('description =');
-    expect(String(clientQueryMock.mock.calls[1][0])).not.toContain('isInstallmentSettlement');
+    expect(String(clientQueryMock.mock.calls[2][0])).toContain('description =');
+    expect(String(clientQueryMock.mock.calls[2][0])).not.toContain('isInstallmentSettlement');
   });
 
   it('recusa alterar valor ou vínculo de uma parcela já vinculada', async () => {
@@ -779,6 +780,7 @@ describe('transactions — PATCH de metadado transitório', () => {
     });
     clientQueryMock
       .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({ rows: [] }) // trava cliente primeiro
       .mockResolvedValueOnce({ rows: [] }); // ROLLBACK
     const patchHandler = getRouteHandler('patch', '/:id');
     const req: any = {

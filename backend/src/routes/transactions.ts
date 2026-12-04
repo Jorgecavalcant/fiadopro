@@ -454,6 +454,14 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
     client = await getClient();
     await client.query('BEGIN');
     transactionOpen = true;
+    await client.query(
+      `SELECT c.id
+         FROM transactions t
+         JOIN customers c ON c.id = t.customer_id
+        WHERE t.id = $1 AND t.owner_user_id = $2 AND t.deleted_at IS NULL
+        FOR UPDATE OF c`,
+      [req.params.id, req.user!.sub],
+    );
     const parsed = TransactionSchema.partial()
       .omit({ id: true, customer_id: true, isInstallmentSettlement: true, selected_debt_ids: true })
       .parse(req.body);
@@ -470,7 +478,7 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
          FROM transactions t
         JOIN customers c ON c.id = t.customer_id
        WHERE t.id = $1 AND t.owner_user_id = $2 AND t.deleted_at IS NULL
-       FOR UPDATE OF t, c`,
+       FOR UPDATE OF t`,
       [req.params.id, req.user!.sub],
     );
     if (!own.rows[0]) return fail(new ApiError(404, 'Lançamento não encontrado', 'NOT_FOUND'));
