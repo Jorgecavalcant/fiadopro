@@ -233,10 +233,10 @@
   }
 }
 
-@media (max-width: 1099px) {
+@media (max-width: 959px) {
   .fp-home-top { display: grid; gap: 14px; }
 }
 
-@media (min-width: 1100px) {
+@media (min-width: 960px) {
   .fp-home .fp-attention { padding-top: 32px; }
 }

@@ -572,12 +572,12 @@ const CustomerManagementView = ({
           }}
         >
           <div
+            className="fp-score-dynamic-fill"
             style={{
               width: `${pct}%`,
               height: '100%',
               background: color,
               borderRadius: 99,
-              transition: 'width 600ms',
             }}
           />
         </div>
@@ -752,7 +752,7 @@ const CustomerManagementView = ({
                       borderRadius: 18,
                       border: '1px solid #F1F5F9',
                       cursor: 'pointer',
-                      transition: 'all 150ms',
+                      transition: 'background-color 150ms, color 150ms, border-color 150ms',
                     }}
                     onMouseEnter={(e) => {
                       (e.currentTarget as HTMLDivElement).style.borderColor = 'var(--fp-border)';
@@ -886,7 +886,7 @@ const CustomerManagementView = ({
                     borderRadius: 18,
                     border: '1px solid #F1F5F9',
                     cursor: 'pointer',
-                    transition: 'all 150ms',
+                    transition: 'background-color 150ms, color 150ms, border-color 150ms',
                   }}
                   onMouseEnter={(e) => {
                     (e.currentTarget as HTMLDivElement).style.borderColor = 'var(--fp-border)';
@@ -1038,10 +1038,10 @@ const DebtorsListView: React.FC<{
             <div
               key={debt.id}
               onClick={() => navigateToCustomer(debt.customerId)}
-              className="bg-white p-8 rounded-t42xl border border-slate-200 hover:border-slate-300 transition-all cursor-pointer group"
+              className="bg-white p-8 rounded-t42xl border border-slate-200 hover:border-slate-300 transition-colors cursor-pointer group"
             >
               <div className="flex items-center gap-5 mb-8">
-                <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center text-[var(--fp-navy)] font-bold text-2xl group-hover:bg-[var(--fp-navy)] group-hover:text-white transition-all shadow-sm">
+                <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center text-[var(--fp-navy)] font-bold text-2xl group-hover:bg-[var(--fp-navy)] group-hover:text-white transition-colors shadow-sm">
                   {customer?.name.charAt(0) || '?'}
                 </div>
                 <div>
@@ -1067,7 +1067,7 @@ const DebtorsListView: React.FC<{
                     e.stopPropagation();
                     handleMarkAsPaid(debt.id);
                   }}
-                  className="bg-emerald-500 text-white px-6 py-3 rounded-xl font-bold text-sm shadow-lg active:scale-95 transition-all flex items-center gap-2"
+                  className="bg-emerald-500 text-white px-6 py-3 rounded-xl font-bold text-sm shadow-lg active:scale-95 transition-colors flex items-center gap-2"
                 >
                   <CheckCircle className="w-5 h-5" /> {t.markAsPaid}
                 </button>
@@ -2741,7 +2741,7 @@ const CustomerDetailView = ({
           />
         )}
 
-          <div className="fp-customer-detail-layout grid grid-cols-1 lg:grid-cols-3 gap-8 relative z-10">
+          <div className="fp-customer-detail-layout grid gap-8 relative z-10">
           <div className="fp-customer-ledger">
             <div className="fp-card-head">
               <h2>Extrato</h2>
@@ -3015,7 +3015,7 @@ const CustomerDetailView = ({
                     event.currentTarget.focus({ preventScroll: true });
                     setIsNotesModalOpen(true);
                   }}
-                  aria-label="Ver histórico de notas" className="min-h-[44px] min-w-[44px] p-2 bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 transition-all"
+                  aria-label="Ver histórico de notas" className="min-h-[44px] min-w-[44px] p-2 bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 transition-colors"
                 >
                   <History className="w-4 h-4" />
                 </button>
@@ -3034,7 +3034,7 @@ const CustomerDetailView = ({
                     onClick={handleAddNote}
                     disabled={!noteText.trim()}
                     aria-label="Adicionar nota"
-                    className="absolute bottom-3 right-3 min-h-[44px] min-w-[44px] p-2 bg-slate-900 text-white rounded-xl disabled:opacity-50 transition-all"
+                    className="absolute bottom-3 right-3 min-h-[44px] min-w-[44px] p-2 bg-slate-900 text-white rounded-xl disabled:opacity-50 transition-colors"
                   >
                     <Plus className="w-4 h-4" />
                   </button>

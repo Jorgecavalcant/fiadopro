@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { ChevronLeft, X } from 'lucide-react';
 import { motion, useDragControls } from 'motion/react';
 import { usePrefersReducedMotion } from '../../utils/usePrefersReducedMotion';
+import { useDesktopLayout } from '../../utils/useDesktopLayout';
 import FullScreenModal from '../FullScreenModal';
 
 export function BottomSheet({
@@ -18,6 +19,7 @@ export function BottomSheet({
   children: ReactNode;
 }) {
   const reducedMotion = usePrefersReducedMotion();
+  const desktop = useDesktopLayout();
   const drag = useDragControls();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const previousTitle = useRef(title);
@@ -30,10 +32,10 @@ export function BottomSheet({
     <FullScreenModal variant="sheet" label={title} initialFocusRef={titleRef} onClose={onClose}>
       <motion.section
         className="fp-entry-sheet"
-        initial={reducedMotion ? false : { y: '100%' }}
+        initial={reducedMotion ? false : { y: desktop ? 12 : '100%' }}
         animate={{ y: 0 }}
-        transition={{ duration: 0.27, ease: [0.22, 0.75, 0.23, 1] }}
-        drag={reducedMotion ? false : 'y'}
+        transition={{ duration: desktop || reducedMotion ? 0.18 : 0.27, ease: [0.22, 0.75, 0.23, 1] }}
+        drag={reducedMotion || desktop ? false : 'y'}
         dragControls={drag}
         dragListener={false}
         dragConstraints={{ top: 0, bottom: 0 }}
