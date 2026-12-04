@@ -381,7 +381,7 @@ button.fp-kpi-card {
 
 /* Texto funcional nunca fica abaixo do piso de 12px definido nos mockups. */
 .fp-customer-detail-layout .fp-list-row { min-height: 72px; }
-.fp-customer-detail-layout .fp-ledger-title { overflow-wrap: anywhere; }
+.fp-customer-detail-layout .fp-ledger-title { overflow-wrap: normal; }
 .fp-flow .fp-btn, .fp-customer-detail-layout button { min-height: 44px; }
 
 @media (max-width: 640px) {
@@ -774,7 +774,20 @@ button.fp-kpi-card {
 .fp-status-pill.danger { color: var(--fp-danger); background: var(--fp-danger-bg); }
 .fp-status-pill.ok { color: var(--fp-success); background: #e8f5ee; }
 .fp-status-pill.neutral { color: var(--fp-muted); background: var(--fp-tile); }
-.fp-customer-detail-layout { grid-template-columns: minmax(0, 1.8fr) minmax(280px, .9fr); gap: 20px; }
+.fp-customer-detail { container-type: inline-size; min-width: 0; }
+.fp-customer-detail > * { min-width: 0; }
+.fp-customer-detail-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+@container (min-width: 800px) {
+  .fp-customer-detail-layout { grid-template-columns: minmax(480px, 1.8fr) minmax(280px, .9fr); }
+}
+.fp-customer-ledger > * { min-width: 0; }
+.fp-customer-detail-layout .fp-ledger-copy > div { overflow-wrap: normal; }
+@container (max-width: 400px) {
+  .fp-customer-detail-layout .fp-ledger { flex-wrap: wrap; }
+  .fp-customer-detail-layout .fp-ledger > div.fp-ledger-copy { flex: 1 1 140px; min-width: min(140px, 100%); }
+}
+.fp-customer-detail-layout .fp-ledger-detail-link { max-width: 100%; }
+.fp-customer-detail-layout .fp-ledger-title { overflow: hidden; text-overflow: ellipsis; }
 .fp-customer-detail-layout .fp-ledger { padding: 12px; }
 .fp-customer-detail-layout .fp-detail-actions { padding: 16px; border: 1px solid var(--fp-line); border-radius: var(--fp-radius); background: white; }
 .fp-customer-detail-layout .fp-quick-pill { background: var(--fp-navy); }
@@ -801,7 +814,6 @@ button.fp-kpi-card {
 .fp-split-mobile-nav, .fp-split-mobile-footer { display: none; }
 
 @media (max-width: 767px) {
-  .fp-customer-detail-layout { grid-template-columns: minmax(0, 1fr); }
   .fp-participant { grid-template-columns: minmax(0, 1fr) auto; }
   .fp-participant-name { grid-column: 1 / -1; }
   .fp-customer-detail-layout .fp-list-row { align-items: flex-start; }
