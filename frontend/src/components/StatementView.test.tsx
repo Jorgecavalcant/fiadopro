@@ -33,7 +33,7 @@ const customers: Customer[] = [
 ];
 
 describe('extrato', () => {
-  it('resumo usa Me devem / Me pagaram e Falta receber no período', async () => {
+  it('resumo usa Me devem / Recebi e Falta receber no período', async () => {
     const now = Date.now();
     const transactions: Transaction[] = [
       {
@@ -66,7 +66,7 @@ describe('extrato', () => {
 
     const text = document.body.textContent ?? '';
     expect(text).toContain('Me devem');
-    expect(text).toContain('Me pagaram');
+    expect(text).toContain('Recebi');
     expect(text).toContain('Falta receber no período');
     expect(text).not.toContain('Lançado');
     expect(text).not.toContain('A receber no período');

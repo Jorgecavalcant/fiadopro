@@ -8,7 +8,12 @@ export function Chip({
   onClick?: () => void;
 }) {
   return (
-    <button type="button" className={`fp-chip${selected ? ' on' : ''}`} onClick={onClick}>
+    <button
+      type="button"
+      className={`fp-chip${selected ? ' on' : ''}`}
+      aria-pressed={onClick ? selected : undefined}
+      onClick={onClick}
+    >
       {label}
     </button>
   );

@@ -34,7 +34,16 @@ export function canRegisterServiceWorker(
 
 export function registerServiceWorkerFor(win: Window, nav: Navigator, isProduction: boolean): void {
   if (!canRegisterServiceWorker(win, nav, isProduction)) return;
-  void nav.serviceWorker.register('/sw.js', { scope: '/' }).catch((error: unknown) => {
+  const serviceWorker = nav.serviceWorker;
+  // Só recarrega em atualização (já havia controller). Na 1ª visita o claim não deve dar reload.
+  const hadController = Boolean(serviceWorker.controller);
+  let refreshing = false;
+  serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || refreshing) return;
+    refreshing = true;
+    win.location.reload();
+  });
+  void serviceWorker.register('/sw.js', { scope: '/' }).catch((error: unknown) => {
     console.warn('Não foi possível ativar o modo offline do Fiado Pro.', error);
   });
 }
@@ -47,6 +56,11 @@ function isStandalone(win: Window): boolean {
   const mediaStandalone = win.matchMedia?.('(display-mode: standalone)').matches ?? false;
   const iosStandalone = Boolean((win.navigator as Navigator & { standalone?: boolean }).standalone);
   return mediaStandalone || iosStandalone;
+}
+
+/** Installed PWA and native shells open the app, including older installs starting at /. */
+export function isAppLaunch(win: Window): boolean {
+  return isCapacitor(win) || isStandalone(win);
 }
 
 function installPlatform(win: Window): 'ios' | 'android' | null {

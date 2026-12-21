@@ -37,7 +37,7 @@ function Chart({ days }: { days: Day[] }) {
         <polyline
           points={points}
           fill="none"
-          stroke="#2b2f77"
+          stroke="var(--fp-brand)"
           strokeWidth="1.5"
           vectorEffect="non-scaling-stroke"
         />

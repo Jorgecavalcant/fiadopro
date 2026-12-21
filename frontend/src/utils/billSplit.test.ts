@@ -3,6 +3,7 @@ import {
   computeItemPrice,
   canSelectSplitParticipant,
   hasValidSplitParticipants,
+  getNewSplitCustomerNames,
   findSplitCustomerId,
   getItemQuantity,
   getItemUnitPrice,
@@ -28,19 +29,23 @@ describe('splitItemsEvenly', () => {
 });
 
 describe('participantes do rateio', () => {
-  it('só permite selecionar uma pessoa que não esteja duplicada, mesmo com acento ou caixa diferente', () => {
+  it('aceita nome livre e só bloqueia duplicata (mesmo com acento ou caixa diferente)', () => {
     expect(canSelectSplitParticipant('José Silva', ['Ana'])).toBe(true);
     expect(canSelectSplitParticipant('JOSE SILVA', ['José Silva'])).toBe(false);
     expect(canSelectSplitParticipant('   ', [])).toBe(false);
-    expect(hasValidSplitParticipants([{ name: 'Ana' }], ['Ana'])).toBe(true);
-    expect(hasValidSplitParticipants([{ name: 'Nome livre' }], ['Ana'])).toBe(false);
-    expect(hasValidSplitParticipants([{ name: 'Ana' }, { name: 'ANA' }], ['Ana'])).toBe(false);
+    expect(hasValidSplitParticipants([{ name: 'Ana' }])).toBe(true);
+    expect(hasValidSplitParticipants([{ name: 'Nome livre' }])).toBe(true);
+    expect(hasValidSplitParticipants([{ name: 'Ana' }, { name: 'ANA' }])).toBe(false);
   });
 
-  it('só confirma participantes selecionados da lista de clientes', () => {
-    const participants = [{ name: 'José Silva' }, { name: 'Ana' }];
-    expect(hasValidSplitParticipants(participants, ['José Silva', 'Ana'])).toBe(true);
-    expect(hasValidSplitParticipants([{ name: 'Pessoa Nova' }], ['Ana'])).toBe(false);
+  it('lista só os nomes novos a criar e reaproveita cliente existente pelo nome', () => {
+    const participants = [{ name: 'José Silva' }, { name: 'Pessoa Nova' }];
+    expect(hasValidSplitParticipants(participants)).toBe(true);
+    expect(getNewSplitCustomerNames(participants, ['José Silva', 'Ana'])).toEqual(['Pessoa Nova']);
+    expect(getNewSplitCustomerNames(
+      [{ name: 'Pessoa Nova' }, { name: 'pessoa nova' }],
+      ['Ana'],
+    )).toEqual(['Pessoa Nova']);
     expect(findSplitCustomerId('ana', [{ id: 'ana-id', name: 'Ana' }])).toBe('ana-id');
     expect(findSplitCustomerId('ana', [{ id: 'ana-id', name: 'Ana', isActive: false }])).toBeUndefined();
   });

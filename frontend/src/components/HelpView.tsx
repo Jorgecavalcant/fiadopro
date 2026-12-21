@@ -1,4 +1,5 @@
 import React from 'react';
+import { SearchField } from './ui/SearchField';
 import { isAndroidApp } from '../utils/androidStore';
 
 const HelpView = () => {
@@ -145,29 +146,16 @@ const HelpView = () => {
     );
   });
 
-  const sectionStyle = (id: 'manual' | 'faq' | 'support') => ({
-    padding: '9px 20px',
-    borderRadius: 12,
-    border: 'none',
-    cursor: 'pointer',
-    fontWeight: 700,
-    fontSize: 13,
-    background: activeSection === id ? 'var(--fp-navy)' : 'transparent',
-    color: activeSection === id ? 'white' : 'var(--fp-muted)',
-    transition: 'background 150ms, color 150ms',
-  });
-
   return (
-    <div className="fp-view-enter" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {/* Section switcher */}
-      <div
-        className="fp-card"
-        style={{ padding: '10px 12px', display: 'flex', gap: 6, flexWrap: 'wrap' }}
-      >
+    <section className="fp-balance-list">
+      <header>
+        <h1 className="fp-view-title">Ajuda</h1>
+        <p className="fp-view-lead">Encontre uma resposta ou fale com o suporte.</p>
+      </header>
+      <div className="fp-filter-tabs" role="tablist" aria-label="Seções da ajuda">
         <button
           role="tab"
           aria-selected={activeSection === 'manual'}
-          style={sectionStyle('manual')}
           onClick={() => setActiveSection('manual')}
         >
           Manual de Uso
@@ -175,7 +163,6 @@ const HelpView = () => {
         <button
           role="tab"
           aria-selected={activeSection === 'faq'}
-          style={sectionStyle('faq')}
           onClick={() => setActiveSection('faq')}
         >
           Perguntas Frequentes
@@ -183,7 +170,6 @@ const HelpView = () => {
         <button
           role="tab"
           aria-selected={activeSection === 'support'}
-          style={sectionStyle('support')}
           onClick={() => setActiveSection('support')}
         >
           Suporte
@@ -199,36 +185,8 @@ const HelpView = () => {
           <p style={{ fontSize: 13, color: 'var(--fp-muted)', marginBottom: 24 }}>
             Guia completo de todas as funcionalidades do FiadoPro.
           </p>
-          <label
-            style={{
-              display: 'block',
-              marginBottom: 14,
-              color: 'var(--fp-text)',
-              fontSize: 14,
-              fontWeight: 700,
-            }}
-          >
-            Buscar na ajuda
-            <input
-              value={helpSearch}
-              onChange={(event) => setHelpSearch(event.target.value)}
-              placeholder="Digite uma dúvida"
-              style={{
-                display: 'block',
-                width: '100%',
-                minHeight: 44,
-                marginTop: 6,
-                padding: '10px 12px',
-                border: '1px solid var(--fp-border)',
-                borderRadius: 10,
-              }}
-            />
-          </label>
-          <div
-            role="tablist"
-            aria-label="Temas da ajuda"
-            style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}
-          >
+          <SearchField label="Digite uma dúvida" value={helpSearch} onChange={setHelpSearch} />
+          <div role="tablist" aria-label="Temas da ajuda" className="fp-filter-tabs">
             {['Todos', 'Lançar', 'Receber', 'Dividir', 'Plano'].map((topic) => (
               <button
                 key={topic}
@@ -236,15 +194,6 @@ const HelpView = () => {
                 role="tab"
                 aria-selected={helpTopic === topic}
                 onClick={() => setHelpTopic(topic)}
-                style={{
-                  minHeight: 44,
-                  padding: '8px 14px',
-                  borderRadius: 10,
-                  border: '1px solid var(--fp-border)',
-                  background: helpTopic === topic ? 'var(--fp-navy)' : 'white',
-                  color: helpTopic === topic ? 'white' : 'var(--fp-text)',
-                  fontWeight: 700,
-                }}
               >
                 {topic}
               </button>
@@ -307,47 +256,14 @@ const HelpView = () => {
 
       {/* FAQ */}
       {activeSection === 'faq' && (
-        <div className="fp-card" style={{ padding: 28 }}>
-          <h3 style={{ fontSize: 18, fontWeight: 900, color: 'var(--fp-text)', marginBottom: 6 }}>
-            Perguntas Frequentes
-          </h3>
-          <p style={{ fontSize: 13, color: 'var(--fp-muted)', marginBottom: 24 }}>
-            Dúvidas mais comuns sobre o FiadoPro.
-          </p>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
-            {faqItems.map((item, i) => (
-              <div
-                key={i}
-                style={{
-                  padding: '18px 0',
-                  borderBottom: i < faqItems.length - 1 ? '1px solid var(--fp-border)' : 'none',
-                }}
-              >
-                <p
-                  style={{
-                    fontWeight: 800,
-                    fontSize: 14,
-                    color: 'var(--fp-text)',
-                    marginBottom: 6,
-                  }}
-                >
-                  <span style={{ color: 'var(--fp-navy)', marginRight: 8 }}>P:</span>
-                  {item.q}
-                </p>
-                <p
-                  style={{
-                    fontSize: 13,
-                    color: 'var(--fp-muted)',
-                    lineHeight: 1.6,
-                    paddingLeft: 20,
-                  }}
-                >
-                  <span style={{ color: '#10B981', fontWeight: 800, marginRight: 8 }}>R:</span>
-                  {item.a}
-                </p>
-              </div>
-            ))}
-          </div>
+        <div className="fp-help-questions">
+          <h2 className="fp-view-section-title">Perguntas frequentes</h2>
+          {faqItems.map((item) => (
+            <details key={item.q} className="fp-card">
+              <summary>{item.q}</summary>
+              <p>{item.a}</p>
+            </details>
+          ))}
         </div>
       )}
 
@@ -453,7 +369,7 @@ const HelpView = () => {
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 };
 

@@ -34,3 +34,7 @@ frontend/ios/App/build/
 .DS_Store
 Thumbs.db
 .scratchpad/
+
+# Playwright output
+frontend/test-results/
+frontend/playwright-report/

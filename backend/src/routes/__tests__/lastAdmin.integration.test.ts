@@ -128,6 +128,7 @@ beforeAll(async () => {
 
   await query(`
     CREATE TABLE IF NOT EXISTS users (
+      registration_data JSONB,
       id UUID PRIMARY KEY,
       email VARCHAR(255) NOT NULL UNIQUE,
       password_hash VARCHAR(255),
@@ -167,6 +168,9 @@ beforeAll(async () => {
     deleted_at TIMESTAMPTZ,
     CONSTRAINT transactions_status_check CHECK (status IN ('CONFIRMED','PENDING','REJECTED','CANCELLED'))
   )`);
+  await query(`CREATE TABLE IF NOT EXISTS payment_allocations (
+    payment_id UUID REFERENCES transactions(id), debt_id UUID REFERENCES transactions(id), amount NUMERIC
+  )`);
   await query(`CREATE TABLE IF NOT EXISTS transaction_events (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     transaction_id UUID,
@@ -177,6 +181,7 @@ beforeAll(async () => {
     CONSTRAINT transaction_events_action_check CHECK (action IN ('CREATED','APPROVED','REJECTED','RESENT','CANCELLED'))
   )`);
   await query(`CREATE TABLE IF NOT EXISTS customers (
+      registration_data JSONB,
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     owner_user_id UUID,
     linked_user_id UUID,
@@ -190,6 +195,7 @@ beforeAll(async () => {
     'CREATE TABLE IF NOT EXISTS ai_interactions (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), user_id UUID)',
   );
   await applyMigration('012_account_reactivation.sql');
+  await applyMigration('028_pix_receiving.sql');
   await query(`
     CREATE TABLE IF NOT EXISTS password_reset_tokens (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -219,6 +225,7 @@ beforeEach(async () => {
   await query('DELETE FROM payments');
   await query('DELETE FROM debts');
   await query('DELETE FROM transaction_events');
+  await query('DELETE FROM payment_allocations');
   await query('DELETE FROM transactions');
   await query('DELETE FROM customers');
   await query('DELETE FROM ai_interactions');
@@ -554,8 +561,8 @@ describe('conta encerrada pode voltar na mesma conta', () => {
     const secret = randomUUID();
     const hash = await bcrypt.hash(secret, 4);
     await query(
-      `INSERT INTO users (id, email, full_name, password_hash, role, is_active, cpf, pix_key)
-       VALUES ($1, 'pessoa@example.test', 'Pessoa de teste', $2, 'user', true, 'doc-local', 'chave-local')`,
+      `INSERT INTO users (id, email, full_name, password_hash, role, is_active, cpf, pix_key, pix_key_type, pix_receiver_name, pix_receiver_city)
+       VALUES ($1, 'pessoa@example.test', 'Pessoa de teste', $2, 'user', true, 'doc-local', 'chave-local', 'EMAIL', 'PESSOA', 'BRASILIA')`,
       [PERSON, hash],
     );
 
@@ -567,7 +574,7 @@ describe('conta encerrada pode voltar na mesma conta', () => {
     expect(res.status).toBe(200);
 
     const row = await query(
-      `SELECT email, full_name, cpf, pix_key, is_active, login_retained,
+      `SELECT email, full_name, cpf, pix_key, pix_key_type, pix_receiver_name, pix_receiver_city, is_active, login_retained,
               deleted_at IS NOT NULL AS encerrada, purge_after > NOW() AS no_prazo
          FROM users WHERE id = $1`,
       [PERSON],
@@ -577,6 +584,9 @@ describe('conta encerrada pode voltar na mesma conta', () => {
       full_name: 'Pessoa de teste',
       cpf: null,
       pix_key: null,
+      pix_key_type: null,
+      pix_receiver_name: null,
+      pix_receiver_city: null,
       is_active: false,
       login_retained: true,
       encerrada: true,

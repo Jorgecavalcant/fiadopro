@@ -84,7 +84,13 @@ export async function loadInstallmentPaymentState(
             AND (applies_to_transaction_id = ANY($2::uuid[])
                  OR (applies_to_transaction_id IS NULL AND $3::uuid IS NOT NULL
                      AND installment_group_id = $3))
-            AND ($4::uuid IS NULL OR id <> $4)`,
+            AND ($4::uuid IS NULL OR id <> $4)
+         UNION ALL
+         SELECT p.id, a.amount, NULL AS installment_number, NULL AS installment_group_id, a.debt_id AS applies_to_transaction_id
+           FROM payment_allocations a JOIN transactions p ON p.id = a.payment_id
+          WHERE a.debt_id = ANY($2::uuid[]) AND p.customer_id = $1 AND p.type = 'PAYMENT'
+            AND p.status IN ('CONFIRMED', 'PENDING') AND p.deleted_at IS NULL
+            AND ($4::uuid IS NULL OR p.id <> $4)`,
         [customerId, debtIds, groupId, options.excludePaymentId ?? null],
       )
     : { rows: [] };

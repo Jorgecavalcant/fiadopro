@@ -1,3 +1,7 @@
+export type RegistrationData =
+  | { personType: 'PF'; cpf: string }
+  | { personType: 'PJ'; cnpj: string; razaoSocial: string; nomeFantasia: string; cnae: string; atividade: string; endereco: { cep: string; rua: string; numero: string; complemento: string; bairro: string; cidade: string; uf: string }; socio: { nome: string; cpf: string; email?: string }; outrosSocios?: string[] };
+
 export type TransactionType = 'DEBT' | 'PAYMENT' | 'REFUND' | 'ABATIMENTO';
 export type TransactionStatus = 'CONFIRMED' | 'PENDING' | 'REJECTED' | 'CANCELLED';
 export type Language = 'en' | 'pt-BR';
@@ -44,6 +48,7 @@ export interface UserCredentials {
 }
 
 export interface User {
+  registrationData?: RegistrationData;
   id: string;
   name: string;
   email: string;
@@ -88,16 +93,22 @@ export interface Transaction {
   totalInstallments?: number;
   installmentGroupId?: string;
   appliesToTransactionId?: string;
+  selectedDebtIds?: string[];
+  allocations?: Array<{ debtId: string; amount: number }>;
+  allocationPendingSync?: boolean;
   /** Metadado local/de sync que identifica quitação integral de um grupo. */
   isInstallmentSettlement?: boolean;
   interestRate?: number;
   /** O lojista confirmou que este pagamento a maior vira crédito. Não vai para o banco. */
   creditConfirmed?: boolean;
+  /** Pagamento Pix local aguardando aceite do servidor. */
+  pixPendingSync?: boolean;
   createdByUserId?: string;
   ownerUserId?: string;
 }
 
 export interface Customer {
+  registrationData?: RegistrationData;
   id: string;
   /** Cliente pausado pelo lojista; é diferente da exclusão lógica. */
   isActive?: boolean;

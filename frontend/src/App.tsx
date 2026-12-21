@@ -1,11 +1,17 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef, useReducer } from 'react';
+import { emptyRegistration, registrationErrors, focusRegistrationError } from './components/RegistrationFields';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, useReducer } from 'react';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import LandingPage from './pages/LandingPage';
+import { AuthField, AuthLayout } from './components/AuthLayout';
+import { Button } from './components/ui/Button';
+import { isAppLaunch } from './pwa';
 import {
   Plus,
   Search,
+  SquareSplitHorizontal,
   ChevronRight,
   ArrowUpRight,
   ArrowDownLeft,
-  UserPlus,
   History,
   Sparkles,
   CheckCircle2,
@@ -14,9 +20,7 @@ import {
   Users,
   TrendingUp,
   Receipt,
-  ArrowLeft,
   Share2,
-  Wallet,
   XCircle,
   Edit3,
   FileText,
@@ -24,11 +28,11 @@ import {
   CheckCircle,
   Loader2,
   RefreshCcw,
-  Filter,
   Upload,
   ClipboardList,
   Camera,
   Undo2,
+  QrCode,
 } from 'lucide-react';
 import {
   AppView,
@@ -54,7 +58,11 @@ import Layout from './components/Layout';
 import TransactionDetailView from './components/TransactionDetailView';
 import AdminPanel from './components/AdminPanel';
 import { adminPanelFor } from './utils/adminAccess';
-import FullScreenModal from './components/FullScreenModal';
+import FullScreenModal, { closeTopFullscreenModal } from './components/FullScreenModal';
+import { showQuickActions } from './utils/quickActions';
+import { QuickEntrySheet } from './components/QuickEntrySheet';
+import { CustomerRegistrationFields } from './components/CustomerRegistrationFields';
+import { RegistrationBack, RegistrationDock, RegistrationHeading } from './components/ui/RegistrationLayout';
 import { requestAccountDeletion, requestImmediateAccountDeletion } from './utils/deleteAccountFlow';
 import {
   getFinancialAdvice,
@@ -66,6 +74,10 @@ import HelpView from './components/HelpView';
 import { MenuView } from './components/MenuView';
 import UpgradePlano from './components/UpgradePlano';
 import { MinhaConta } from './components/MinhaConta';
+import PixChargeFlow from './components/PixChargeFlow';
+import { remainingDebtCents } from './utils/pixCharge';
+import { countUnreadNotifications } from './utils/notificationCount';
+import { queueManualPixPayment } from './services/manualPixPayment';
 import { StatementView } from './components/StatementView';
 import { AppDialog } from './components/ui/AppDialog';
 import { HomePanel } from './components/HomePanel';
@@ -74,15 +86,18 @@ import { skipFullscreenThisSession } from './components/HomeAds';
 import { CustomerIdentity } from './components/CustomerIdentity';
 import CustomerInvitePanel from './components/CustomerInvitePanel';
 import { EmptyState } from './components/ui/EmptyState';
+import { useDialogFocus } from './hooks/useDialogFocus';
 import { PageHeader } from './components/ui/PageHeader';
 import { IconCircle } from './components/ui/IconCircle';
+import { BalanceSummary } from './components/ui/BalanceSummary';
+import { BottomSheet } from './components/ui/BottomSheet';
+import { QuickAction } from './components/ui/QuickAction';
 import { Chip } from './components/ui/Chip';
 import { LedgerTitle } from './components/ui/LedgerTitle';
 import { ledgerDueText } from './components/ui/ledgerDue';
 import { Switch } from './components/ui/Switch';
 import { esc } from './utils/escapeHtml';
-import { cumulativeThrough, periodRange, periodToReceive, sumConfirmed, sumConfirmedPaymentsByCustomer, type PeriodPreset } from './utils/ledgerPeriod';
-import { showQuickFab } from './utils/quickFab';
+import { homeEvolution, periodRange, periodToReceive, sumConfirmed, sumConfirmedPaymentsByCustomer, type PeriodPreset } from './utils/ledgerPeriod';
 import { persistCache } from './utils/persistCache';
 import { formatPhoneDisplay } from './utils/formatPhoneDisplay';
 import { SplitItemNameInput, SplitItemPriceInput, SplitItemQuantityInput } from './components/SplitItemFields';
@@ -115,7 +130,8 @@ import { matchesCustomerSearch, normalizeCustomerSearch } from './utils/customer
 import { customerNameError as validateCustomerName, customerPhoneError } from './utils/customerFormValidation';
 import { initialInvoiceReviewState, invoiceReviewReducer } from './utils/invoiceReview';
 import { mapAuthUser } from './services/sessionUser';
-import { createEvent, updateEvent, deleteEvent, isDefinitiveEventError, isValidBillEvent, loadUserEvents, migrateUserEvents, readPendingEvents, savePendingEvents, shouldCreateEvent } from './services/eventsService';
+import { clearLogoutIntent, fetchCurrentSession, getSessionGateState, hasLogoutIntent, logoutSession, markLogoutIntent } from './services/authSession';
+import { createEvent, updateEvent, deleteEvent, isDefinitiveEventError, isValidBillEvent, loadUserEvents, migrateUserEvents, readPendingEvents, savePendingEvents, clearPendingEvents, shouldCreateEvent } from './services/eventsService';
 import { canShowCheckout } from './utils/androidStore';
 import {
   DuplicateCustomerNotice,
@@ -131,10 +147,12 @@ import {
   schedulePush,
   resetSyncState,
   fetchInbox,
+  fetchSentPending,
   resendTransaction,
   cancelTransaction,
   saveCustomerToServer,
   updateCustomerActiveStatus,
+  resolveSplitParticipants,
   confirmSplitAtomically,
 } from './services/syncService';
 import {
@@ -155,6 +173,7 @@ import { isOverdueDebt, summarizeOverdue } from './utils/overdue';
 import {
   canSelectSplitParticipant,
   hasValidSplitParticipants,
+  getNewSplitCustomerNames,
   findSplitCustomerId,
   computeItemPrice,
   getItemQuantity,
@@ -172,6 +191,8 @@ import {
 import { pastZeroPrompt } from './utils/launchBalance';
 import { captureTransactionFormData } from './utils/transactionForm';
 import { summarizeInstallmentGroup } from './utils/installments';
+
+const brlFormatter = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
 function balanceBeforeEdit(rawBalance: number, edited: Transaction | null): number {
   if (!edited || edited.status !== 'CONFIRMED' || edited.deletedAt) return rawBalance;
@@ -255,33 +276,31 @@ const MyExpensesView = ({
   const pending = periodExpenses.filter((e) => !e.isPaid);
   const paid = periodExpenses.filter((e) => e.isPaid);
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
-      <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold text-slate-900">{t.myExpenses}</h2>
-        <span className="text-sm font-bold text-slate-400">
-          {ownerExpenses.length} despesa{ownerExpenses.length !== 1 ? 's' : ''}
-        </span>
-      </div>
-      <section className="rounded-2xl bg-[var(--fp-navy)] text-white p-5" aria-label="Resumo do período">
+    <section className="fp-balance-list fp-owner-expenses">
+      <header>
+        <h1 className="fp-view-title">{t.myExpenses}</h1>
+        <p className="fp-view-lead">Acompanhe a sua parte nas contas divididas.</p>
+      </header>
+      <section className="fp-balance-summary" aria-label="Resumo do período">
         <label htmlFor="expense-period" className="block text-sm opacity-90">Período</label>
-        <select id="expense-period" value={period} onChange={(event) => setPeriod(event.target.value as ExpensePeriod)} className="mt-2 min-h-11 rounded-lg px-3 text-slate-900">
+        <select className="fp-view-select" id="expense-period" value={period} onChange={(event) => setPeriod(event.target.value as ExpensePeriod)}>
           <option value="month">Este mês</option><option value="previous">Mês anterior</option><option value="custom">Personalizado</option>
         </select>
         {period === 'custom' && <div className="mt-3 flex flex-wrap gap-3"><label>De <input aria-label="Data inicial" type="date" value={customStart} onChange={(event) => setCustomStart(event.target.value)} className="min-h-11 rounded px-2 text-slate-900" /></label><label>Até <input aria-label="Data final" type="date" value={customEnd} onChange={(event) => setCustomEnd(event.target.value)} className="min-h-11 rounded px-2 text-slate-900" /></label></div>}
-        <p className="mt-4 text-sm">Total do período</p><p className="text-3xl font-bold">{formatCurrency(periodExpenses.reduce((sum, expense) => sum + Number(expense.amount || 0), 0))}</p>
+        <p className="mt-3">Total no período</p><strong>{formatCurrency(periodExpenses.reduce((sum, expense) => sum + Number(expense.amount || 0), 0))}</strong>
       </section>
       {pending.length > 0 && (
         <div className="space-y-3">
-          <h3 className="text-xs font-bold uppercase tracking-widest text-slate-400">
+          <h2 className="fp-view-section-title">
             {t.ownerExpensePending}
-          </h3>
+          </h2>
           {pending.map((exp) => (
             <div
               key={exp.id}
-              className="bg-white p-6 rounded-3xl border border-amber-200 shadow-sm flex items-center justify-between gap-4"
+              className="fp-card fp-expense-row"
             >
               <div className="flex-1 min-w-0">
-                <p className="font-bold text-slate-900 truncate">{exp.description}</p>
+                <p className="font-semibold break-words">{exp.description}</p>
                 <p className="text-xs text-slate-400 font-bold mt-1">
                   {exp.eventName} · {formatBrDate(exp.date)}
                 </p>
@@ -302,7 +321,7 @@ const MyExpensesView = ({
                       );
                     }
                   }}
-                  className="mt-2 px-4 py-2 bg-green-600 text-white text-xs font-bold rounded-xl hover:bg-green-700 transition-all"
+                  className="mt-2 fp-btn fp-btn-primary"
                 >
                   {t.payNow}
                 </button>
@@ -313,22 +332,22 @@ const MyExpensesView = ({
       )}
       {paid.length > 0 && (
         <div className="space-y-3">
-          <h3 className="text-xs font-bold uppercase tracking-widest text-slate-400">
+          <h2 className="fp-view-section-title">
             {t.ownerExpensePaid}
-          </h3>
+          </h2>
           {paid.map((exp) => (
             <div
               key={exp.id}
-              className="bg-slate-50 p-6 rounded-3xl border border-slate-100 flex items-center justify-between gap-4 opacity-70"
+              className="fp-card fp-expense-row"
             >
               <div className="flex-1 min-w-0">
-                <p className="font-bold text-slate-700 truncate">{exp.description}</p>
+                <p className="font-semibold break-words">{exp.description}</p>
                 <p className="text-xs text-slate-400 font-bold mt-1">
                   {exp.eventName} · {formatBrDate(exp.date)}
                 </p>
               </div>
               <div className="text-right shrink-0">
-                <p className="text-lg font-bold text-slate-400">{formatCurrency(exp.amount)}</p>
+                <p className="font-semibold">{formatCurrency(exp.amount)}</p>
                 <p className="text-xs text-green-600 font-bold mt-1">✓ {t.ownerExpensePaid}</p>
               </div>
             </div>
@@ -336,15 +355,9 @@ const MyExpensesView = ({
         </div>
       )}
       {ownerExpenses.length === 0 && (
-        <div className="py-20 text-center text-slate-400">
-          <Receipt className="w-12 h-12 mx-auto mb-4 opacity-30" />
-          <p className="font-bold">Nenhuma despesa pessoal registrada.</p>
-          <p className="text-sm mt-1">
-            Participe de um evento de divisão de conta para ver sua parte aqui.
-          </p>
-        </div>
+        <EmptyState icon={Receipt} text="Nenhuma despesa pessoal registrada." description="Participe de um evento de divisão de conta para ver sua parte aqui." />
       )}
-    </div>
+    </section>
   );
 };
 
@@ -367,9 +380,6 @@ const DashboardView = ({
   onUpgrade,
   canUpgrade,
   language,
-  onLanguage,
-  notificationCount = 0,
-  onNotifications,
 }: any) => {
   const month = sumConfirmed(transactions || [], periodRange('month', Date.now()));
   const receivedTotal = sumConfirmed(transactions || []).payment;
@@ -378,6 +388,7 @@ const DashboardView = ({
 
   return (
     <HomePanel
+      showHeader={false}
       userName={userName}
       initial={userName}
       formatCurrency={formatCurrency}
@@ -395,8 +406,6 @@ const DashboardView = ({
       onStatement={() => setActiveView(AppView.STATEMENT)}
       onOpenCustomer={onOpenCustomer}
       onSeeAll={() => setActiveView(AppView.CUSTOMERS)}
-      onAvatar={() => setActiveView(AppView.PROFILE)}
-      onLanguage={onLanguage}
       language={language}
       isPro={isPro}
       adPlan={adPlan}
@@ -408,9 +417,8 @@ const DashboardView = ({
       launched={month.debt}
       received={month.payment}
       stillToReceive={periodToReceive(month)}
-      evolution={stats.evolutionData || []}
-      notificationCount={notificationCount}
-      onNotifications={onNotifications}
+      evolution={stats.evolutionData.weekly}
+      dailyEvolution={stats.evolutionData.daily}
     />
   );
 };
@@ -566,12 +574,12 @@ const CustomerManagementView = ({
           }}
         >
           <div
+            className="fp-score-dynamic-fill"
             style={{
               width: `${pct}%`,
               height: '100%',
               background: color,
               borderRadius: 99,
-              transition: 'width 600ms',
             }}
           />
         </div>
@@ -654,99 +662,26 @@ const CustomerManagementView = ({
       className="animate-in fade-in slide-in-from-bottom-2 duration-200"
     >
       <header>
-        <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: '#141820' }}>Gestão de clientes</h1>
-        <p style={{ margin: '4px 0 0', fontSize: 14, color: 'var(--fp-muted)' }}>Acompanhe saldos, atrasos e pontualidade em um só lugar.</p>
+        <h1 className="fp-view-title">Gestão de clientes</h1>
+        <p className="fp-view-lead">Veja saldos, atrasos e pontualidade.</p>
       </header>
-      {/* Stats row */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-          gap: 12,
-        }}
-      >
+      <div className="fp-statement-totals">
         {[
-          { label: 'Clientes', value: stats.total, color: '#2B2F77', bg: '#ECEDF7' },
-          {
-            label: 'A Receber',
-            value: formatCurrency(stats.totalReceivable),
-            color: '#B42318',
-            bg: '#FEF2F2',
-          },
-          { label: 'Em Atraso', value: stats.overdue, color: '#B54708', bg: '#FEF0C7' },
-          {
-            label: 'Score Médio',
-            value: stats.avgScore,
-            color: stats.avgScore >= 700 ? '#067647' : '#B54708',
-            bg: stats.avgScore >= 700 ? '#D1FADF' : '#FEF0C7',
-          },
-        ].map((s) => (
-          <div key={s.label} style={{ background: s.bg, borderRadius: 20, padding: '16px 20px' }}>
-            <p
-              style={{
-                fontSize: 12,
-                fontWeight: 800,
-                color: s.color,
-                letterSpacing: '0.08em',
-                textTransform: 'uppercase',
-                marginBottom: 4,
-              }}
-            >
-              {s.label}
-            </p>
-            <p style={{ fontSize: 22, fontWeight: 900, color: s.color }}>{s.value}</p>
+          { label: 'Clientes', value: stats.total },
+          { label: 'A receber', value: formatCurrency(stats.totalReceivable) },
+          { label: 'Clientes em atraso', value: stats.overdue, tone: 'fp-debt-accent' },
+          { label: 'Pontualidade média', value: `${stats.avgScore} / 1.000` },
+        ].map(({ label, value, tone }) => (
+          <div key={label}>
+            <p>{label}</p>
+            <strong className={tone}>{value}</strong>
           </div>
         ))}
       </div>
-
-      {/* Tabs */}
-      <div role="tablist" aria-label="Gestão de clientes" style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
+      <div role="tablist" aria-label="Gestão de clientes" className="fp-filter-tabs">
         {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            role="tab"
-            aria-selected={activeTab === tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            style={{
-              flexShrink: 0,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '8px 16px',
-              borderRadius: 14,
-              border: 'none',
-              cursor: 'pointer',
-              fontWeight: 800,
-              fontSize: 13,
-              background: activeTab === tab.id ? 'var(--fp-navy)' : 'white',
-              color: activeTab === tab.id ? 'white' : '#475569',
-              boxShadow:
-                activeTab === tab.id
-                  ? '0 4px 12px rgba(43,47,119,0.18)'
-                  : '0 1px 3px rgba(0,0,0,0.06)',
-              transition: 'all 150ms',
-            }}
-          >
-            {tab.label}
-            {tab.badge !== undefined && tab.badge > 0 && (
-              <span
-                style={{
-                  minWidth: 20,
-                  height: 20,
-                  borderRadius: 99,
-                  fontSize: 12,
-                  fontWeight: 900,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '0 5px',
-                  background: activeTab === tab.id ? 'rgba(255,255,255,0.25)' : 'var(--fp-navy-soft)',
-                  color: activeTab === tab.id ? 'white' : 'var(--fp-navy)',
-                }}
-              >
-                {tab.badge}
-              </span>
-            )}
+          <button key={tab.id} type="button" role="tab" aria-selected={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}>
+            {tab.label}{tab.badge !== undefined && tab.badge > 0 ? ` (${tab.badge})` : ''}
           </button>
         ))}
       </div>
@@ -819,7 +754,7 @@ const CustomerManagementView = ({
                       borderRadius: 18,
                       border: '1px solid #F1F5F9',
                       cursor: 'pointer',
-                      transition: 'all 150ms',
+                      transition: 'background-color 150ms, color 150ms, border-color 150ms, box-shadow 150ms',
                     }}
                     onMouseEnter={(e) => {
                       (e.currentTarget as HTMLDivElement).style.borderColor = 'var(--fp-border)';
@@ -836,7 +771,7 @@ const CustomerManagementView = ({
                         width: 44,
                         height: 44,
                         borderRadius: 14,
-                        background: '#ECEDF7',
+                        background: 'var(--fp-brand-soft)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -953,7 +888,7 @@ const CustomerManagementView = ({
                     borderRadius: 18,
                     border: '1px solid #F1F5F9',
                     cursor: 'pointer',
-                    transition: 'all 150ms',
+                    transition: 'background-color 150ms, color 150ms, border-color 150ms, box-shadow 150ms',
                   }}
                   onMouseEnter={(e) => {
                     (e.currentTarget as HTMLDivElement).style.borderColor = 'var(--fp-border)';
@@ -1105,10 +1040,10 @@ const DebtorsListView: React.FC<{
             <div
               key={debt.id}
               onClick={() => navigateToCustomer(debt.customerId)}
-              className="bg-white p-8 rounded-t42xl border border-slate-200 hover:border-slate-300 transition-all cursor-pointer group"
+              className="bg-white p-8 rounded-t42xl border border-slate-200 hover:border-slate-300 transition-colors cursor-pointer group"
             >
               <div className="flex items-center gap-5 mb-8">
-                <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center text-[var(--fp-navy)] font-bold text-2xl group-hover:bg-[var(--fp-navy)] group-hover:text-white transition-all shadow-sm">
+                <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center text-[var(--fp-navy)] font-bold text-2xl group-hover:bg-[var(--fp-navy)] group-hover:text-white transition-colors shadow-sm">
                   {customer?.name.charAt(0) || '?'}
                 </div>
                 <div>
@@ -1134,7 +1069,7 @@ const DebtorsListView: React.FC<{
                     e.stopPropagation();
                     handleMarkAsPaid(debt.id);
                   }}
-                  className="bg-emerald-500 text-white px-6 py-3 rounded-xl font-bold text-sm shadow-lg active:scale-95 transition-all flex items-center gap-2"
+                  className="bg-emerald-500 text-white px-6 py-3 rounded-xl font-bold text-sm shadow-lg active:scale-95 transition-colors flex items-center gap-2"
                 >
                   <CheckCircle className="w-5 h-5" /> {t.markAsPaid}
                 </button>
@@ -1163,57 +1098,50 @@ const SplitBillView = ({
   const [eventToDelete, setEventToDelete] = useState<any>(null);
   return (
   <>
-  <div className="fp-flow" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-    <p style={{ margin: 0, fontSize: 13, color: 'var(--fp-muted)', overflowWrap: 'break-word' }}>
-      Divida uma conta entre clientes e acompanhe quem já pagou.
-    </p>
-    <p style={{ margin: 0, fontSize: 13, color: 'var(--fp-muted)' }}>{events.length} de {Number.isFinite(eventLimit) ? eventLimit : 'ilimitado'} eventos</p>
-    <button type="button" className="fp-btn fp-btn-primary fp-btn-block" onClick={() => setIsEventModalOpen(true)}>
-      <Plus size={18} strokeWidth={1.5} /> {t.newEvent}
+  <div className="fp-flow fp-events">
+    <header className="fp-view-intro">
+      <h1 className="fp-view-title">{t.splitBill}</h1>
+      <p className="fp-view-lead">Crie um evento, divida os itens e acompanhe os valores de cada pessoa.</p>
+    </header>
+    <button type="button" className="fp-btn fp-btn-primary fp-btn-block fp-events-create" onClick={() => setIsEventModalOpen(true)}>
+      <Plus size={18} strokeWidth={1.5} aria-hidden="true" /> {t.newEvent}
     </button>
 
-    {eventsLoading && <p role="status" style={{ color: 'var(--fp-muted)' }}>Carregando eventos...</p>}
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-      {events.length === 0 ? (
-        <EmptyState text="Nenhum evento criado ainda." />
-      ) : (
-        events.map((event: any) => {
-          const total = event.items.reduce((sum: number, i: any) => sum + i.price, 0);
-          return (
-            <div key={event.id} className="relative group">
-              <div
-                onClick={() => {
+    {eventsLoading && <p role="status" className="fp-view-lead">Carregando eventos...</p>}
+    <section aria-label="Seus eventos">
+      <div className="fp-card-head">
+        <h2 className="fp-section-title">Seus eventos</h2>
+        <span>{events.length} de {Number.isFinite(eventLimit) ? eventLimit : 'ilimitado'}</span>
+      </div>
+      {!events.length ? <EmptyState text="Nenhum evento por aqui" description="Crie um evento para começar a dividir contas." icon={SquareSplitHorizontal} /> : (
+        <div className="fp-list">
+          {events.map((event: BillEvent) => {
+            const total = event.items.reduce((sum, item) => sum + item.price, 0);
+            return (
+              <div key={event.id} className="fp-customer-row-wrap">
+                <button type="button" className="fp-list-row" onClick={() => {
                   setSelectedEventId(event.id);
                   setActiveView(AppView.EVENT_DETAIL);
-                }}
-                className="fp-list-row"
-                style={{ cursor: 'pointer', width: '100%', background: '#fff', border: '1px solid #eaeae5', borderRadius: 16, padding: 12 }}
-              >
-                <span className="fp-list-grow">
-                  <strong>{event.name}</strong>
-                  <span>{formatBrDate(event.date)}</span>
-                </span>
-                <span className="fp-chip">{event.isCompleted ? 'Quitado' : 'Aberto'}</span>
-                <strong style={{ fontSize: 15, fontWeight: 600 }}>{formatCurrency(total)}</strong>
-                <span style={{ display: 'flex', alignItems: 'center' }}>
-                    <button
-                      type="button"
-                      aria-label="Excluir"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setEventToDelete(event);
-                      }}
-                      style={{ border: 0, background: 'transparent', color: '#B3261E', padding: 4, cursor: 'pointer' }}
-                    >
-                      <Trash2 size={16} strokeWidth={1.5} />
-                    </button>
+                }}>
+                  <IconCircle icon={SquareSplitHorizontal} />
+                  <span className="fp-list-grow">
+                    <strong>{event.name}</strong>
+                    <span>{formatBrDate(event.date)} · {event.participants.length} {event.participants.length === 1 ? 'participante' : 'participantes'}</span>
                   </span>
+                  <span className="fp-customer-row-balance">
+                    <strong>{formatCurrency(total)}</strong>
+                    <small>{event.isCompleted ? 'Divisão confirmada' : 'Aberto'}</small>
+                  </span>
+                </button>
+                <button type="button" className="fp-customer-status-button" aria-label={`Excluir ${event.name}`} onClick={() => setEventToDelete(event)}>
+                  <Trash2 size={17} strokeWidth={1.5} aria-hidden="true" />
+                </button>
               </div>
-            </div>
-          );
-        })
+            );
+          })}
+        </div>
       )}
-    </div>
+    </section>
   </div>
   {eventToDelete && <AppDialog title="Excluir evento?" confirmText={eventToDelete.name} confirmLabel="Excluir" onCancel={() => setEventToDelete(null)} onConfirm={() => {
     void removeEvent(eventToDelete);
@@ -1247,6 +1175,9 @@ const EventDetailView = ({
 }: any) => {
   const [isScanning, setIsScanning] = useState(false);
   const [invoiceReview, dispatchInvoiceReview] = useReducer(invoiceReviewReducer, initialInvoiceReviewState);
+  const invoiceDialogRef = useRef<HTMLDivElement>(null);
+  const invoiceTriggerRef = useRef<HTMLElement | null>(null);
+  useDialogFocus(invoiceDialogRef, () => dispatchInvoiceReview({ type: 'dismiss' }), invoiceReview.isOpen, undefined, invoiceTriggerRef);
   const invoicePreview = invoiceReview.items;
   const [invoiceError, setInvoiceError] = useState<string | null>(null);
   const [confirmEventDelete, setConfirmEventDelete] = useState(false);
@@ -1410,7 +1341,7 @@ const EventDetailView = ({
       .join('');
 
     const statusColor = event.isCompleted ? '#10b981' : '#f59e0b';
-    const content = `<html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(event.name)}</title><style>@page{margin:16mm}*{box-sizing:border-box}body{font-family:"IBM Plex Sans",sans-serif;padding:24px;color:#141820}.brand{color:#1B2450;font-weight:700;letter-spacing:.04em}table{width:100%;border-collapse:collapse;margin-bottom:24px}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}th,td{padding:8px;border-bottom:1px solid #d8d9d4;text-align:left;font-size:12px}th{color:#4b5563}.status{font-weight:bold;color:${statusColor}}@media print{body{padding:0}}</style></head><body><div class="brand">FIADO PRO</div><h1>${esc(event.name)} <span class="status">${event.isCompleted ? 'Quitado' : 'Pendente'}</span></h1><p>Data: ${esc(formatBrDate(event.date))} | Total: ${formatCurrency(totalBill)}</p><h3>Itens consumidos</h3><table><thead><tr><th>Item</th><th style="text-align:right">Qtd</th><th style="text-align:right">Valor unitário</th><th style="text-align:right">Total</th></tr></thead><tbody>${itemsList}</tbody></table><h3>Divisão por cliente</h3><table><thead><tr><th>Nome</th><th>Itens</th><th style="text-align:right">Parte</th></tr></thead><tbody>${participantsList}</tbody></table><script>window.onload = () => window.print();</script></body></html>`;
+    const content = `<html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(event.name)}</title><style>@page{margin:16mm}*{box-sizing:border-box}body{font-family:"IBM Plex Sans",sans-serif;padding:24px;color:#141820}.brand{color:${getComputedStyle(document.documentElement).getPropertyValue('--fp-brand').trim() || '#094d38'};font-weight:700;letter-spacing:.04em}table{width:100%;border-collapse:collapse;margin-bottom:24px}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}th,td{padding:8px;border-bottom:1px solid #d8d9d4;text-align:left;font-size:12px}th{color:#4b5563}.status{font-weight:bold;color:${statusColor}}@media print{body{padding:0}}</style></head><body><div class="brand">FIADO PRO</div><h1>${esc(event.name)} <span class="status">${event.isCompleted ? 'Quitado' : 'Pendente'}</span></h1><p>Data: ${esc(formatBrDate(event.date))} | Total: ${formatCurrency(totalBill)}</p><h3>Itens consumidos</h3><table><thead><tr><th>Item</th><th style="text-align:right">Qtd</th><th style="text-align:right">Valor unitário</th><th style="text-align:right">Total</th></tr></thead><tbody>${itemsList}</tbody></table><h3>Divisão por cliente</h3><table><thead><tr><th>Nome</th><th>Itens</th><th style="text-align:right">Parte</th></tr></thead><tbody>${participantsList}</tbody></table><script>window.onload = () => window.print();</script></body></html>`;
     printWindow.document.write(content);
     printWindow.document.close();
   };
@@ -1421,17 +1352,17 @@ const EventDetailView = ({
     if (confirmSplitInFlight.current) return;
     confirmSplitInFlight.current = true;
     setConfirmSplitBusy(true);
-    const finalParticipants = event.participants;
-    const hasUnselectedParticipantSearch = finalParticipants.some((participant: Participant) => {
-      if (participant.isOwner || participantSearch[participant.id] === undefined) return false;
-      return findSplitCustomerId(participantSearch[participant.id], customers) !== findSplitCustomerId(participant.name, customers);
-    });
-    const activeCustomers = customers.filter((customer: Customer) => customer.isActive !== false);
-    if (hasUnselectedParticipantSearch || !hasValidSplitParticipants(finalParticipants, activeCustomers.map((customer: Customer) => customer.name))) {
+    const finalParticipants = event.participants.map((participant: Participant) => ({
+      ...participant,
+      name: participant.isOwner
+        ? participant.name
+        : (participantSearch[participant.id] ?? participant.name).trim().replace(/\s+/g, ' '),
+    }));
+    if (!hasValidSplitParticipants(finalParticipants)) {
       setConfirmSplit(false);
       confirmSplitInFlight.current = false;
       setConfirmSplitBusy(false);
-      showToast('Escolha cada participante na lista de clientes e use nomes diferentes.');
+      showToast('Informe um nome diferente para cada participante.');
       return;
     }
     const participantCeiling = Number(maxParticipantsPerEvent);
@@ -1442,11 +1373,31 @@ const EventDetailView = ({
       onParticipantsLimit?.();
       return;
     }
-    const resolvedCustomers = customers;
+    const activeCustomers = customers.filter((customer: Customer) => customer.isActive !== false);
+    const namesToCreate = getNewSplitCustomerNames(
+      finalParticipants,
+      activeCustomers.map((customer: Customer) => customer.name),
+    );
+    const result = namesToCreate.length > 0
+      ? await resolveSplitParticipants(namesToCreate, event.id)
+      : { customers: [] as Array<{ name: string; customer: Customer }> };
+    if (!result.customers) {
+      setConfirmSplit(false);
+      confirmSplitInFlight.current = false;
+      setConfirmSplitBusy(false);
+      showToast(result.error || 'Não foi possível salvar os participantes.');
+      return;
+    }
+    const resolvedCustomers = [...customers];
+    for (const { customer } of result.customers) {
+      if (!resolvedCustomers.some((current: Customer) => current.id === customer.id)) {
+        resolvedCustomers.push(customer);
+      }
+    }
+    const newCustomers = resolvedCustomers.filter(
+      (customer) => !customers.some((current: Customer) => current.id === customer.id),
+    );
     const resolvedEvent = { ...event, participants: finalParticipants };
-    setParticipantSearch({});
-    setEvents((previous: BillEvent[]) => previous.map((current) => current.id === event.id ? resolvedEvent : current));
-    setConfirmSplit(false);
     const chosenDue = brDateInputToTimestamp(splitDueDate);
     const wasAlreadyConfirmed = event.isCompleted;
     // Um item por participante com valor a pagar — usado por planEventSplitRecords para
@@ -1513,7 +1464,7 @@ const EventDetailView = ({
     const syncError = await confirmSplitAtomically({
       eventId: event.id,
       event: { ...resolvedEvent, isCompleted: true, splitDirty: false },
-      customers: [],
+      customers: newCustomers,
       creates: createdTransactions.map((transaction) => ({
         id: transaction.id,
         customerName: resolvedCustomers.find((customer: Customer) => customer.id === transaction.customerId)?.name ?? '',
@@ -1538,6 +1489,10 @@ const EventDetailView = ({
       return;
     }
     setParticipantSearch({});
+    setCustomers((previous: Customer[]) => [
+      ...previous,
+      ...newCustomers.filter((customer) => !previous.some((current) => findSplitCustomerId(customer.name, [current]))),
+    ]);
     setEvents((previous: BillEvent[]) => previous.map((current) => current.id === event.id ? { ...resolvedEvent, isCompleted: true, splitDirty: false } : current));
     setConfirmSplit(false);
 
@@ -1640,23 +1595,10 @@ const EventDetailView = ({
   };
 
   return (
-    <div className="fp-flow fp-split-flow" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div className="fp-flow fp-split-flow">
       <PageHeader
-        title={event.name}
-        badge={
-          <button
-            type="button"
-            className="fp-chip"
-            onClick={() =>
-              {
-                const updated = { ...event, isCompleted: !event.isCompleted };
-                setEvents((prev: BillEvent[]) => prev.map((e) => e.id === event.id ? updated : e));
-              }
-            }
-          >
-            {event.isCompleted ? 'Quitado' : 'Aberto'}
-          </button>
-        }
+        title=""
+        backLabel={t.splitBill}
         onBack={() => setActiveView(AppView.SPLIT_BILL)}
         actions={
           <>
@@ -1687,21 +1629,36 @@ const EventDetailView = ({
           {t.confirmSplitQuestion || `${t.confirmSplit}?`}
         </AppDialog>
       )}
-      <div className="fp-card fp-split-content">
-        <div className="fp-split-overview">
-          <div className="fp-split-event-meta">
-            <h2>{event.name}</h2>
-            <p style={{ margin: 0, fontSize: 13, color: 'var(--fp-muted)' }}>{formatBrDate(event.date)}</p>
-          </div>
-          <div className="fp-split-overview-total">
-            <p style={{ margin: '0 0 4px', fontSize: 13, color: 'var(--fp-muted)' }}>
-              {t.totalBill}
-            </p>
-            <p>{formatCurrency(totalBill)}</p>
-            <span className="fp-split-status">{event.isCompleted ? 'Divisão confirmada' : 'Divisão em andamento'}</span>
-          </div>
+      <header className="fp-split-event-meta">
+        <h1 className="fp-view-title">{event.name}</h1>
+        <p className="fp-view-lead">{formatBrDate(event.date)}</p>
+      </header>
+      <div className="fp-split-overview">
+        <div className="fp-split-overview-total">
+          <p>{t.totalBill}</p>
+          <strong>{formatCurrency(totalBill)}</strong>
         </div>
-
+        <button
+            type="button"
+            className="fp-chip"
+            onClick={() =>
+              {
+                const updated = { ...event, isCompleted: !event.isCompleted };
+                setEvents((prev: BillEvent[]) => prev.map((e) => e.id === event.id ? updated : e));
+              }
+            }
+          >
+            {event.isCompleted ? 'Quitado' : 'Aberto'}
+          </button>
+      </div>
+      <div className="fp-split-content">
+        <nav className="fp-split-mobile-nav fp-filter-tabs" aria-label="Etapas da divisão">
+          {['Itens', 'Participantes', 'Resumo'].map((label, index) => (
+            <button key={label} type="button" className={splitStep === index ? 'on' : ''} onClick={() => setSplitStep(index)} aria-current={splitStep === index ? 'step' : undefined}>
+              {label}
+            </button>
+          ))}
+        </nav>
         <div className="fp-split-layout">
         <section className={`fp-split-step${splitStep === 0 ? ' is-active' : ''}`} aria-label="Passo 1: itens">
           <div className="space-y-8">
@@ -1726,10 +1683,10 @@ const EventDetailView = ({
                   />
                 </label>
                 {invoiceError && <p role="alert" className="w-full text-sm text-red-700 bg-red-50 rounded-xl p-3">{invoiceError}</p>}
-                {invoicePreview.length > 0 && !invoiceReview.isOpen && <button type="button" className="fp-btn fp-btn-secondary min-h-11" onClick={() => dispatchInvoiceReview({ type: 'open', items: invoicePreview })}>{t.continueInvoiceReview} ({invoicePreview.length})</button>}
-                {invoiceReview.isOpen && invoicePreview.length > 0 && <div role="dialog" aria-modal="true" aria-label="Revisar itens da nota fiscal" className="fixed inset-0 z-[100] bg-black/50 p-4 flex items-center justify-center" onClick={() => dispatchInvoiceReview({ type: 'dismiss' })}>
+                {invoicePreview.length > 0 && !invoiceReview.isOpen && <button type="button" className="fp-btn fp-btn-secondary min-h-11" onClick={(event) => { invoiceTriggerRef.current = event.currentTarget; dispatchInvoiceReview({ type: 'open', items: invoicePreview }); }}>{t.continueInvoiceReview} ({invoicePreview.length})</button>}
+                {invoiceReview.isOpen && invoicePreview.length > 0 && <div ref={invoiceDialogRef} role="dialog" aria-modal="true" aria-labelledby="invoice-review-title" tabIndex={-1} className="fixed inset-0 z-[100] bg-black/50 p-4 flex items-center justify-center" onClick={() => dispatchInvoiceReview({ type: 'dismiss' })}>
                   <div className="bg-white rounded-2xl p-5 w-full max-w-xl max-h-[85vh] overflow-auto" onClick={(event) => event.stopPropagation()}>
-                    <h3 className="text-lg font-bold mb-1">Revise os itens da nota</h3><p className="text-sm text-slate-600 mb-4">Edite nome e valor antes de adicionar ao evento.</p>
+                    <h3 id="invoice-review-title" className="text-lg font-bold mb-1">Revise os itens da nota</h3><p className="text-sm text-slate-600 mb-4">Edite nome e valor antes de adicionar ao evento.</p>
                     <div className="space-y-3">{invoicePreview.map((item, index) => <div key={index} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <input aria-label={`Nome do item ${index + 1}`} value={item.name} onChange={(event) => updateInvoiceItem(index, { name: event.target.value })} className="border rounded-lg px-3 py-2 min-w-0" />
                       <input aria-label={`Valor do item ${index + 1}`} inputMode="decimal" value={item.price.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} onChange={(event) => { const digits = event.target.value.replace(/\D/g, ''); updateInvoiceItem(index, { price: Number(digits) / 100 }); }} className="border rounded-lg px-3 py-2 min-w-0" />
@@ -1777,7 +1734,7 @@ const EventDetailView = ({
                           }))
                         }
                         placeholder={t.itemName}
-                        className="flex-1 px-5 py-3 bg-white border-2 border-[#E4E8F5] rounded-t42md font-bold text-sm outline-none focus:border-[#1B2450]"
+                        className="flex-1 px-5 py-3 bg-white border-2 border-[var(--fp-divider)] rounded-t42md font-bold text-sm focus:border-[var(--fp-brand)]"
                       />
                       <button
                         onClick={() =>
@@ -1821,7 +1778,7 @@ const EventDetailView = ({
                             }));
                           }}
                           placeholder="1"
-                          className="w-16 px-3 py-2 bg-white border-2 border-[#E4E8F5] rounded-t42sm !font-semibold !text-base text-center outline-none focus:border-[#1B2450]"
+                          className="w-16 px-3 py-2 bg-white border-2 border-[var(--fp-divider)] rounded-t42sm !font-semibold !text-base text-center focus:border-[var(--fp-brand)]"
                         />
                       </div>
                       <div className="relative flex-1">
@@ -1851,7 +1808,7 @@ const EventDetailView = ({
                             }));
                           }}
                           placeholder="R$ 0,00"
-                          className="w-full px-4 py-2 bg-white border-2 border-[#E4E8F5] rounded-t42sm !font-semibold !text-base text-right outline-none focus:border-[#1B2450]"
+                          className="w-full px-4 py-2 bg-white border-2 border-[var(--fp-divider)] rounded-t42sm !font-semibold !text-base text-right focus:border-[var(--fp-brand)]"
                         />
                       </div>
                       <div className="flex flex-col items-end">
@@ -1925,9 +1882,10 @@ const EventDetailView = ({
                     <input
                       autoFocus
                       aria-label="Buscar cliente para adicionar"
+                      autoComplete="off"
                       value={addingParticipantSearch}
                       onChange={(e) => setAddingParticipantSearch(e.target.value)}
-                      placeholder="Buscar cliente por nome, telefone ou e-mail"
+                      placeholder="Buscar cliente ou digitar nome"
                       className="w-full min-h-11 px-3 rounded-xl border border-slate-300"
                     />
                     <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white">
@@ -1956,8 +1914,16 @@ const EventDetailView = ({
                             {customer.name}
                           </button>
                         ))}
-                      {addingParticipantSearch.trim() && customers.filter((customer: Customer) => customer.isActive !== false && matchesCustomerSearch(customer, addingParticipantSearch)).length === 0 && <p className="px-4 py-3 text-sm text-slate-600">Nenhum cliente encontrado. Cadastre ou reative a pessoa em Clientes antes de adicioná-la.</p>}
-                      {!addingParticipantSearch.trim() && customers.length === 0 && <p className="px-4 py-3 text-sm text-slate-600">Cadastre um cliente antes de adicioná-lo à divisão.</p>}
+                      {addingParticipantSearch.trim() && canSelectSplitParticipant(addingParticipantSearch, event.participants.map((participant: Participant) => participant.name)) && !customers.some((customer: Customer) => findSplitCustomerId(addingParticipantSearch, [customer])) && (
+                        <button type="button" className="block min-h-11 w-full px-4 py-2 text-left text-slate-700 hover:bg-slate-50" onClick={() => {
+                          const newParticipantId = generateId();
+                          const name = addingParticipantSearch.trim().replace(/\s+/g, ' ');
+                          updateEventContent((ev: BillEvent) => ({ ...ev, participants: [...ev.participants, { id: newParticipantId, name, itemIds: [] }] }));
+                          setAddingParticipantSearch(null);
+                          setLastAddedParticipantId(newParticipantId);
+                        }}>Adicionar “{addingParticipantSearch.trim()}”</button>
+                      )}
+                      {!addingParticipantSearch.trim() && customers.length === 0 && <p className="px-4 py-3 text-sm text-slate-600">Digite o nome da pessoa para adicionar.</p>}
                     </div>
                   </div>
                 )}
@@ -2093,11 +2059,13 @@ const EventDetailView = ({
                                   )}
                                 </button>
                               ))}
-                              {query.trim() && filtered.length === 0 && (
-                                <p className="px-4 py-3 text-sm text-slate-600">Nenhum cliente ativo encontrado. Reative o cliente em Clientes para adicioná-lo.</p>
-                              )}
-                              {participantSearch[p.id]?.trim() && filtered.length === 0 && (
-                                <p className="px-4 py-3 text-sm text-slate-600">Nenhum cliente encontrado. Escolha uma pessoa cadastrada.</p>
+                              {participantSearch[p.id]?.trim() && !customers.some((c: Customer) => findSplitCustomerId(participantSearch[p.id], [c])) && (
+                                <button type="button" className="block min-h-11 w-full px-4 py-2 text-left hover:bg-slate-50" onMouseDown={(e) => e.preventDefault()} onClick={() => {
+                                  const name = participantSearch[p.id].trim().replace(/\s+/g, ' ');
+                                  setEvents((previous: BillEvent[]) => previous.map((current) => current.id === event.id ? { ...current, participants: current.participants.map((person) => person.id === p.id ? { ...person, name } : person) } : current));
+                                  setParticipantSearch((previous) => ({ ...previous, [p.id]: name }));
+                                  setParticipantDropdown(null);
+                                }}>Usar “{participantSearch[p.id].trim()}”</button>
                               )}
                             </div>
                           );
@@ -2233,17 +2201,10 @@ const EventDetailView = ({
           </div>
         </aside>
         </div>
-        <nav className="fp-split-mobile-nav" aria-label="Etapas da divisão">
-          {['Itens', 'Participantes', 'Resumo'].map((label, index) => (
-            <button key={label} type="button" className={splitStep === index ? 'on' : ''} onClick={() => setSplitStep(index)} aria-current={splitStep === index ? 'step' : undefined}>
-              <span>{index + 1}</span>{label}
-            </button>
-          ))}
-        </nav>
         <div className="fp-split-mobile-footer">
           {splitStep > 0 && <button type="button" className="fp-btn fp-btn-secondary" onClick={() => setSplitStep((step) => step - 1)}>Voltar</button>}
           {splitStep < 2 ? (
-            <button type="button" className="fp-btn fp-btn-primary" onClick={() => setSplitStep((step) => step + 1)}>Próximo</button>
+            <button type="button" className="fp-btn fp-btn-primary" onClick={() => setSplitStep((step) => step + 1)}>{splitStep === 0 ? 'Ir para participantes' : 'Revisar divisão'}</button>
           ) : (
             <button type="button" className="fp-btn fp-btn-primary" onClick={handleConfirmSplit} disabled={totalBill <= 0 || (event.isCompleted && !event.splitDirty)}>{event.isCompleted && !event.splitDirty ? 'Divisão já confirmada' : event.splitDirty ? 'Atualizar divisão' : 'Confirmar divisão'}</button>
           )}
@@ -2517,12 +2478,15 @@ const CustomerDetailView = ({
   onPayInstallment,
   onSettleInstallmentGroup,
   navigateToTransaction,
+  user,
+  onGoPixSettings,
 }: any) => {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [ledgerPreset, setLedgerPreset] = useState<'all' | PeriodPreset>('all');
   const [noteText, setNoteText] = useState('');
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [pixDebt, setPixDebt] = useState<Transaction | null>(null);
 
   // Hooks precisam rodar sempre, na mesma ordem — o early return fica
   // depois deles (react-hooks/rules-of-hooks); por isso o acesso a
@@ -2592,17 +2556,7 @@ const CustomerDetailView = ({
         (debt.status !== 'CONFIRMED' && debt.status !== 'PENDING') ||
         debt.deletedAt
       ) continue;
-      const directPaidCents = transactions
-        .filter(
-          (payment) =>
-            payment.customerId === selectedCustomer?.id &&
-            payment.type === 'PAYMENT' &&
-            (payment.status === 'CONFIRMED' || payment.status === 'PENDING') &&
-            !payment.deletedAt &&
-            payment.appliesToTransactionId === debt.id,
-        )
-        .reduce((sum, payment) => sum + Math.round(payment.amount * 100), 0);
-      if (directPaidCents >= Math.round(debt.amount * 100)) paid.add(debt.id);
+      if (remainingDebtCents(debt, transactions) === 0) paid.add(debt.id);
     }
     return paid;
   }, [installmentGroups, transactions, selectedCustomer?.id]);
@@ -2659,7 +2613,7 @@ const CustomerDetailView = ({
   :root { --fp-debt: #C62828; --fp-received: #187A3F; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #fff; color: #0f172a; padding: 40px; }
-  .logo { font-size: 20px; font-weight: 900; color: #2B2F77; margin-bottom: 28px; }
+  .logo { font-size: 20px; font-weight: 900; color: ${getComputedStyle(document.documentElement).getPropertyValue('--fp-brand').trim() || '#094d38'}; margin-bottom: 28px; }
   .logo span { color: #94a3b8; font-weight: 400; font-size: 13px; margin-left: 10px; }
   .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 28px; padding-bottom: 20px; border-bottom: 2px solid #e2e8f0; }
   .customer-name { font-size: 22px; font-weight: 900; }
@@ -2693,15 +2647,20 @@ const CustomerDetailView = ({
   };
 
   const handleDeleteTransaction = async (id: string) => {
+    if (transactions.some((payment: Transaction) => payment.type === 'PAYMENT' && ['CONFIRMED', 'PENDING'].includes(payment.status) && !payment.deletedAt && payment.allocations?.some((allocation) => allocation.debtId === id))) {
+      showToast('Este lançamento possui pagamentos vinculados ativos. Cancele os pagamentos antes de excluí-lo.');
+      return;
+    }
     if (await confirmDialog(t.confirmDelete, 'Excluir')) {
       setTransactions((prev: Transaction[]) => prev.filter((tx) => tx.id !== id));
     }
   };
 
   return (
-    <div className="fp-flow" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div className="fp-flow fp-customer-detail">
       <PageHeader
-        title={selectedCustomer.name}
+        title=""
+        backLabel={t.customers}
         onBack={() => setActiveView(AppView.CUSTOMERS)}
         actions={!selectedCustomer.isCounterpart ? (
           <>
@@ -2713,9 +2672,6 @@ const CustomerDetailView = ({
               onClick={() => setInviteOpen(true)}
             >
               <Share2 size={18} strokeWidth={1.5} />
-            </button>
-            <button type="button" aria-label="Editar" onClick={() => setIsEditCustomerModalOpen()}>
-              <Edit3 size={18} strokeWidth={1.5} />
             </button>
             {!selectedCustomer.linkedUserId && <button
               type="button"
@@ -2731,10 +2687,17 @@ const CustomerDetailView = ({
       />
       <CustomerIdentity
         name={selectedCustomer.name}
+        onOpenSettings={!selectedCustomer.isCounterpart ? setIsEditCustomerModalOpen : undefined}
         phone={selectedCustomer.phone}
-        balanceText={(selectedCustomer.isCounterpart ? counterpartBalanceDirection : balanceDirection)(selectedCustomer.rawBalance, formatCurrency).text}
-        balanceColor={(selectedCustomer.isCounterpart ? counterpartBalanceDirection : balanceDirection)(selectedCustomer.rawBalance, formatCurrency).color}
-        balanceLabel={selectedCustomer.isCounterpart ? 'Saldo da relação' : 'Dívida atual'}
+        email={selectedCustomer.email}
+        balanceText={selectedCustomer.rawBalance === 0
+          ? 'Em dia'
+          : (selectedCustomer.rawBalance > 0) !== Boolean(selectedCustomer.isCounterpart)
+            ? 'Cliente deve a você'
+            : 'Você deve ao cliente'}
+        balanceAmount={formatCurrency(Math.abs(selectedCustomer.rawBalance))}
+        overdue={selectedCustomer.isOverdue}
+        balanceLabel={selectedCustomer.isCounterpart ? 'Saldo da relação' : 'Saldo atual'}
         showScore={!selectedCustomer.isCounterpart}
         score={selectedCustomer.isCounterpart ? 0 : calculateScore(selectedCustomer, transactions)}
         scoreLabel={selectedCustomer.isCounterpart ? '' : getScoreCategory(calculateScore(selectedCustomer, transactions)).label}
@@ -2745,7 +2708,11 @@ const CustomerDetailView = ({
             prev.map((c) => (c.id === selectedCustomer.id ? { ...c, trusted: !c.trusted } : c)),
           );
         } : undefined}
-      />
+      >
+        {!selectedCustomer.isCounterpart && selectedCustomer.isActive !== false && !selectedCustomer.counterpartClosed && selectedCustomer.rawBalance > 0 && (
+          <button type="button" className="fp-btn fp-btn-secondary fp-btn-block" onClick={() => { setTransactionType('PAYMENT'); setEditTransactionData(null); setIsTransactionModalOpen(true); }}>Registrar pagamento</button>
+        )}
+      </CustomerIdentity>
       {inviteOpen && !selectedCustomer.isCounterpart && (
         <CustomerInvitePanel customer={selectedCustomer} onClose={() => setInviteOpen(false)} />
       )}
@@ -2762,22 +2729,10 @@ const CustomerDetailView = ({
         </div>
       ) : (
         <div className="fp-shortcuts fp-detail-actions">
-          <button type="button" className="fp-quick" onClick={() => { setTransactionType('DEBT'); setEditTransactionData(null); setIsTransactionModalOpen(true); }} aria-label="Me devem" title="Me devem">
-            <span className="fp-quick-pill fp-quick-pill--debt"><ArrowUpRight size={22} strokeWidth={1.5} color="#fff" /></span>
-            <span className="fp-quick-label">Me devem</span>
-          </button>
-          <button type="button" className="fp-quick" onClick={() => { setTransactionType('PAYMENT'); setEditTransactionData(null); setIsTransactionModalOpen(true); }} aria-label="Recebi" title="Recebi">
-            <span className="fp-quick-pill fp-quick-pill--paid"><ArrowDownLeft size={22} strokeWidth={1.5} color="#fff" /></span>
-            <span className="fp-quick-label">Recebi</span>
-          </button>
-          <button type="button" className="fp-quick" onClick={() => { setTransactionType('ABATIMENTO'); setEditTransactionData(null); setIsTransactionModalOpen(true); }}>
-            <span className="fp-quick-pill"><RefreshCcw size={22} strokeWidth={1.5} color="#fff" /></span>
-            <span className="fp-quick-label">Dinheiro a devolver</span>
-          </button>
-          <button type="button" className="fp-quick" onClick={() => { setTransactionType('REFUND'); setEditTransactionData(null); setIsTransactionModalOpen(true); }}>
-            <span className="fp-quick-pill"><Undo2 size={22} strokeWidth={1.5} color="#fff" /></span>
-            <span className="fp-quick-label">Devolução</span>
-          </button>
+          <QuickAction icon={ArrowUpRight} label="Me devem" tone="debt" onClick={() => { setTransactionType('DEBT'); setEditTransactionData(null); setIsTransactionModalOpen(true); }} />
+          <QuickAction icon={ArrowDownLeft} label="Recebi" tone="paid" onClick={() => { setTransactionType('PAYMENT'); setEditTransactionData(null); setIsTransactionModalOpen(true); }} />
+          <QuickAction icon={RefreshCcw} label="Abatimento" onClick={() => { setTransactionType('ABATIMENTO'); setEditTransactionData(null); setIsTransactionModalOpen(true); }} />
+          <QuickAction icon={Undo2} label="Devolução" onClick={() => { setTransactionType('REFUND'); setEditTransactionData(null); setIsTransactionModalOpen(true); }} />
         </div>
       )}
 
@@ -2788,24 +2743,19 @@ const CustomerDetailView = ({
           />
         )}
 
-          <div className="fp-customer-detail-layout grid grid-cols-1 lg:grid-cols-3 gap-8 relative z-10">
-            <div className="fp-customer-hero">
-              <div className="fp-person-avatar">{selectedCustomer.name.trim().charAt(0).toUpperCase()}</div>
-              <div><strong>{selectedCustomer.name}</strong>{selectedCustomer.email ? <span>{selectedCustomer.email}</span> : null}</div>
-              {selectedCustomer.counterpartClosed ? <span className="fp-customer-closed">Conta encerrada</span> : null}
-            </div>
-          <div className="lg:col-span-2 space-y-8">
+          <div className="fp-customer-detail-layout grid gap-8 relative z-10">
+          <div className="fp-customer-ledger">
             <div className="fp-card-head">
               <h2>Extrato</h2>
               <button type="button" onClick={handlePrintStatement}>Baixar PDF</button>
             </div>
-            <div className="fp-chips">
+            <div className="fp-filter-tabs" role="group" aria-label="Período do extrato">
                 {(
                   [
-                    { id: 'all', label: 'Tudo' },
+                    { id: 'all', label: 'Todos' },
+                    { id: 'month', label: 'Este mês' },
                     { id: '7', label: '7 dias' },
                     { id: '30', label: '30 dias' },
-                    { id: 'month', label: 'Este mês' },
                     { id: 'lastMonth', label: 'Mês passado' },
                     { id: 'custom', label: 'Personalizado' },
                   ] as const
@@ -2817,6 +2767,7 @@ const CustomerDetailView = ({
                     onClick={() => setLedgerPreset(item.id)}
                   />
                 ))}
+            </div>
                 {ledgerPreset === 'custom' ? (
                   <div className="flex items-center gap-2 flex-wrap">
                     <BrDateField value={startDate} onChange={setStartDate} ariaLabel={t.startDate} />
@@ -2834,7 +2785,6 @@ const CustomerDetailView = ({
                     Limpar filtro
                   </button>
                 )}
-              </div>
             {filteredTransactions.length > 0 && (
               <p className="text-xs text-slate-400 font-bold">
                 Mostrando {filteredTransactions.length} transaç
@@ -2866,7 +2816,7 @@ const CustomerDetailView = ({
                     <div key={tx.id}>
                     {day !== previousDay ? <p className="fp-day">{day}</p> : null}
                     <div className="fp-list-row fp-ledger">
-                      <div className="flex items-center gap-5">
+                      <div className="fp-ledger-copy">
                         <IconCircle
                           icon={
                             tx.type === 'DEBT'
@@ -2883,6 +2833,9 @@ const CustomerDetailView = ({
                             <button type="button" className="fp-ledger-detail-link" onClick={() => navigateToTransaction(tx.id)}>
                               <LedgerTitle text={tx.description || 'Lançamento'} />
                             </button>
+                            {tx.type === 'PAYMENT' && tx.selectedDebtIds?.length && tx.allocations && Math.round(tx.amount * 100) > tx.allocations.reduce((sum, allocation) => sum + Math.round(allocation.amount * 100), 0) ? (
+                              <span>Crédito não vinculado: {formatCurrency((Math.round(tx.amount * 100) - tx.allocations.reduce((sum, allocation) => sum + Math.round(allocation.amount * 100), 0)) / 100)}</span>
+                            ) : null}
                             {paidDebtIds.has(tx.id) ? <span className="fp-badge fp-badge-success">Pago</span> : null}
                             {!paidDebtIds.has(tx.id) &&
                             (tx.status === 'CONFIRMED' || tx.status === 'PENDING') &&
@@ -2959,18 +2912,25 @@ const CustomerDetailView = ({
                             </button>
                           )}
                         <p
-                          className="text-lg whitespace-nowrap"
+                          className="fp-detail-amount"
                           style={{
                             fontWeight: 600,
                             color:
-                              tx.type === 'PAYMENT' || tx.type === 'ABATIMENTO' ? '#1F7A4D' : '#B3261E',
+                              tx.type === 'PAYMENT' || tx.type === 'ABATIMENTO' ? 'var(--fp-action-paid)' : 'var(--fp-action-debt)',
                           }}
                         >
                           {balanceSign(tx.type) < 0 ? '−' : '+'}
                           {formatCurrency(tx.amount)}
                         </p>
-                        {!selectedCustomer.isCounterpart && <div className="flex">
+                        {!selectedCustomer.isCounterpart && <div className="fp-ledger-actions">
+                          {tx.type === 'DEBT' && (tx.status === 'CONFIRMED' || tx.status === 'PENDING') && !paidDebtIds.has(tx.id) && selectedCustomer.isActive !== false && !selectedCustomer.counterpartClosed && user && remainingDebtCents(tx, transactions) > 0 && (
+                            <button type="button" className="fp-pix-charge-trigger" onClick={() => setPixDebt(tx)}>
+                              <QrCode size={15} aria-hidden="true" /> Cobrar via Pix
+                            </button>
+                          )}
                           <button
+                            type="button"
+                            aria-label="Editar lançamento"
                             onClick={() => {
                               setEditTransactionData(tx);
                               setTransactionType(tx.type);
@@ -2981,6 +2941,8 @@ const CustomerDetailView = ({
                             <Edit3 className="w-4 h-4" />
                           </button>
                           <button
+                            type="button"
+                            aria-label="Excluir lançamento"
                             onClick={() => handleDeleteTransaction(tx.id)}
                             className="p-2 text-slate-400 hover:text-red-600 transition-colors"
                           >
@@ -3039,7 +3001,10 @@ const CustomerDetailView = ({
               <div className="flex items-center justify-between">
                 <button
                   type="button"
-                  onClick={() => setIsNotesModalOpen(true)}
+                  onClick={(event) => {
+                    event.currentTarget.focus({ preventScroll: true });
+                    setIsNotesModalOpen(true);
+                  }}
                   className="flex items-center gap-3"
                   style={{ background: 'none', border: 0, padding: 0, color: 'inherit' }}
                 >
@@ -3048,8 +3013,11 @@ const CustomerDetailView = ({
                   </h3>
                 </button>
                 <button
-                  onClick={() => setIsNotesModalOpen(true)}
-                  className="p-2 bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 transition-all"
+                  onClick={(event) => {
+                    event.currentTarget.focus({ preventScroll: true });
+                    setIsNotesModalOpen(true);
+                  }}
+                  aria-label="Ver histórico de notas" className="min-h-[44px] min-w-[44px] p-2 bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 transition-colors"
                 >
                   <History className="w-4 h-4" />
                 </button>
@@ -3067,7 +3035,8 @@ const CustomerDetailView = ({
                   <button
                     onClick={handleAddNote}
                     disabled={!noteText.trim()}
-                    className="absolute bottom-3 right-3 p-2 bg-slate-900 text-white rounded-xl disabled:opacity-50 transition-all"
+                    aria-label="Adicionar nota"
+                    className="absolute bottom-3 right-3 min-h-[44px] min-w-[44px] p-2 bg-slate-900 text-white rounded-xl disabled:opacity-50 transition-colors"
                   >
                     <Plus className="w-4 h-4" />
                   </button>
@@ -3159,7 +3128,10 @@ const CustomerDetailView = ({
                 )}
                 {(selectedCustomer.notes || []).length > 3 && (
                   <button
-                    onClick={() => setIsNotesModalOpen(true)}
+                    onClick={(event) => {
+                      event.currentTarget.focus({ preventScroll: true });
+                      setIsNotesModalOpen(true);
+                    }}
                     className="fp-help"
                     style={{ background: 'none', border: 0, width: '100%', cursor: 'pointer' }}
                   >
@@ -3231,6 +3203,28 @@ const CustomerDetailView = ({
             ))}
           </div>
         )}
+      {pixDebt && user && selectedCustomer && <PixChargeFlow
+        user={user}
+        customer={selectedCustomer}
+        debt={pixDebt}
+        transactions={transactions}
+        onClose={() => setPixDebt(null)}
+        onGoAccount={() => { setPixDebt(null); onGoPixSettings(); }}
+        onReceive={(id, cents, debt, confirmExtra) => {
+          if (transactions.some((transaction: Transaction) => transaction.id === id)) return null;
+          const result = queueManualPixPayment({
+            id, timestamp: Date.now(), customer: selectedCustomer, amountCents: cents,
+            transactions, ownerUserId: user.id, appliesToTransactionId: debt.id,
+            installment: debt.installmentGroupId ? { groupId: debt.installmentGroupId, transactionId: debt.id } : undefined,
+            creditConfirmed: confirmExtra,
+            setTransactions,
+          });
+          if (result.kind === 'queued') return null;
+          if (result.kind === 'credit_confirmation_required') return 'credit_confirmation_required';
+          if (result.kind === 'settlement_confirmation_required') return 'Confirme a quitação do empréstimo antes de registrar.';
+          return result.message;
+        }}
+      />}
     </div>
   );
 };
@@ -3244,45 +3238,26 @@ const ToPayView: React.FC<{
 }> = ({ customers, formatCurrency, navigateToCustomer, t, setTransactions }) => {
   const debtsToPay = customers.filter((c) => c.rawBalance < 0);
 
-  if (debtsToPay.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center h-full py-20 text-slate-400">
-        <CheckCircle2 className="w-24 h-24 mb-6" />
-        <p className="text-xl font-semibold">{t.noDebtsToPay}</p>
-        <p className="text-sm text-slate-500 mt-2">{t.allGoodHere}</p>
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
-      <h2 className="text-3xl font-bold text-slate-900 mb-6">{t.toPay}</h2>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+    <section className="fp-balance-list">
+      <header>
+        <h1 className="fp-view-title">{t.toPay}</h1>
+        <p className="fp-view-lead">Valores de clientes que ainda precisam ser devolvidos.</p>
+      </header>
+      <BalanceSummary label="Total a devolver" amount={formatCurrency(debtsToPay.reduce((total, customer) => total + Math.abs(customer.rawBalance), 0))} />
+      {!debtsToPay.length && <EmptyState text={t.noDebtsToPay} />}
+      <div className="fp-list">
         {debtsToPay.map((c) => (
-          <div
-            key={c.id}
-            className="bg-white p-8 rounded-t42xl border border-slate-200 hover:border-slate-300 transition-all group"
-          >
-            <div className="flex items-center gap-5 mb-8">
-              <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center text-[var(--fp-navy)] font-bold text-2xl group-hover:bg-[var(--fp-navy)] group-hover:text-white transition-all shadow-sm">
-                {c.name.charAt(0)}
+          <article className="fp-return-row" key={c.id}>
+            <div className="fp-list-row">
+              <IconCircle icon={ArrowDownLeft} />
+              <div className="fp-list-grow">
+                <strong>{c.name}</strong>
+                <span>{c.phone ? formatPhoneDisplay(c.phone) : 'Saldo a devolver'}</span>
               </div>
-              <div>
-                <h3 className="text-lg font-bold text-slate-900 group-hover:text-[var(--fp-navy)] transition-colors">
-                  {c.name}
-                </h3>
-                <p className="text-xs text-slate-600 font-bold">{c.phone ? formatPhoneDisplay(c.phone) : ''}</p>
-              </div>
+              <strong className="fp-list-amt">{formatCurrency(Math.abs(c.rawBalance))}</strong>
             </div>
-            <div className="pt-6 border-t border-slate-50 mb-6">
-              <p className="text-xs text-slate-400 font-bold uppercase tracking-[0.2em] mb-1">
-                {t.youOwe}
-              </p>
-              <p className="text-2xl font-bold text-emerald-600">
-                {formatCurrency(Math.abs(c.rawBalance))}
-              </p>
-            </div>
-            <div className="flex gap-2 flex-wrap">
+            <div className="fp-return-actions">
               <button
                 onClick={async () => {
                   if (
@@ -3305,21 +3280,21 @@ const ToPayView: React.FC<{
                     ]);
                   }
                 }}
-                className="flex-1 min-h-11 px-3 py-2 bg-green-800 text-white rounded-xl font-bold text-xs hover:bg-green-900 transition-all active:scale-95"
+                className="fp-btn fp-btn-primary"
               >
                 Devolver
               </button>
               <button
                 onClick={() => navigateToCustomer(c.id)}
-                className="flex-1 min-h-11 px-3 py-2 bg-slate-700 text-white rounded-xl font-bold text-xs hover:bg-slate-800 transition-all active:scale-95"
+                className="fp-btn fp-btn-secondary"
               >
                 Ver Extrato
               </button>
             </div>
-          </div>
+          </article>
         ))}
       </div>
-    </div>
+    </section>
   );
 };
 
@@ -3327,55 +3302,36 @@ const ToPayView: React.FC<{
 const AuditLogView = ({ auditLog, t }: { auditLog: AuditEntry[]; t: Translation }) => {
   const sorted = [...auditLog].sort((a, b) => b.timestamp - a.timestamp);
 
-  if (sorted.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center h-full py-20 text-slate-400">
-        <ClipboardList className="w-24 h-24 mb-6" />
-        <p className="text-xl font-semibold">{t.noAuditEntries}</p>
-      </div>
-    );
-  }
-
-  const actionColors: Record<string, string> = {
-    CREATE: 'bg-emerald-100 text-emerald-700',
-    UPDATE: 'bg-blue-100 text-blue-700',
-    DELETE: 'bg-red-100 text-red-700',
-    PAYMENT_CONFIRM: 'bg-emerald-100 text-emerald-700',
-    PAYMENT_REJECT: 'bg-red-100 text-red-700',
-    SPLIT_CONFIRMED: 'bg-slate-100 text-[var(--fp-navy)]',
-  };
-
   return (
-    <div className="space-y-4 animate-in fade-in duration-500">
-      <h2 className="text-3xl font-bold text-slate-900 mb-6 flex items-center gap-3">
-        <ClipboardList className="w-8 h-8 text-[var(--fp-navy)]" /> {t.auditLog}
-      </h2>
-      <div className="space-y-3">
-        {sorted.map((entry) => (
-          <div
-            key={entry.id}
-            className="bg-white p-6 rounded-t42lg border border-slate-100 flex items-center justify-between gap-4"
-          >
-            <div className="flex items-center gap-4">
-              <span
-                className={`px-3 py-1 rounded-xl text-xs font-bold uppercase tracking-widest ${actionColors[entry.action] || 'bg-slate-100 text-slate-600'}`}
-              >
-                {entry.action}
-              </span>
-              <div>
-                <p className="font-bold text-slate-800 text-sm">{entry.description}</p>
-                <p className="text-xs text-slate-400 mt-1">
-                  {t.editedBy}: <span className="font-bold text-slate-600">{entry.userName}</span>
-                </p>
+    <section className="fp-balance-list">
+      <header>
+        <h1 className="fp-view-title">{t.auditLog}</h1>
+        <p className="fp-view-lead">Mudanças registradas na sua conta.</p>
+      </header>
+      {sorted.length === 0 ? (
+        <EmptyState text={t.noAuditEntries} icon={ClipboardList} />
+      ) : (
+        <div className="fp-list fp-audit-list">
+          {sorted.map((entry, index) => {
+            const day = formatBrDate(entry.timestamp);
+            const previousDay = index > 0 ? formatBrDate(sorted[index - 1].timestamp) : '';
+            return (
+              <div key={entry.id}>
+                {day !== previousDay && <h2 className="fp-view-section-title">{day}</h2>}
+                <div className="fp-list-row">
+                  <IconCircle icon={ClipboardList} />
+                  <span className="fp-list-grow">
+                    <strong>{entry.description}</strong>
+                    <span>{t.editedBy} {entry.userName} · {formatBrDateTime(entry.timestamp).split(' ')[1] ?? ''}</span>
+                    <span>{entry.action}</span>
+                  </span>
+                </div>
               </div>
-            </div>
-            <p className="text-xs text-slate-400 font-bold whitespace-nowrap">
-              {formatBrDateTime(entry.timestamp)}
-            </p>
-          </div>
-        ))}
-      </div>
-    </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
   );
 };
 
@@ -3387,6 +3343,8 @@ const calcInstallment = (principal: number, ratePercent: number, n: number): num
 };
 
 const App: React.FC = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [language, setLanguage] = useState<Language>('pt-BR');
   const [user, setUser] = useState<User | null>(null);
   const [activeView, setActiveViewState] = useState<AppView>(AppView.DASHBOARD);
@@ -3408,7 +3366,11 @@ const App: React.FC = () => {
   const [plan, setPlan] = useState<SubscriptionPlan>(PLANS.FREE);
   const [ownerExpenses, setOwnerExpenses] = useState<OwnerExpense[]>([]);
   const [credentials, setCredentials] = useState<UserCredentials | null>(null);
-  const [loginMode, setLoginMode] = useState<'login' | 'register' | 'forgot' | 'reset'>('login');
+  const [loginMode, setLoginMode] = useState<'login' | 'register' | 'forgot' | 'reset'>(() => location.pathname === '/cadastro' ? 'register' : 'login');
+  useEffect(() => {
+    if (location.pathname === '/cadastro') setLoginMode('register');
+    else if (location.pathname === '/entrar') setLoginMode((mode) => mode === 'register' ? 'login' : mode);
+  }, [location.pathname]);
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [loginName, setLoginName] = useState('');
@@ -3419,6 +3381,8 @@ const App: React.FC = () => {
     idToken?: string;
   }>(null);
   const [customerFormWarning, setCustomerFormWarning] = useState('');
+  const [registrationData, setRegistrationData] = useState<import('./types').RegistrationData>(emptyRegistration);
+  const [registrationFieldErrors, setRegistrationFieldErrors] = useState<import('./components/RegistrationFields').RegistrationErrors>({});
   const [duplicateCustomer, setDuplicateCustomer] = useState<{
     id: string;
     message: string;
@@ -3434,9 +3398,17 @@ const App: React.FC = () => {
   const eventWriteByIdRef = useRef(new Map<string, Promise<unknown>>());
   const invalidNewEventIdsRef = useRef(new Set<string>());
   const eventsUserRef = useRef<string | null>(null);
+  const sessionVersionRef = useRef(0);
   const suppressEventWritesRef = useRef(false);
+  const sessionVersionForCallbacks = sessionVersionRef.current;
   const setEvents = useCallback<React.Dispatch<React.SetStateAction<BillEvent[]>>>((action) => {
+    if (user && (
+      sessionVersionForCallbacks !== sessionVersionRef.current ||
+      user.id !== eventsUserRef.current
+    )) return;
+    const sessionVersion = sessionVersionRef.current;
     setEventsState((current) => {
+      if (sessionVersion !== sessionVersionRef.current) return current;
       const next = typeof action === 'function' ? action(current) : action;
       eventsRef.current = next;
       if (!suppressEventWritesRef.current && user && user.id === eventsUserRef.current) {
@@ -3445,9 +3417,10 @@ const App: React.FC = () => {
           if (!old || JSON.stringify(old) !== JSON.stringify(event)) {
             const previous = eventWriteByIdRef.current.get(event.id) ?? Promise.resolve();
             const write = previous.then(() => {
+              if (sessionVersion !== sessionVersionRef.current) return;
               const writer = eventsWriterRef.current;
               if (writer) return writer(event, !old);
-              if (user) savePendingEvents(user.id, [...readPendingEvents(user.id).filter((item) => item.id !== event.id), event]);
+              if (user && sessionVersion === sessionVersionRef.current) savePendingEvents(user.id, [...readPendingEvents(user.id).filter((item) => item.id !== event.id), event]);
             });
             eventWriteByIdRef.current.set(event.id, write);
             eventWritesRef.current.push(write);
@@ -3456,7 +3429,7 @@ const App: React.FC = () => {
       }
       return next;
     });
-  }, [user]);
+  }, [sessionVersionForCallbacks, user]);
   const savingCustomerRef = useRef(false);
   const savingTransactionRef = useRef(false);
   const savingEventRef = useRef(false);
@@ -3472,7 +3445,6 @@ const App: React.FC = () => {
   const [quickAddStep, setQuickAddStep] = useState<1 | 2>(1);
   const [quickAddType, setQuickAddType] = useState<'DEBT' | 'PAYMENT'>('DEBT');
   const [pendingTransactionAfterCreate, setPendingTransactionAfterCreate] = useState(false);
-  const [pendingNewCustomerName, setPendingNewCustomerName] = useState('');
   const [isOffline, setIsOffline] = useState(false);
   const [isInstallment, setIsInstallment] = useState(false);
   const [installmentCount, setInstallmentCount] = useState(2);
@@ -3490,7 +3462,18 @@ const App: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
   const [isEditCustomerModalOpen, setIsEditCustomerModalOpen] = useState(false);
+  const [isCustomerSettingsOpen, setIsCustomerSettingsOpen] = useState(false);
+  useLayoutEffect(() => {
+    if (isCustomerModalOpen || isEditCustomerModalOpen) {
+      setRegistrationData((isEditCustomerModalOpen ? customers.find(c => c.id === selectedCustomerId)?.registrationData : undefined) ?? emptyRegistration());
+      setRegistrationFieldErrors({});
+      setCustomerNameError('');
+    }
+  }, [isCustomerModalOpen, isEditCustomerModalOpen, selectedCustomerId]);
+
   const [isTransactionModalOpen, setIsTransactionModalOpen] = useState(false);
+  const [selectedDebtIds, setSelectedDebtIds] = useState<string[]>([]);
+  const [debtPaymentPrefill, setDebtPaymentPrefill] = useState<{ amount: number; description: string } | null>(null);
   const [dueDateInput, setDueDateInput] = useState('');
   const [isEventModalOpen, setIsEventModalOpen] = useState(false);
 
@@ -3529,10 +3512,12 @@ const App: React.FC = () => {
   const clearBusinessState = useCallback((options?: { clearEpoch?: boolean }) => {
     setCustomers([]);
     setTransactions([]);
-    setEvents([]);
+    eventsRef.current = [];
+    setEventsState([]);
     setDebts([]);
     setAuditLog([]);
     setOwnerExpenses([]);
+    setInboxCount(0);
     setCredentials(null);
     clearBusinessLocalCache(options);
   }, []);
@@ -3543,6 +3528,13 @@ const App: React.FC = () => {
   /** Login / sessão: se o cache for de outro usuário, descarta antes do sync. */
   const applySessionUser = useCallback(
     (next: User) => {
+      clearLogoutIntent();
+      // Sessões duplicadas para a mesma pessoa não devem invalidar um pull em andamento.
+      if (eventsUserRef.current === next.id && !isStoredUserMismatch({ id: next.id, email: next.email })) {
+        setUser(next);
+        return;
+      }
+      sessionVersionRef.current += 1;
       if (isStoredUserMismatch({ id: next.id, email: next.email })) {
         const previousUserId = readStoredUserIdentity()?.id;
         if (previousUserId && eventsRef.current.length) {
@@ -3563,55 +3555,43 @@ const App: React.FC = () => {
   );
 
   const handleLogout = useCallback(async () => {
-    const currentUser = user;
-    if (currentUser) {
-      const cachedEvents = eventsRef.current;
-      if (cachedEvents.length) {
-        const pending = new Map(readPendingEvents(currentUser.id).map((event) => [event.id, event]));
-        cachedEvents.forEach((event) => pending.set(event.id, event));
-        savePendingEvents(currentUser.id, [...pending.values()]);
-      }
-      const flushPromise = Promise.allSettled(eventWritesRef.current).then(() =>
-        migrateUserEvents(currentUser.id, eventsRef.current.length ? eventsRef.current : cachedEvents),
-      );
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const completed = await Promise.race([
-        flushPromise,
-        new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), 5000); }),
-      ]);
-      if (timer) clearTimeout(timer);
-      if (!completed && cachedEvents.length) {
-        const pending = new Map(readPendingEvents(currentUser.id).map((event) => [event.id, event]));
-        cachedEvents.forEach((event) => pending.set(event.id, event));
-        savePendingEvents(currentUser.id, [...pending.values()]);
-      }
-    }
-    resetSyncState();
+    sessionVersionRef.current += 1;
     eventsUserRef.current = null;
+    markLogoutIntent();
+    clearPendingEvents();
+    resetSyncState();
     clearBusinessState({ clearEpoch: true });
     setSyncReady(false);
     setUser(null);
-  }, [clearBusinessState, user]);
+    setActiveViewState(AppView.DASHBOARD);
+    navigate('/entrar', { replace: true });
+    setIsAuthLoading(true);
+    await logoutSession();
+    setIsAuthLoading(false);
+  }, [clearBusinessState, navigate, user]);
 
   const persistEvent = useCallback(async (event: BillEvent, isNew = false) => {
-    if (!user) return;
+    if (!user || eventsUserRef.current !== user.id) return;
+    const sessionVersion = sessionVersionRef.current;
     if (!isValidBillEvent(event)) {
       if (isNew) invalidNewEventIdsRef.current.add(event.id);
-      savePendingEvents(user.id, readPendingEvents(user.id).filter((item) => item.id !== event.id));
+      if (sessionVersion === sessionVersionRef.current) savePendingEvents(user.id, readPendingEvents(user.id).filter((item) => item.id !== event.id));
       return;
     }
     try {
       const createNewEvent = shouldCreateEvent(event.id, isNew, invalidNewEventIdsRef.current);
       const saved = createNewEvent ? await createEvent(event) : await updateEvent(event);
+      if (sessionVersion !== sessionVersionRef.current) return;
       invalidNewEventIdsRef.current.delete(event.id);
       setEventsState((current) => current.map((item) => item.id === event.id ? saved.event : item));
       eventsRef.current = eventsRef.current.map((item) => item.id === event.id ? saved.event : item);
     } catch (error) {
+      if (sessionVersion !== sessionVersionRef.current) return;
       if (isDefinitiveEventError(error)) {
-        savePendingEvents(user.id, readPendingEvents(user.id).filter((item) => item.id !== event.id));
+        if (sessionVersion === sessionVersionRef.current) savePendingEvents(user.id, readPendingEvents(user.id).filter((item) => item.id !== event.id));
         return;
       }
-      savePendingEvents(user.id, [...readPendingEvents(user.id).filter((item) => item.id !== event.id), event]);
+      if (sessionVersion === sessionVersionRef.current) savePendingEvents(user.id, [...readPendingEvents(user.id).filter((item) => item.id !== event.id), event]);
       showToast('Não foi possível salvar o evento. Tente de novo.');
     }
   }, [user]);
@@ -3629,21 +3609,29 @@ const App: React.FC = () => {
     }
   }, [user]);
 
-  const refreshInbox = useCallback(async () => {
-    const items = await fetchInbox();
-    setInboxCount(items.filter((item) => !item.is_read).length);
+  const refreshInbox = useCallback(async (mayApply: () => boolean = () => true) => {
+    const [items, sent] = await Promise.all([fetchInbox(), fetchSentPending()]);
+    if (mayApply()) setInboxCount(countUnreadNotifications(items, sent));
   }, []);
 
   const refreshSyncedInbox = useCallback(async () => {
-    const result = await bootstrapSync(customers, transactions);
+    if (!user || eventsUserRef.current !== user.id) return;
+    const sessionVersion = sessionVersionRef.current;
+    const result = await bootstrapSync(
+      customers,
+      transactions,
+      () => sessionVersion === sessionVersionRef.current,
+    );
+    if (sessionVersion !== sessionVersionRef.current) return;
     if (result.online) {
       setCustomers(result.customers);
       setTransactions(result.transactions);
     }
-    await refreshInbox();
-  }, [customers, refreshInbox, transactions]);
+    await refreshInbox(() => sessionVersion === sessionVersionRef.current);
+  }, [customers, refreshInbox, transactions, user]);
 
   useEffect(() => {
+    const sessionVersion = sessionVersionRef.current;
     if (!user) {
       syncBootstrapped.current = false;
       setSyncReady(false);
@@ -3652,7 +3640,12 @@ const App: React.FC = () => {
     if (syncBootstrapped.current) return;
     syncBootstrapped.current = true;
     setSyncReady(false);
-    void bootstrapSync(customers, transactions).then(async (result) => {
+    void bootstrapSync(
+      customers,
+      transactions,
+      () => sessionVersion === sessionVersionRef.current,
+    ).then(async (result) => {
+      if (sessionVersion !== sessionVersionRef.current) return;
       if (result.cacheReset) {
         // Epoch novo já está no localStorage — não apagar de novo.
         suppressEventWritesRef.current = true;
@@ -3664,7 +3657,12 @@ const App: React.FC = () => {
         setTransactions(result.transactions);
         setEventsLoading(true);
         try {
-          const loadedEvents = await loadUserEvents(user.id, events);
+          const loadedEvents = await loadUserEvents(
+            user.id,
+            events,
+            () => sessionVersion === sessionVersionRef.current,
+          );
+          if (sessionVersion !== sessionVersionRef.current) return;
           suppressEventWritesRef.current = true;
           setEvents(loadedEvents);
           suppressEventWritesRef.current = false;
@@ -3678,8 +3676,9 @@ const App: React.FC = () => {
           setEventsLoading(false);
         }
       }
+      if (sessionVersion !== sessionVersionRef.current) return;
       setSyncReady(true);
-      void refreshInbox();
+      void refreshInbox(() => sessionVersion === sessionVersionRef.current);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
@@ -3740,7 +3739,7 @@ const App: React.FC = () => {
         setTransactions((prev) =>
           prev.map((tx) => {
             const patch = patches.find((p) => p.id === tx.id);
-            return patch ? { ...tx, status: patch.status } : tx;
+            return patch ? { ...tx, status: patch.status, ...(patch.allocations ? { allocations: patch.allocations } : {}), ...(patch.synced ? { pixPendingSync: undefined, allocationPendingSync: undefined } : {}) } : tx;
           }),
         );
       },
@@ -3756,7 +3755,9 @@ const App: React.FC = () => {
         const owed = Math.max(0, balance);
         const extra = Math.max(0, Math.round((tx.amount - owed) * 100) / 100);
         const confirmed = await confirmDialog(
-          `${customer?.name ?? 'Este cliente'} devia ${formatCurrency(owed)}. Os ${formatCurrency(extra)} a mais vão ficar como crédito (você vai dever). Confirmar?`,
+          tx.selectedDebtIds?.length
+            ? `O saldo dos lançamentos selecionados mudou. A parte não vinculada deste pagamento reduzirá o saldo total de ${customer?.name ?? 'este cliente'}. Confirmar o crédito?`
+            : `${customer?.name ?? 'Este cliente'} devia ${formatCurrency(owed)}. Os ${formatCurrency(extra)} a mais vão ficar como crédito (você vai dever). Confirmar?`,
           'Confirmar crédito',
         );
         if (!confirmed) {
@@ -3777,9 +3778,9 @@ const App: React.FC = () => {
       (notice) => {
         setTransactions((previous) =>
           notice.transaction
-            ? previous.map((transaction) =>
-                transaction.id === notice.id ? notice.transaction! : transaction,
-              )
+            ? previous.some((transaction) => transaction.id === notice.id)
+              ? previous.map((transaction) => transaction.id === notice.id ? notice.transaction! : transaction)
+              : [...previous, notice.transaction]
             : previous.filter((transaction) => transaction.id !== notice.id),
         );
         showToast(notice.message);
@@ -3831,8 +3832,7 @@ const App: React.FC = () => {
   };
 
   const formatCurrency = useCallback(
-    (val: number) =>
-      `R$ ${val.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+    (val: number) => brlFormatter.format(val).replace(/\u00a0/g, ' '),
     [],
   );
 
@@ -3878,15 +3878,11 @@ const App: React.FC = () => {
       }
     }
     // Validar sessao via httpOnly cookie
-    fetch(`${API_URL}/auth/me`, { credentials: 'include' })
-      .then((r) => r.json())
-      .then((data) => {
-        if (data.success && data.user) {
-          applySessionUser(mapAuthUser(data.user));
+    fetchCurrentSession()
+      .then((sessionUser) => {
+        if (sessionUser && !hasLogoutIntent()) {
+          applySessionUser(mapAuthUser(sessionUser));
         }
-      })
-      .catch(() => {
-        /* sessao nao existe */
       })
       .finally(() => setIsAuthLoading(false));
 
@@ -3896,7 +3892,7 @@ const App: React.FC = () => {
       } catch {}
       try {
         await StatusBar.setStyle({ style: Style.Dark });
-        await StatusBar.setBackgroundColor({ color: 'var(--fp-navy)' });
+        await StatusBar.setBackgroundColor({ color: '#094d38' });
       } catch {}
       try {
         const status = await Network.getStatus();
@@ -3912,6 +3908,11 @@ const App: React.FC = () => {
           } catch {}
         });
         await CapacitorApp.addListener('backButton', ({ canGoBack }) => {
+          if (document.body.classList.contains('keyboard-open')) {
+            void Keyboard.hide().catch(() => {});
+            return;
+          }
+          if (closeTopFullscreenModal()) return;
           if (!canGoBack) CapacitorApp.exitApp();
         });
       } catch {}
@@ -3984,6 +3985,8 @@ const App: React.FC = () => {
       setDescriptionError('');
       setCurrentAmountValue(null);
       setDraftDescription('');
+      setSelectedDebtIds([]);
+      setDebtPaymentPrefill(null);
       return;
     }
     setAmountError('');
@@ -4002,10 +4005,22 @@ const App: React.FC = () => {
       setDueDateInput('');
       return;
     }
+    if (debtPaymentPrefill) {
+      setCurrentAmountValue(debtPaymentPrefill.amount);
+      setDraftDescription(debtPaymentPrefill.description);
+      setDueDateInput('');
+      return;
+    }
     setCurrentAmountValue(null);
     setDraftDescription('');
     setDueDateInput('');
-  }, [isTransactionModalOpen, editTransactionData, installmentPreFill]);
+  }, [isTransactionModalOpen, editTransactionData, installmentPreFill, debtPaymentPrefill]);
+
+  const openRelatedDebts = useMemo(() => !isTransactionModalOpen || transactionType !== 'PAYMENT' || installmentPreFill ? [] : transactions
+    .filter((tx) => tx.customerId === selectedCustomerId && tx.type === 'DEBT' && ['CONFIRMED', 'PENDING'].includes(tx.status) && !tx.deletedAt)
+    .map((tx) => ({ tx, cents: remainingDebtCents(tx, transactions) }))
+    .filter((item) => item.cents > 0)
+    .sort((a, b) => (a.tx.dueDate ?? Infinity) - (b.tx.dueDate ?? Infinity) || a.tx.timestamp - b.tx.timestamp || a.tx.id.localeCompare(b.tx.id)), [transactions, selectedCustomerId, isTransactionModalOpen, transactionType, installmentPreFill]);
 
   const customersWithBalance: CustomerWithBalance[] = useMemo(() => {
     const rows = customers.map((c) => {
@@ -4016,7 +4031,8 @@ const App: React.FC = () => {
           !tData.deletedAt,
       );
       // DEBT e REFUND aumentam. PAYMENT e ABATIMENTO diminuem.
-      const rawBalance = c.serverBalance ?? computeRawBalance(customerTransactions);
+      const pendingLinkedCents = customerTransactions.filter((tx) => tx.type === 'PAYMENT' && tx.allocationPendingSync).reduce((sum, tx) => sum + Math.round(tx.amount * 100), 0);
+      const rawBalance = c.serverBalance === undefined ? computeRawBalance(customerTransactions) : (Math.round(c.serverBalance * 100) - pendingLinkedCents) / 100;
 
       const lastActivity =
         customerTransactions.length > 0
@@ -4083,7 +4099,7 @@ const App: React.FC = () => {
     setIsCustomerModalOpen(false);
     setIsEditCustomerModalOpen(false);
     setPendingTransactionAfterCreate(false);
-    setPendingNewCustomerName('');
+
     navigateToCustomer(id);
   };
 
@@ -4110,16 +4126,7 @@ const App: React.FC = () => {
         customerName: customers.find((c) => c.id === t.customerId && !c.isCounterpart)?.name || 'Unknown',
       }));
 
-    const evolutionData = Array.from({ length: 14 }, (_, i) => {
-      const d = new Date();
-      d.setDate(d.getDate() - (13 - i));
-      const point = cumulativeThrough(merchantTransactions, d.getTime());
-      return {
-        date: formatBrDate(d),
-        Offered: point.Offered,
-        Received: point.Received,
-      };
-    });
+    const evolutionData = homeEvolution(merchantTransactions, Date.now());
 
     return {
       totalReceivable,
@@ -4309,7 +4316,10 @@ const App: React.FC = () => {
 
         if (data.events && Array.isArray(data.events)) {
           setEvents(data.events);
-          if (user) void migrateUserEvents(user.id, data.events);
+          if (user && user.id === eventsUserRef.current) {
+            const sessionVersion = sessionVersionRef.current;
+            void migrateUserEvents(user.id, data.events, () => sessionVersion === sessionVersionRef.current);
+          }
         }
         if (data.debts && Array.isArray(data.debts)) setDebts(data.debts);
         if (data.auditLog && Array.isArray(data.auditLog)) setAuditLog(data.auditLog);
@@ -4373,11 +4383,15 @@ const App: React.FC = () => {
           const base = balanceBeforeEdit(customer.rawBalance, editTransactionData);
           const owedCents = Math.max(0, Math.round(base * 100));
           const amountCents = Math.round(amount * 100);
-          if (owedCents - amountCents < 0) {
-            const extra = (amountCents - owedCents) / 100;
-            const owed = owedCents / 100;
+          const selectedCents = openRelatedDebts.filter(({ tx }) => selectedDebtIds.includes(tx.id)).reduce((sum, item) => sum + item.cents, 0);
+          const selectedSurplus = selectedDebtIds.length ? Math.max(0, amountCents - selectedCents) : 0;
+          if (owedCents - amountCents < 0 || selectedSurplus > 0) {
+            const extra = (selectedSurplus > 0 ? selectedSurplus : amountCents - owedCents) / 100;
+            const owed = selectedSurplus > 0 ? selectedCents / 100 : owedCents / 100;
             const confirmed = await confirmDialog(
-              `${customer.name} devia ${formatCurrency(owed)}. Os ${formatCurrency(extra)} a mais vão ficar como crédito dele (você vai dever a ele). Confirmar?`,
+              selectedSurplus > 0
+                ? `Os lançamentos selecionados somam ${formatCurrency(owed)}. Os ${formatCurrency(extra)} restantes serão crédito não vinculado e reduzirão o saldo total de ${customer.name}. Confirmar?`
+                : `${customer.name} devia ${formatCurrency(owed)}. Os ${formatCurrency(extra)} a mais vão ficar como crédito dele (você vai dever a ele). Confirmar?`,
               'Confirmar crédito',
             );
             if (!confirmed) return;
@@ -4453,7 +4467,7 @@ const App: React.FC = () => {
           'UPDATE',
           'TRANSACTION',
           editTransactionData.id,
-          `${user?.name} editou: ${desc} — R$ ${amount}`,
+          `${user?.name} editou: ${desc} — ${formatCurrency(amount)}`,
         );
         setEditTransactionData(null);
       } else {
@@ -4496,6 +4510,13 @@ const App: React.FC = () => {
           setCurrentAmountValue(null);
         } else {
           const newId = generateId();
+          let remainingPaymentCents = Math.round(amount * 100);
+          const allocations = openRelatedDebts.filter(({ tx }) => selectedDebtIds.includes(tx.id))
+            .flatMap(({ tx, cents }) => {
+              const allocated = Math.min(remainingPaymentCents, cents);
+              remainingPaymentCents -= allocated;
+              return allocated > 0 ? [{ debtId: tx.id, amount: allocated / 100 }] : [];
+            });
           setTransactions((prev) => [
             ...prev,
             {
@@ -4510,6 +4531,7 @@ const App: React.FC = () => {
               dueDate: brDateInputToTimestamp(dueDate),
               status: 'CONFIRMED',
               eventId: eventId || undefined,
+              ...(selectedDebtIds.length ? { selectedDebtIds, allocations, allocationPendingSync: true } : {}),
               ...(creditConfirmed ? { creditConfirmed: true } : {}),
               ...(attachment ? { attachment } : {}),
               ...(installmentPreFill
@@ -4526,7 +4548,7 @@ const App: React.FC = () => {
             'CREATE',
             'TRANSACTION',
             newId,
-            `${user?.name} criou: ${desc} — R$ ${amount}`,
+            `${user?.name} criou: ${desc} — ${formatCurrency(amount)}`,
           );
         }
       }
@@ -4662,14 +4684,14 @@ const App: React.FC = () => {
   };
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(location.search);
     const token = params.get('reset_token');
     if (token) {
       setResetToken(token);
       setLoginMode('reset');
-      window.history.replaceState({}, '', window.location.pathname);
+      navigate(`/entrar${location.hash}`, { replace: true });
     }
-  }, []);
+  }, [location.search, location.hash, navigate]);
 
   const handleForgotPassword = async () => {
     if (!forgotEmail) {
@@ -4722,11 +4744,13 @@ const App: React.FC = () => {
 
   // Inicializar Google Identity Services quando login estiver visivel
   useEffect(() => {
-    if (user || isAuthLoading) return;
+    const container = googleBtnRef.current;
+    if (user || isAuthLoading || !container) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const tryInit = () => {
       const g = (window as any).google;
       if (!g?.accounts?.id) {
-        setTimeout(tryInit, 200);
+        timer = setTimeout(tryInit, 200);
         return;
       }
       g.accounts.id.initialize({
@@ -4735,21 +4759,22 @@ const App: React.FC = () => {
         auto_select: false,
         cancel_on_tap_outside: true,
       });
-      if (googleBtnRef.current) {
-        g.accounts.id.renderButton(googleBtnRef.current, {
-          theme: 'outline',
-          size: 'large',
-          width: googleBtnRef.current.offsetWidth || 340,
-          text: 'signin_with',
-          shape: 'rectangular',
-          logo_alignment: 'left',
-        });
-      }
+      container.replaceChildren();
+      g.accounts.id.renderButton(container, {
+        theme: 'outline',
+        size: 'large',
+        width: Math.min(container.offsetWidth || 340, 400),
+        text: 'signin_with',
+        shape: 'rectangular',
+        logo_alignment: 'left',
+      });
     };
     tryInit();
-  }, [user, isAuthLoading, loginMode]);
+    return () => clearTimeout(timer);
+  }, [user, isAuthLoading, loginMode, location.pathname]);
 
-  if (isAuthLoading) {
+  const sessionGateState = getSessionGateState(isAuthLoading, user);
+  if (sessionGateState === 'loading') {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <Loader2 className="w-10 h-10 text-[var(--fp-navy)] animate-spin" />
@@ -4757,258 +4782,228 @@ const App: React.FC = () => {
     );
   }
 
-  if (!user) {
+  if (location.pathname === '/login') {
+    return <Navigate to={`/entrar${location.search}${location.hash}`} replace />;
+  }
+  if (location.pathname === '/') {
+    if (user) return <Navigate to={`/app${location.search}${location.hash}`} replace />;
+    if (isAppLaunch(window) || new URLSearchParams(location.search).has('reset_token') || new URLSearchParams(location.search).has('billing') || loginMode === 'reset') {
+      return <Navigate to={`/entrar${location.search}${location.hash}`} replace />;
+    }
+    return <LandingPage />;
+  }
+
+  if (sessionGateState === 'login') {
+    const authCopy = {
+      login: ['Entrar', 'Acesse sua conta para acompanhar seus fiados.'],
+      register: ['Crie sua conta', 'Preencha seus dados para começar.'],
+      forgot: ['Recupere sua senha', 'Informe seu e-mail para receber o link de redefinição.'],
+      reset: ['Redefinir senha', 'Digite sua nova senha.'],
+    } as const;
+    const [title, description] = authCopy[loginMode];
+    const errorMessage = loginError ? <p role="alert" className="fp-auth-error">{loginError}</p> : null;
+
+    const returnToLogin = () => {
+      setLoginMode('login');
+      setLoginError('');
+      if (loginMode === 'register') {
+        setConsentAccepted(false);
+        navigate('/entrar');
+      }
+    };
+
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="bg-white w-full max-w-md p-10 rounded-t42xl shadow-2xl text-center space-y-6 animate-in fade-in zoom-in">
-          <Wallet className="w-10 h-10 mx-auto text-[var(--fp-navy)] mb-2" aria-hidden="true" />
-          <div>
-            <h1 className="text-3xl font-bold text-slate-900">{t.loginTitle}</h1>
-            <p className="text-slate-500 font-medium mt-2">
-              {loginMode === 'login' ? 'Acesse sua conta' : 'Crie sua conta'}
-            </p>
-          </div>
+      <AuthLayout
+        title={title}
+        description={description}
+        onBack={loginMode === 'login' || loginMode === 'reset' ? undefined : returnToLogin}
+      >
+        {recoverAccount && (
+          <AccountClosedConfirm
+            onConfirm={() => {
+              if (recoverAccount.channel === 'login') {
+                void handleEmailLogin(loginEmail, loginPassword, true);
+              } else if (recoverAccount.channel === 'google' && recoverAccount.idToken) {
+                void handleGoogleCallback(recoverAccount.idToken, true);
+              } else {
+                void handleRegister(loginName, loginEmail, loginPassword, loginPhone, true);
+              }
+            }}
+            onCancel={() => setRecoverAccount(null)}
+          />
+        )}
 
-          {recoverAccount && (
-            <AccountClosedConfirm
-              onConfirm={() => {
-                if (recoverAccount.channel === 'login') {
-                  void handleEmailLogin(loginEmail, loginPassword, true);
-                } else if (recoverAccount.channel === 'google' && recoverAccount.idToken) {
-                  void handleGoogleCallback(recoverAccount.idToken, true);
-                } else {
-                  void handleRegister(loginName, loginEmail, loginPassword, loginPhone, true);
-                }
+        {loginMode === 'login' && (
+          <>
+            <div ref={googleBtnRef} className="fp-auth-google" />
+            <div className="fp-auth-divider">ou</div>
+            <form
+              className="fp-auth-form"
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                void handleEmailLogin(loginEmail, loginPassword);
               }}
-              onCancel={() => setRecoverAccount(null)}
-            />
-          )}
-
-          {loginMode === 'login' && (
-            <div className="space-y-4">
-              <div ref={googleBtnRef} className="w-full flex justify-center min-h-[44px]" />
-              <div className="flex items-center gap-4 py-1">
-                <div className="flex-1 h-px bg-slate-100"></div>
-                <span className="text-xs font-bold text-slate-600 uppercase">ou</span>
-                <div className="flex-1 h-px bg-slate-100"></div>
-              </div>
-              <div className="space-y-3 text-left">
-                <label className="block text-sm font-bold text-slate-700">
-                  E-mail
-                  <input
-                  type="email"
-                  placeholder="E-mail"
-                  value={loginEmail}
-                  onChange={(e) => setLoginEmail(e.target.value)}
-                  className="fp-auth-input w-full px-5 py-3 bg-white rounded-xl border border-[var(--fp-border)] font-bold"
-                  />
-                </label>
-                <label className="block text-sm font-bold text-slate-700">
-                  Senha
-                  <input
-                  type="password"
-                  placeholder="Senha"
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  className="fp-auth-input w-full px-5 py-3 bg-white rounded-xl border border-[var(--fp-border)] font-bold"
-                  />
-                </label>
-                {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
-                <button
-                  onClick={() => handleEmailLogin(loginEmail, loginPassword)}
-                  className="w-full py-4 bg-[var(--fp-navy)] text-white rounded-2xl font-bold shadow-xl"
-                >
-                  Entrar
-                </button>
-                <button
-                  onClick={() => {
-                    setLoginMode('forgot');
-                    setLoginError('');
-                    setForgotSent(false);
-                  }}
-                  className="w-full text-center text-slate-600 text-sm font-bold hover:underline"
-                >
-                  Esqueceu a senha?
-                </button>
-              </div>
-              <button
-                onClick={() => {
-                  setLoginMode('register');
-                  setLoginError('');
-                }}
-                className="text-[var(--fp-navy)] text-sm font-bold hover:underline"
-              >
-                Criar conta →
-              </button>
-            </div>
-          )}
-          {loginMode === 'register' && (
-            <div className="space-y-3 text-left">
-              <label className="block text-sm font-bold text-slate-700">
-                Seu nome
-                <input
-                type="text"
-                placeholder="Seu nome"
-                value={loginName}
-                onChange={(e) => setLoginName(e.target.value)}
-                className="fp-auth-input w-full px-5 py-3 bg-white rounded-xl border border-[var(--fp-border)] font-bold"
-                />
-              </label>
-              <label className="block text-sm font-bold text-slate-700">
-                E-mail
-                <input
+            >
+              <AuthField
+                label="E-mail"
                 type="email"
-                placeholder="E-mail"
+                autoComplete="email"
+                placeholder="voce@exemplo.com"
                 value={loginEmail}
-                onChange={(e) => setLoginEmail(e.target.value)}
-                className="fp-auth-input w-full px-5 py-3 bg-white rounded-xl border border-[var(--fp-border)] font-bold"
-                />
-              </label>
-              <label className="block text-sm font-bold text-slate-700">
-                Telefone com DDD
-                <input
-                id="register-phone"
-                type="tel"
-                placeholder="Telefone com DDD"
-                value={loginPhone}
-                onChange={(e) => setLoginPhone(e.target.value)}
-                className="fp-auth-input w-full px-5 py-3 bg-white rounded-xl border border-[var(--fp-border)] font-bold"
-                />
-              </label>
-              <label className="block text-sm font-bold text-slate-700">
-                Senha
-                <input
+                onChange={(event) => setLoginEmail(event.target.value)}
+              />
+              <AuthField
+                label="Senha"
                 type="password"
-                placeholder="Senha (min. 8 caracteres)"
+                autoComplete="current-password"
+                placeholder="Sua senha"
                 value={loginPassword}
-                onChange={(e) => setLoginPassword(e.target.value)}
-                className="fp-auth-input w-full px-5 py-3 bg-white rounded-xl border border-[var(--fp-border)] font-bold"
-                />
-              </label>
-              {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
-              <label
-                style={{
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: 8,
-                  fontSize: 13,
-                  color: '#64748b',
+                onChange={(event) => setLoginPassword(event.target.value)}
+              />
+              {errorMessage}
+              <Button type="submit" block>Entrar</Button>
+              <button
+                type="button"
+                className="fp-text-link fp-auth-help"
+                onClick={() => {
+                  setLoginMode('forgot');
+                  setLoginError('');
+                  setForgotSent(false);
                 }}
               >
+                Esqueceu a senha?
+              </button>
+            </form>
+            <p className="fp-auth-footer">
+              Primeira vez aqui?{' '}
+              <Link className="fp-text-link" to="/cadastro" onClick={() => setLoginError('')}>
+                Criar conta
+              </Link>
+            </p>
+          </>
+        )}
+
+        {loginMode === 'register' && (
+          <form
+            className="fp-auth-form"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleRegister(loginName, loginEmail, loginPassword, loginPhone);
+            }}
+          >
+            <AuthField
+              label="Nome completo"
+              type="text"
+              autoComplete="name"
+              placeholder="Seu nome"
+              value={loginName}
+              onChange={(event) => setLoginName(event.target.value)}
+            />
+            <AuthField
+              label="E-mail"
+              type="email"
+              autoComplete="email"
+              placeholder="voce@exemplo.com"
+              value={loginEmail}
+              onChange={(event) => setLoginEmail(event.target.value)}
+            />
+            <AuthField
+              id="register-phone"
+              label="Telefone com DDD"
+              type="tel"
+              autoComplete="tel-national"
+              placeholder="(00) 00000-0000"
+              value={loginPhone}
+              onChange={(event) => setLoginPhone(event.target.value)}
+            />
+            <AuthField
+              label="Senha"
+              type="password"
+              autoComplete="new-password"
+              placeholder="Pelo menos 8 caracteres"
+              value={loginPassword}
+              onChange={(event) => setLoginPassword(event.target.value)}
+            />
+            {errorMessage}
+            <div className="fp-auth-consent">
+              <label>
                 <input
                   type="checkbox"
                   checked={consentAccepted}
-                  onChange={(e) => setConsentAccepted(e.target.checked)}
-                  style={{ marginTop: 2 }}
+                  onChange={(event) => setConsentAccepted(event.target.checked)}
                 />
-                <span>
-                  Li e aceito a{' '}
-                  <a href="/privacidade" target="_blank" style={{ color: 'var(--fp-navy)' }}>
-                    Política de Privacidade
-                  </a>{' '}
-                  e os{' '}
-                  <a href="/termos" target="_blank" style={{ color: 'var(--fp-navy)' }}>
-                    Termos de Uso
-                  </a>
-                </span>
+                <span>Li e aceito os termos e a política de privacidade.</span>
               </label>
-              <button
-                onClick={() => handleRegister(loginName, loginEmail, loginPassword, loginPhone)}
-                disabled={!consentAccepted}
-                className="w-full py-4 bg-[var(--fp-navy)] text-white rounded-2xl font-bold shadow-xl disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Criar Conta
-              </button>
-              <button
-                onClick={() => {
-                  setLoginMode('login');
-                  setLoginError('');
-                  setConsentAccepted(false);
-                }}
-                className="w-full text-center text-slate-400 text-sm font-bold hover:underline"
-              >
-                ← Voltar para login
-              </button>
+              <div className="fp-auth-consent-links">
+                <a className="fp-text-link" href="/termos" target="_blank" rel="noopener">Termos de Uso</a>
+                <a className="fp-text-link" href="/privacidade" target="_blank" rel="noopener">Política de Privacidade</a>
+              </div>
             </div>
-          )}
-          {loginMode === 'forgot' && (
-            <div className="space-y-4 text-left">
-              {forgotSent ? (
-                <div className="text-center py-4">
-                  <p className="text-green-600 font-bold text-base">E-mail enviado!</p>
-                  <p className="text-slate-500 text-sm mt-2">
-                    Verifique sua caixa de entrada e clique no link para redefinir sua senha.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <p className="text-slate-500 text-sm">
-                    Digite seu e-mail e enviaremos um link para redefinir sua senha.
-                  </p>
-                  <label className="block text-sm font-bold text-slate-700">
-                    E-mail
-                    <input
-                    type="email"
-                    placeholder="E-mail"
-                    value={forgotEmail}
-                    onChange={(e) => setForgotEmail(e.target.value)}
-                  className="fp-auth-input w-full px-5 py-3 bg-white rounded-xl border border-[var(--fp-border)] font-bold"
-                    />
-                  </label>
-                  {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
-                  <button
-                    onClick={handleForgotPassword}
-                    className="w-full py-4 bg-[var(--fp-navy)] text-white rounded-2xl font-bold shadow-xl"
-                  >
-                    Enviar link
-                  </button>
-                </div>
-              )}
-              <button
-                onClick={() => {
-                  setLoginMode('login');
-                  setLoginError('');
-                }}
-                className="w-full text-center text-slate-600 text-sm font-bold hover:underline"
-              >
-                ← Voltar para login
-              </button>
+            <Button type="submit" block disabled={!consentAccepted}>Criar conta</Button>
+          </form>
+        )}
+
+        {loginMode === 'forgot' && (
+          forgotSent ? (
+            <div className="fp-auth-status" role="status">
+              <strong>E-mail enviado!</strong>
+              <p>Verifique sua caixa de entrada e clique no link para redefinir sua senha.</p>
             </div>
-          )}
-          {loginMode === 'reset' && (
-            <div className="space-y-3 text-left">
-              <p className="text-slate-500 text-sm">Digite sua nova senha.</p>
-              <label className="block text-sm font-bold text-slate-700">
-                Nova senha (mín. 8 caracteres)
-                <input
-                type="password"
-                placeholder="Nova senha (min. 8 caracteres)"
-                value={resetNewPassword}
-                onChange={(e) => setResetNewPassword(e.target.value)}
-                  className="fp-auth-input w-full px-5 py-3 bg-white rounded-xl border border-[var(--fp-border)] font-bold"
-                />
-              </label>
-              <label className="block text-sm font-bold text-slate-700">
-                Confirmar nova senha
-                <input
-                type="password"
-                placeholder="Confirmar nova senha"
-                value={resetConfirm}
-                onChange={(e) => setResetConfirm(e.target.value)}
-                className="w-full px-5 py-3 bg-slate-50 rounded-xl border-none font-bold"
-                />
-              </label>
-              {loginError && <p role="alert" className="text-red-500 text-sm font-bold">{loginError}</p>}
-              <button
-                onClick={handleResetPassword}
-                className="w-full py-4 bg-[var(--fp-navy)] text-white rounded-2xl font-bold shadow-xl"
-              >
-                Redefinir senha
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
+          ) : (
+            <form
+              className="fp-auth-form"
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                void handleForgotPassword();
+              }}
+            >
+              <AuthField
+                label="E-mail"
+                type="email"
+                autoComplete="email"
+                placeholder="voce@exemplo.com"
+                value={forgotEmail}
+                onChange={(event) => setForgotEmail(event.target.value)}
+              />
+              {errorMessage}
+              <Button type="submit" block>Enviar link</Button>
+            </form>
+          )
+        )}
+
+        {loginMode === 'reset' && (
+          <form
+            className="fp-auth-form"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleResetPassword();
+            }}
+          >
+            <AuthField
+              label="Nova senha (mín. 8 caracteres)"
+              type="password"
+              autoComplete="new-password"
+              placeholder="Pelo menos 8 caracteres"
+              value={resetNewPassword}
+              onChange={(event) => setResetNewPassword(event.target.value)}
+            />
+            <AuthField
+              label="Confirmar nova senha"
+              type="password"
+              autoComplete="new-password"
+              placeholder="Confirmar nova senha"
+              value={resetConfirm}
+              onChange={(event) => setResetConfirm(event.target.value)}
+            />
+            {errorMessage}
+            <Button type="submit" block>Redefinir senha</Button>
+          </form>
+        )}
+      </AuthLayout>
     );
   }
 
@@ -5016,7 +5011,7 @@ const App: React.FC = () => {
   const selectedTransaction = transactions.find((tx) => tx.id === selectedTransactionId);
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden">
+    <div className="fp-app-frame flex flex-col overflow-hidden">
       {showsFullscreenAd(catalog?.adPolicy) && (
         <AdBanner
           onUpgrade={() => {
@@ -5034,7 +5029,10 @@ const App: React.FC = () => {
             background: '#ef4444',
             color: '#fff',
             textAlign: 'center',
-            padding: '8px',
+            paddingTop: 'calc(8px + env(safe-area-inset-top))',
+            paddingRight: 'max(8px, env(safe-area-inset-right))',
+            paddingBottom: 8,
+            paddingLeft: 'max(8px, env(safe-area-inset-left))',
             fontSize: 13,
             position: 'fixed',
             top: 0,
@@ -5050,6 +5048,16 @@ const App: React.FC = () => {
         <Layout
           activeView={activeView}
           setActiveView={setActiveView}
+          onQuickAdd={() => {
+            setQuickAddStep(1);
+            setQuickAddSearch('');
+            setIsQuickAddOpen(true);
+          }}
+          quickAddOpen={isQuickAddOpen}
+          notificationCount={inboxCount}
+          quickAddBlocked={
+            !showQuickActions(activeView) || isQuickAddOpen || isTransactionModalOpen || isCustomerModalOpen || isEditCustomerModalOpen
+          }
           language={language}
           setLanguage={setLanguage}
           isPro={plan.hasAI}
@@ -5075,6 +5083,16 @@ const App: React.FC = () => {
               customer={customers.find((item) => item.id === selectedTransaction.customerId)}
               user={user}
               formatCurrency={formatCurrency}
+              onReceive={selectedTransaction.type === 'DEBT' && selectedTransaction.ownerUserId === user?.id && customers.find((item) => item.id === selectedTransaction.customerId)?.isActive !== false && remainingDebtCents(selectedTransaction, transactions) > 0 ? () => {
+                setSelectedCustomerId(selectedTransaction.customerId);
+                setSelectedDebtIds([selectedTransaction.id]);
+                setDebtPaymentPrefill({ amount: remainingDebtCents(selectedTransaction, transactions) / 100, description: `Pagamento referente à baixa do lançamento ${selectedTransaction.description || selectedTransaction.id}` });
+                setTransactionType('PAYMENT');
+                setEditTransactionData(null);
+                pendingQuickTransactionOpen.current = true;
+                setIsTransactionModalOpen(true);
+                setActiveView(AppView.CUSTOMER_DETAIL);
+              } : undefined}
               onBack={() => setActiveView(AppView.CUSTOMER_DETAIL)}
               onEdit={() => {
                 setEditTransactionData(selectedTransaction);
@@ -5108,10 +5126,6 @@ const App: React.FC = () => {
               formatCurrency={formatCurrency}
               navigateToCustomer={navigateToCustomer}
               setActiveView={setActiveView}
-          notificationCount={inboxCount}
-              onNotifications={() => {
-                setActiveView(AppView.NOTIFICATIONS);
-              }}
               isPro={isPro}
               adPlan={
                 user?.role === 'admin'
@@ -5152,11 +5166,11 @@ const App: React.FC = () => {
                 if (canShowCheckout()) setActiveView(AppView.SUBSCRIPTIONS);
               }}
               language={language}
-              onLanguage={() => setLanguage(language === 'pt-BR' ? 'en' : 'pt-BR')}
             />
           )}
           {activeView === AppView.CUSTOMERS && (
             <CustomersListView
+              title={t.customers}
               customers={customerListRows}
               search={searchTerm}
               onSearch={setSearchTerm}
@@ -5164,21 +5178,13 @@ const App: React.FC = () => {
               onNew={() => setIsCustomerModalOpen(true)}
               formatCurrency={formatCurrency}
               planLimit={plan.maxCustomers}
-              onToggleActive={async (customer) => {
-                const isActive = customer.isActive === false;
-                const result = await updateCustomerActiveStatus(customer.id, isActive);
-                if (result.error) {
-                  showToast(result.error);
-                  return;
-                }
-                setCustomers((previous) => previous.map((item) => item.id === customer.id ? { ...item, isActive } : item));
-                showToast(isActive ? 'Cliente reativado.' : 'Cliente inativado. O histórico foi preservado.');
-              }}
             />
           )}
           {(activeView === AppView.CUSTOMER_DETAIL || (isTransactionModalOpen && pendingQuickTransactionOpen.current)) && (
             <CustomerDetailView
               selectedCustomer={selectedCustomer}
+              user={user}
+              onGoPixSettings={() => setActiveView(AppView.PROFILE)}
               navigateToTransaction={navigateToTransaction}
               transactions={transactions}
               setTransactions={setTransactions}
@@ -5204,7 +5210,7 @@ const App: React.FC = () => {
                 setCustomers((prev) => prev.filter((c) => c.id !== id));
                 setActiveView(AppView.CUSTOMERS);
               }}
-              setIsEditCustomerModalOpen={() => setIsEditCustomerModalOpen(true)}
+              setIsEditCustomerModalOpen={() => setIsCustomerSettingsOpen(true)}
               setCustomers={setCustomers}
               formatCurrency={formatCurrency}
               language={language}
@@ -5389,16 +5395,15 @@ const App: React.FC = () => {
           {activeView === AppView.MY_DEBTS && <MinhasDividas formatCurrency={formatCurrency} />}
           {activeView === AppView.AUDIT_LOG && <AuditLogView auditLog={auditLog} t={t} />}
           {activeView === AppView.INSIGHTS && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              <div className="bg-[var(--fp-navy)] text-white p-10 rounded-t42xl shadow-xl">
-                <h2 className="text-3xl font-bold mb-4 flex items-center gap-3">
-                  <Sparkles className="w-8 h-8 text-amber-400" /> {t.insights}
-                </h2>
-                <p className="text-slate-200 text-lg mb-8 leading-relaxed">
-                  {t.aiBusinessDescription}
-                </p>
-                <p className="text-sm text-slate-100 mb-5">Veja sinais do seu movimento e ideias para organizar as cobranças.</p>
-                <p className="text-sm text-slate-100 mb-5" role="note">Esta análise usa inteligência artificial e pode estar sujeita aos limites do seu plano. Não há cobrança adicional iniciada por esta tela.</p>
+            <section className="fp-balance-list">
+              <header>
+                <h1 className="fp-view-title">{t.insights}</h1>
+                <p className="fp-view-lead">Veja sinais do seu movimento e ideias para organizar as cobranças.</p>
+              </header>
+              <div className="fp-balance-summary fp-insight-panel">
+                <h2 className="fp-view-section-title"><Sparkles size={22} strokeWidth={1.5} aria-hidden="true" /> Análise do movimento</h2>
+                <p className="fp-view-lead">{t.aiBusinessDescription}</p>
+                <p className="fp-view-lead" role="note">A análise usa IA e segue os limites do seu plano. Não há cobrança adicional iniciada por esta tela.</p>
                 <button
                   onClick={async () => {
                     setIsAILoading(true);
@@ -5418,7 +5423,7 @@ const App: React.FC = () => {
                     }
                   }}
                   disabled={isAILoading}
-                  className="bg-[var(--fp-navy)] hover:bg-white text-white hover:text-[var(--fp-navy)] px-8 py-4 rounded-2xl font-bold transition-all flex items-center gap-3"
+                  className="fp-btn fp-btn-primary fp-btn-block"
                 >
                   {isAILoading ? (
                     <Loader2 className="w-5 h-5 animate-spin" />
@@ -5427,14 +5432,14 @@ const App: React.FC = () => {
                   )}
                   {t.generateTips}
                 </button>
-                {aiAdviceError && <p className="mt-4 text-sm text-amber-100" role="alert">{aiAdviceError}</p>}
+                {aiAdviceError && <p className="mt-4 text-sm text-red-800" role="alert">{aiAdviceError}</p>}
                 {aiAdvice && (
-                  <div className="mt-10 p-8 bg-white/5 rounded-3xl backdrop-blur-sm border border-white/10 whitespace-pre-wrap leading-loose text-slate-50">
+                  <div className="fp-card p-4 whitespace-pre-wrap break-words">
                     {aiAdvice}
                   </div>
                 )}
               </div>
-            </div>
+            </section>
           )}
 
           {activeView === AppView.PROFILE && user && (
@@ -5474,6 +5479,7 @@ const App: React.FC = () => {
           {activeView === AppView.HELP && <HelpView />}
           {activeView === AppView.STATEMENT && (
             <StatementView
+              title={t.statement}
               transactions={merchantTransactions}
               customers={customers.filter((customer) => !customer.isCounterpart)}
               formatCurrency={formatCurrency}
@@ -5481,6 +5487,8 @@ const App: React.FC = () => {
           )}
           {activeView === AppView.MENU && (
             <MenuView
+              title={language === 'pt-BR' ? 'Mais' : t.menu}
+              user={user ?? undefined}
               isAdmin={user?.role === 'admin'}
               isPro={plan.hasAI}
               onOpen={setActiveView}
@@ -5492,617 +5500,123 @@ const App: React.FC = () => {
             <AdminPanel currentUserId={user.id} />
           )}
         </Layout>
-        {showQuickFab(activeView) && !isQuickAddOpen && !isTransactionModalOpen && !isCustomerModalOpen && !isEditCustomerModalOpen && (
-          <button
-            onClick={() => setIsQuickAddOpen(true)}
-            className="fp-fab"
-            title="Acesso Rápido"
-            aria-label="Acesso rápido"
-          >
-            <Plus className="w-8 h-8" />
-          </button>
+        {isQuickAddOpen && (
+          <QuickEntrySheet
+            step={quickAddStep}
+            type={quickAddType}
+            search={quickAddSearch}
+            customers={customersWithBalance
+              .filter((customer) =>
+                !customer.isCounterpart &&
+                (!quickAddSearch.trim() || matchesCustomerSearch(customer, quickAddSearch)),
+              )}
+            formatCurrency={formatCurrency}
+            onType={(type) => {
+              setQuickAddType(type);
+              setQuickAddStep(2);
+            }}
+            onBack={() => setQuickAddStep(1)}
+            onSearch={setQuickAddSearch}
+            onCustomer={(customer) => {
+              setIsQuickAddOpen(false);
+              setQuickAddSearch('');
+              setQuickAddStep(1);
+              if (customer.counterpartClosed) {
+                showToast(`${customer.name} encerrou a conta. Não é possível criar um lançamento.`);
+                return;
+              }
+              openQuickTransactionForCustomer(customer.id, quickAddType);
+            }}
+            onNew={() => {
+              setPendingTransactionAfterCreate(true);
+              setIsQuickAddOpen(false);
+              setQuickAddSearch('');
+              setQuickAddStep(1);
+              setIsCustomerModalOpen(true);
+            }}
+            onClose={() => {
+              setIsQuickAddOpen(false);
+              setQuickAddSearch('');
+              setQuickAddStep(1);
+            }}
+          />
         )}
 
-        {isQuickAddOpen && (
-          <FullScreenModal onClose={() => { setIsQuickAddOpen(false); setQuickAddSearch(''); setQuickAddStep(1); }}>
-            <div
-              className="fp-page-slide"
-              style={{
-                position: 'fixed',
-                top: 0,
-                right: 0,
-                bottom: 76,
-                left: 0,
-                zIndex: 29,
-                background: 'var(--fp-bg)',
-                display: 'flex',
-                flexDirection: 'column',
-              }}
-            >
-              <PageHeader
-                title={
-                  quickAddStep === 1
-                    ? 'Acesso rápido'
-                    : quickAddType === 'DEBT'
-                      ? 'Me devem — selecione o cliente'
-                      : 'Recebi — selecione o cliente'
-                }
-                onBack={() => {
-                  if (quickAddStep === 2) {
-                    setQuickAddStep(1);
-                  } else {
-                    setIsQuickAddOpen(false);
-                    setQuickAddSearch('');
-                    setQuickAddStep(1);
-                  }
-                }}
-              />
-              {/* Content */}
-              <div style={{ flex: 1, overflowY: 'auto' }}>
-                <div style={{ maxWidth: 520, margin: '0 auto', padding: '24px 16px' }}>
-                  {quickAddStep === 1 ? (
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-                      {[
-                        {
-                          type: 'DEBT' as const,
-                          icon: <ArrowUpRight size={22} strokeWidth={1.5} color="#fff" />,
-                          label: 'Me devem',
-                          sub: 'Registrar fiado',
-                          pillClass: 'fp-quick-pill fp-quick-pill--debt',
-                        },
-                        {
-                          type: 'PAYMENT' as const,
-                          icon: <ArrowDownLeft size={22} strokeWidth={1.5} color="#fff" />,
-                          label: 'Recebi',
-                          sub: 'Registrar recebimento',
-                          pillClass: 'fp-quick-pill fp-quick-pill--paid',
-                        },
-                      ].map((btn) => (
-                        <button
-                          key={btn.type}
-                          type="button"
-                          aria-label={btn.label}
-                          title={btn.label}
-                          onClick={() => {
-                            setQuickAddType(btn.type);
-                            setQuickAddStep(2);
-                          }}
-                          style={{
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                            gap: 12,
-                            padding: '28px 16px',
-                            background: '#fff',
-                            border: '2px solid #E2E8F0',
-                            borderRadius: 24,
-                            cursor: 'pointer',
-                            color: 'inherit',
-                            transition: 'transform 150ms',
-                          }}
-                          onMouseEnter={(e) => (e.currentTarget.style.transform = 'scale(0.97)')}
-                          onMouseLeave={(e) => (e.currentTarget.style.transform = 'none')}
-                        >
-                          <span className={btn.pillClass}>{btn.icon}</span>
-                          <div>
-                            <p style={{ fontWeight: 900, fontSize: 15, margin: 0 }}>{btn.label}</p>
-                            <p style={{ fontSize: 12, color: '#6B7280', margin: '2px 0 0' }}>
-                              {btn.sub}
-                            </p>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  ) : (
-                    <div>
-                      <div style={{ position: 'relative', marginBottom: 16 }}>
-                        <Search
-                          style={{
-                            position: 'absolute',
-                            left: 14,
-                            top: '50%',
-                            transform: 'translateY(-50%)',
-                            width: 18,
-                            height: 18,
-                            color: 'var(--fp-text-muted)',
-                          }}
-                        />
-                        <input
-                          autoFocus
-                          type="text"
-                          placeholder="Buscar cliente pelo nome..."
-                          value={quickAddSearch}
-                          onChange={(e) => setQuickAddSearch(e.target.value)}
-                          style={{
-                            width: '100%',
-                            paddingLeft: 44,
-                            paddingRight: 16,
-                            paddingTop: 14,
-                            paddingBottom: 14,
-                            background: 'white',
-                            border: '1.5px solid #E2E8F0',
-                            borderRadius: 14,
-                            fontSize: 15,
-                            fontWeight: 600,
-                            outline: 'none',
-                            boxSizing: 'border-box',
-                          }}
-                          className="fp-quick-search"
-                        />
-                      </div>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        {customers
-                          .filter(
-                            (c) =>
-                              !c.isCounterpart &&
-                              (!quickAddSearch.trim() || matchesCustomerSearch(c, quickAddSearch)),
-                          )
-                          .slice(0, 12)
-                          .map((c) => (
-                            <button
-                              key={c.id}
-                              onClick={() => {
-                                setIsQuickAddOpen(false);
-                                setQuickAddSearch('');
-                                setQuickAddStep(1);
-                                if (c.counterpartClosed) {
-                                  showToast(`${c.name} encerrou a conta. Não é possível criar um lançamento.`);
-                                  return;
-                                }
-                                openQuickTransactionForCustomer(c.id, quickAddType);
-                              }}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 14,
-                                padding: '14px 16px',
-                                background: 'white',
-                                border: '1px solid #EAEAE5',
-                                borderRadius: 16,
-                                cursor: 'pointer',
-                                textAlign: 'left',
-                                transition: 'all 150ms',
-                              }}
-                              onMouseEnter={(e) => {
-                                (e.currentTarget as HTMLButtonElement).style.borderColor =
-                                  '#C7D2FE';
-                                (e.currentTarget as HTMLButtonElement).style.boxShadow =
-                                  '0 2px 8px rgba(43,47,119,0.1)';
-                              }}
-                              onMouseLeave={(e) => {
-                                (e.currentTarget as HTMLButtonElement).style.borderColor =
-                                  '#F1F5F9';
-                                (e.currentTarget as HTMLButtonElement).style.boxShadow = 'none';
-                              }}
-                            >
-                              <div
-                                style={{
-                                  width: 44,
-                                  height: 44,
-                                  borderRadius: 14,
-                                  background: '#ECEDF7',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  fontWeight: 600,
-                                  fontSize: 15,
-                                  color: '#2B2F77',
-                                  flexShrink: 0,
-                                }}
-                              >
-                                {c.name.charAt(0).toUpperCase()}
-                              </div>
-                              <div style={{ flex: 1 }}>
-                                <p
-                                  style={{
-                                    fontWeight: 600,
-                                    fontSize: 15,
-                                    color: '#1A1A1A',
-                                    margin: 0,
-                                  }}
-                                >
-                                  {c.name}
-                                </p>
-                                <p style={{ fontSize: 13, color: '#5C5C5C', margin: '2px 0 0' }}>
-                                  {c.counterpartClosed
-                                    ? 'conta encerrada'
-                                    : c.phone ? formatPhoneDisplay(c.phone) : 'Sem telefone'}
-                                </p>
-                              </div>
-                              <ChevronRight
-                                style={{ width: 16, height: 16, color: '#CBD5E1', flexShrink: 0 }}
-                              />
-                            </button>
-                          ))}
-                        {quickAddSearch.trim() &&
-                          customers.filter((c) =>
-                            !c.isCounterpart && matchesCustomerSearch(c, quickAddSearch),
-                          ).length === 0 && (
-                            <button
-                              onClick={() => {
-                                setPendingNewCustomerName(quickAddSearch);
-                                setPendingTransactionAfterCreate(true);
-                                setIsQuickAddOpen(false);
-                                setQuickAddSearch('');
-                                setQuickAddStep(1);
-                                setIsCustomerModalOpen(true);
-                              }}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 14,
-                                padding: '14px 16px',
-                                background: 'var(--fp-navy-soft)',
-                                border: '2px dashed var(--fp-border)',
-                                borderRadius: 16,
-                                cursor: 'pointer',
-                                textAlign: 'left',
-                              }}
-                            >
-                              <div
-                                style={{
-                                  width: 44,
-                                  height: 44,
-                                  borderRadius: 14,
-                                  background: 'var(--fp-navy)',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  flexShrink: 0,
-                                }}
-                              >
-                                <UserPlus style={{ width: 20, height: 20, color: 'white' }} />
-                              </div>
-                              <div>
-                                <p style={{ fontWeight: 800, color: 'var(--fp-navy)', margin: 0 }}>
-                                  Cadastrar &quot;{quickAddSearch}&quot;
-                                </p>
-                                <p style={{ fontSize: 12, color: 'var(--fp-navy)', margin: '2px 0 0' }}>
-                                  Novo cliente
-                                </p>
-                              </div>
-                            </button>
-                          )}
-                        {!quickAddSearch.trim() && customers.length === 0 && (
-                          <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--fp-text-muted)' }}>
-                            <Users style={{ width: 40, height: 40, margin: '0 auto 8px' }} />
-                            <p style={{ fontWeight: 700 }}>Nenhum cliente cadastrado ainda</p>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
+        {isCustomerSettingsOpen && selectedCustomer && !selectedCustomer.isCounterpart && (
+          <BottomSheet title="Dados e configurações" subtitle={selectedCustomer.name} onClose={() => setIsCustomerSettingsOpen(false)}>
+            <div className="fp-registration-stack">
+              <p>Telefone: {selectedCustomer.phone ? formatPhoneDisplay(selectedCustomer.phone) : 'Não informado'}</p>
+              <p>E-mail: {selectedCustomer.email || 'Não informado'}</p>
+              <button type="button" className="fp-btn fp-btn-primary fp-btn-block" onClick={() => { setIsCustomerSettingsOpen(false); setIsEditCustomerModalOpen(true); }}>Editar dados cadastrais</button>
+              <button type="button" className="fp-btn fp-btn-secondary fp-btn-block" onClick={async () => {
+                const isActive = selectedCustomer.isActive === false;
+                if (!(await confirmDialog(`${isActive ? 'Reativar' : 'Inativar'} ${selectedCustomer.name}?`, isActive ? 'Reativar' : 'Inativar'))) return;
+                const result = await updateCustomerActiveStatus(selectedCustomer.id, isActive);
+                if (result.error) { showToast(result.error); return; }
+                setCustomers((previous) => previous.map((item) => item.id === selectedCustomer.id ? { ...item, isActive } : item));
+                showToast(isActive ? 'Cliente reativado.' : 'Cliente inativado. O histórico foi preservado.');
+              }}>{selectedCustomer.isActive === false ? 'Reativar cliente' : 'Inativar cliente'}</button>
             </div>
-          </FullScreenModal>
+          </BottomSheet>
         )}
 
         {isNotesModalOpen && selectedCustomer && (
-          <FullScreenModal onClose={() => setIsNotesModalOpen(false)}>
-            <div
-              className="fp-page-slide"
-              style={{
-                position: 'fixed',
-                inset: 0,
-                zIndex: 200,
-                background: '#F8FAFC',
-                display: 'flex',
-                flexDirection: 'column',
-              }}
-            >
-              {/* Header */}
-              <div
-                style={{
-                  position: 'sticky',
-                  top: 0,
-                  zIndex: 10,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 12,
-                  padding: '0 16px',
-                  height: 60,
-                  flexShrink: 0,
-                  background: '#2B2F77',
-                }}
-              >
-                <button
-                  onClick={() => setIsNotesModalOpen(false)}
-                  style={{
-                    width: 38,
-                    height: 38,
-                    borderRadius: 12,
-                    background: 'rgba(255,255,255,0.15)',
-                    border: 'none',
-                    cursor: 'pointer',
-                    color: 'white',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
-                >
-                  <ArrowLeft style={{ width: 20, height: 20 }} />
-                </button>
-                <div style={{ flex: 1 }}>
-                  <p
-                    style={{
-                      fontSize: 17,
-                      fontWeight: 900,
-                      color: 'white',
-                      margin: 0,
-                      lineHeight: 1.2,
-                    }}
-                  >
-                    {t.notesHistory}
-                  </p>
-                  <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)', margin: 0 }}>
-                    {selectedCustomer.name}
-                  </p>
-                </div>
-              </div>
-              <div style={{ flex: 1, overflowY: 'auto' }}>
-                <div style={{ maxWidth: 520, margin: '0 auto', padding: '24px 16px' }}>
-                  {/* Filter */}
-                  <div style={{ display: 'flex', gap: 12, marginBottom: 20, alignItems: 'center' }}>
-                    <div style={{ flex: 1, position: 'relative' }}>
-                      <Filter
-                        style={{
-                          position: 'absolute',
-                          left: 14,
-                          top: '50%',
-                          transform: 'translateY(-50%)',
-                          width: 16,
-                          height: 16,
-                          color: 'var(--fp-text-muted)',
-                        }}
-                      />
-                      <BrDateField
-                        ariaLabel="Filtrar anotações por data"
-                        value={noteFilterDate}
-                        onChange={setNoteFilterDate}
-                        style={{
-                          width: '100%',
-                          paddingLeft: 40,
-                          paddingRight: 16,
-                          paddingTop: 12,
-                          paddingBottom: 12,
-                          background: 'white',
-                          border: '1.5px solid #E2E8F0',
-                          borderRadius: 12,
-                          fontWeight: 700,
-                          outline: 'none',
-                          boxSizing: 'border-box',
-                        }}
-                      />
-                    </div>
-                    {noteFilterDate && (
-                      <button
-                        onClick={() => setNoteFilterDate('')}
-                        style={{
-                          padding: '8px 16px',
-                          fontSize: 12,
-                          fontWeight: 900,
-                          color: 'var(--fp-navy)',
-                          background: 'var(--fp-navy-soft)',
-                          border: 'none',
-                          borderRadius: 10,
-                          cursor: 'pointer',
-                          textTransform: 'uppercase',
-                        }}
-                      >
-                        Limpar
-                      </button>
-                    )}
-                  </div>
-                  {/* Notes list */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    {(selectedCustomer.notes || [])
-                      .filter(
-                        (n) =>
-                          !noteFilterDate ||
-                          formatBrDate(n.createdAt) === formatBrDate(noteFilterDate),
-                      )
-                      .slice()
-                      .reverse()
-                      .map((note: CustomerNote) => (
-                        <div
-                          key={note.id}
-                          style={{
-                            background: 'white',
-                            borderRadius: 16,
-                            border: '1px solid #E2E8F0',
-                            padding: '20px 20px 16px',
-                            position: 'relative',
-                          }}
-                        >
-                          {editingNoteId === note.id ? (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                              <textarea
-                                value={editingNoteText}
-                                onChange={(e) => setEditingNoteText(e.target.value)}
-                                autoFocus
-                                style={{
-                                  width: '100%',
-                                  padding: 14,
-                                  background: '#F8FAFC',
-                                  border: '1.5px solid var(--fp-navy)',
-                                  borderRadius: 12,
-                                  fontWeight: 700,
-                                  fontSize: 14,
-                                  outline: 'none',
-                                  minHeight: 80,
-                                  resize: 'none',
-                                  boxSizing: 'border-box',
-                                }}
-                              />
-                              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-                                <button
-                                  onClick={() => setEditingNoteId(null)}
-                                  style={{
-                                    padding: '8px 16px',
-                                    fontSize: 12,
-                                    fontWeight: 900,
-                                    color: 'var(--fp-text-muted)',
-                                    background: 'none',
-                                    border: 'none',
-                                    cursor: 'pointer',
-                                    textTransform: 'uppercase',
-                                  }}
-                                >
-                                  Cancelar
-                                </button>
-                                <button
-                                  onClick={() => handleUpdateNote(note.id)}
-                                  style={{
-                                    padding: '8px 16px',
-                                    fontSize: 12,
-                                    fontWeight: 900,
-                                    color: 'white',
-                                    background: 'var(--fp-navy)',
-                                    border: 'none',
-                                    borderRadius: 10,
-                                    cursor: 'pointer',
-                                    textTransform: 'uppercase',
-                                  }}
-                                >
-                                  Salvar
-                                </button>
-                              </div>
-                            </div>
-                          ) : (
-                            <>
-                              <p
-                                style={{
-                                  color: '#334155',
-                                  fontWeight: 700,
-                                  lineHeight: 1.6,
-                                  whiteSpace: 'pre-wrap',
-                                  paddingRight: 56,
-                                  margin: 0,
-                                }}
-                              >
-                                {note.text}
-                              </p>
-                              <p
-                                style={{
-                                  fontSize: 12,
-                                  color: 'var(--fp-text-muted)',
-                                  marginTop: 10,
-                                  fontWeight: 800,
-                                  textTransform: 'uppercase',
-                                  letterSpacing: '0.08em',
-                                  marginBottom: 0,
-                                }}
-                              >
-                                {formatBrDateTime(note.createdAt)}
-                              </p>
-                              <div
-                                style={{
-                                  position: 'absolute',
-                                  top: 16,
-                                  right: 16,
-                                  display: 'flex',
-                                  gap: 4,
-                                }}
-                              >
-                                <button
-                                  onClick={() => {
-                                    setEditingNoteId(note.id);
-                                    setEditingNoteText(note.text);
-                                  }}
-                                  style={{
-                                    padding: 8,
-                                    background: '#F1F5F9',
-                                    border: 'none',
-                                    borderRadius: 8,
-                                    cursor: 'pointer',
-                                    color: 'var(--fp-navy)',
-                                    display: 'flex',
-                                  }}
-                                >
-                                  <Edit3 style={{ width: 14, height: 14 }} />
-                                </button>
-                                <button
-                                  onClick={async () => {
-                                    if (await confirmDialog(t.confirmDelete, 'Excluir'))
-                                      setCustomers((prev) =>
-                                        prev.map((c) =>
-                                          c.id === selectedCustomer.id
-                                            ? {
-                                                ...c,
-                                                notes: (c.notes || []).filter(
-                                                  (n) => n.id !== note.id,
-                                                ),
-                                              }
-                                            : c,
-                                        ),
-                                      );
-                                  }}
-                                  style={{
-                                    padding: 8,
-                                    background: '#FEF2F2',
-                                    border: 'none',
-                                    borderRadius: 8,
-                                    cursor: 'pointer',
-                                    color: '#EF4444',
-                                    display: 'flex',
-                                  }}
-                                >
-                                  <Trash2 style={{ width: 14, height: 14 }} />
-                                </button>
-                              </div>
-                            </>
-                          )}
+          <BottomSheet title={t.notesHistory} subtitle={selectedCustomer.name} onClose={() => setIsNotesModalOpen(false)}>
+            <label className="fp-field fp-sheet-date">
+              Filtrar pela data
+              <BrDateField ariaLabel="Filtrar anotações por data" value={noteFilterDate} onChange={setNoteFilterDate} />
+            </label>
+            {noteFilterDate && <button type="button" className="fp-text-link" onClick={() => setNoteFilterDate('')}>Limpar</button>}
+            <div className="fp-note-list">
+              {(selectedCustomer.notes || [])
+                .filter((note) => !noteFilterDate || formatBrDate(note.createdAt) === formatBrDate(noteFilterDate))
+                .slice()
+                .reverse()
+                .map((note: CustomerNote) => (
+                  <article key={note.id} className="fp-note-card">
+                    {editingNoteId === note.id ? (
+                      <>
+                        <textarea aria-label="Editar nota" className="fp-input w-full" value={editingNoteText} onChange={(event) => setEditingNoteText(event.target.value)} autoFocus />
+                        <div className="fp-note-actions">
+                          <button type="button" className="fp-btn fp-btn-secondary" onClick={() => setEditingNoteId(null)}>Cancelar</button>
+                          <button type="button" className="fp-btn fp-btn-primary" onClick={() => handleUpdateNote(note.id)}>Salvar</button>
                         </div>
-                      ))}
-                    {(selectedCustomer.notes || []).length === 0 && (
-                      <div
-                        style={{
-                          padding: '60px 0',
-                          textAlign: 'center',
-                          color: 'var(--fp-text-muted)',
-                          fontStyle: 'italic',
-                        }}
-                      >
-                        Nenhuma nota encontrada.
-                      </div>
+                      </>
+                    ) : (
+                      <>
+                        <time>{formatBrDateTime(note.createdAt)}</time>
+                        <p>{note.text}</p>
+                        <div className="fp-note-actions">
+                          <button type="button" className="fp-note-icon" aria-label="Editar nota" onClick={() => {
+                            setEditingNoteId(note.id);
+                            setEditingNoteText(note.text);
+                          }}><Edit3 size={18} strokeWidth={1.5} aria-hidden="true" /></button>
+                          <button type="button" className="fp-note-icon" aria-label="Excluir nota" onClick={async () => {
+                            if (await confirmDialog(t.confirmDelete, 'Excluir')) {
+                              setCustomers((prev) => prev.map((customer) =>
+                                customer.id === selectedCustomer.id
+                                  ? { ...customer, notes: (customer.notes || []).filter((item) => item.id !== note.id) }
+                                  : customer,
+                              ));
+                            }
+                          }}><Trash2 size={18} strokeWidth={1.5} aria-hidden="true" /></button>
+                        </div>
+                      </>
                     )}
-                  </div>
-                </div>
-              </div>
+                  </article>
+                ))}
             </div>
-          </FullScreenModal>
+            {(selectedCustomer.notes || []).length === 0 && <EmptyState text="Nenhuma nota encontrada." />}
+          </BottomSheet>
         )}
 
         {(isCustomerModalOpen || isEditCustomerModalOpen) && (
-          <FullScreenModal onClose={() => { setDuplicateCustomer(null); setCustomerFormWarning(''); setIsCustomerModalOpen(false); setIsEditCustomerModalOpen(false); setPendingTransactionAfterCreate(false); setPendingNewCustomerName(''); }}>
-            <div
-              className="fp-page-slide fp-customer-form-page"
-              style={{
-                position: 'fixed',
-                inset: 0,
-                zIndex: 200,
-                background: '#F8FAFC',
-                display: 'flex',
-                flexDirection: 'column',
-              }}
-            >
-              <PageHeader
-                title={isEditCustomerModalOpen ? t.editCustomer : t.addNewCustomer}
-                onBack={() => {
-                  setDuplicateCustomer(null);
-                  setCustomerFormWarning('');
-                  setIsCustomerModalOpen(false);
-                  setIsEditCustomerModalOpen(false);
-                  setPendingTransactionAfterCreate(false);
-                  setPendingNewCustomerName('');
-                }}
-              />
-              <div className="fp-customer-form-scroll">
-                <div className="fp-customer-form-content">
-                  <form
-                    noValidate
+          <FullScreenModal onClose={() => { setDuplicateCustomer(null); setCustomerFormWarning(''); setIsCustomerModalOpen(false); setIsEditCustomerModalOpen(false); setPendingTransactionAfterCreate(false); }}>
+            <div className="fp-registration" role="dialog" aria-modal="true" aria-labelledby="customer-registration-title">
+              <RegistrationBack label={(isEditCustomerModalOpen && customers.find(c => c.id === selectedCustomerId)?.name) || t.customers}
+                onBack={() => { setDuplicateCustomer(null); setCustomerFormWarning(''); setIsCustomerModalOpen(false); setIsEditCustomerModalOpen(false); setPendingTransactionAfterCreate(false); }} />
+              <form
+                    noValidate autoComplete="off"
                     onSubmit={async (e) => {
                       e.preventDefault();
                       if (savingCustomerRef.current) return;
@@ -6111,9 +5625,13 @@ const App: React.FC = () => {
                       const nameError = validateCustomerName(name);
                       if (nameError) {
                         setCustomerNameError(nameError);
+                        e.currentTarget.querySelector<HTMLInputElement>('[name="name"]')?.focus();
                         return;
                       }
                       setCustomerNameError('');
+                      const fieldErrors = registrationErrors(registrationData);
+                      setRegistrationFieldErrors(fieldErrors);
+                      if (Object.keys(fieldErrors).length) { focusRegistrationError(e.currentTarget, fieldErrors); return; }
                       savingCustomerRef.current = true;
                       setSavingCustomer(true);
                       try {
@@ -6127,13 +5645,13 @@ const App: React.FC = () => {
                         const phone =
                           previousPhone.replace(/\D/g, '') === typedDigits ? previousPhone : typedDigits;
                         const cData = {
+                          registrationData,
                           name,
                           phone,
                           email: fd.get('email') as string,
                           pixKey: fd.get('pixKey') as string,
                         };
-                        const phoneDigits = (cData.phone || '').replace(/\D/g, '');
-                        const phoneError = customerPhoneError(phoneDigits);
+                        const phoneError = customerPhoneError(typedPhone);
                         if (phoneError) {
                           showToast(t.phoneInvalid || phoneError);
                           return;
@@ -6185,6 +5703,7 @@ const App: React.FC = () => {
                           const saved = await saveCustomerToServer(
                             draft,
                             editing && Boolean(existing),
+                            true,
                           );
                           if (saved && saved !== 'offline') {
                             if (
@@ -6247,7 +5766,6 @@ const App: React.FC = () => {
                           if (pendingTransactionAfterCreate) {
                             openQuickTransactionForCustomer(newId, quickAddType);
                             setPendingTransactionAfterCreate(false);
-                            setPendingNewCustomerName('');
                           }
                         }
                         setIsCustomerModalOpen(false);
@@ -6257,96 +5775,28 @@ const App: React.FC = () => {
                         setSavingCustomer(false);
                       }
                     }}
-                    className="fp-customer-form"
-                  >
-                    {[
-                      {
-                        title: 'Dados do cliente',
-                        fields: [
-                          {
-                            label: t.fullName,
-                            name: 'name',
-                            type: 'text',
-                            defaultValue: isEditCustomerModalOpen
-                              ? customers.find((c) => c.id === selectedCustomerId)?.name
-                              : pendingTransactionAfterCreate
-                                ? pendingNewCustomerName
-                                : '',
-                            placeholder: 'Nome completo',
-                            autoFocus: true,
-                            help: 'Como você chama este cliente.',
-                          },
-                          {
-                            label: t.phoneNumber,
-                            name: 'phone',
-                            type: 'tel',
-                            defaultValue: isEditCustomerModalOpen
-                              ? formatPhoneDisplay(customers.find((c) => c.id === selectedCustomerId)?.phone)
-                              : '',
-                            placeholder: '(00) 00000-0000',
-                            autoFocus: false,
-                            help: 'Com DDD, para não perder o cadastro.',
-                          },
-                        ],
-                      },
-                      {
-                        title: 'Contato e Pix',
-                        fields: [
-                          {
-                            label: t.email,
-                            name: 'email',
-                            type: 'email',
-                            defaultValue: isEditCustomerModalOpen
-                              ? customers.find((c) => c.id === selectedCustomerId)?.email
-                              : '',
-                            placeholder: 'email@exemplo.com',
-                            autoFocus: false,
-                            help: 'Opcional.',
-                          },
-                          {
-                            label: t.pixKeyLabel,
-                            name: 'pixKey',
-                            type: 'text',
-                            defaultValue: isEditCustomerModalOpen
-                              ? customers.find((c) => c.id === selectedCustomerId)?.pixKey
-                              : '',
-                            placeholder: t.pixKeyPlaceholder,
-                            autoFocus: false,
-                            help: 'Opcional.',
-                          },
-                        ],
-                      },
-                    ].map((section) => (
-                      <div key={section.title} className="fp-form-card">
-                        <h2>{section.title}</h2>
-                        {section.fields.map((field) => (
-                          <label key={field.name} className="fp-field">
-                            {field.label}
-                            <input
-                              name={field.name}
-                              aria-label={field.label}
-                              onInput={() => {
-                                if (field.name === 'name') setCustomerNameError('');
-                              }}
-                              type={field.type}
-                              defaultValue={field.defaultValue || ''}
-                              placeholder={field.placeholder}
-                              autoFocus={field.autoFocus}
-                            />
-                            <small>{field.help}</small>
-                            {field.name === 'name' && customerNameError ? (
-                              <p role="alert" style={{ color: '#DC2626', fontWeight: 700, marginTop: 8 }}>
-                                {customerNameError}
-                              </p>
-                            ) : null}
-                          </label>
-                        ))}
-                      </div>
-                    ))}
+                className="fp-registration-form"
+              >
+                <div className="fp-registration-scroll">
+                  <RegistrationHeading id="customer-registration-title"
+                    title={isEditCustomerModalOpen ? t.editCustomer : t.addNewCustomer}
+                    subtitle="Escolha o tipo de cadastro." />
+                  <div className="fp-registration-width fp-registration-stack">
+                    <CustomerRegistrationFields
+                      value={registrationData} onChange={setRegistrationData} errors={registrationFieldErrors}
+                      cpfRequired={false}
+                      defaultName={isEditCustomerModalOpen
+                        ? customers.find(c => c.id === selectedCustomerId)?.name
+                        : undefined}
+                      defaultPhone={isEditCustomerModalOpen ? formatPhoneDisplay(customers.find(c => c.id === selectedCustomerId)?.phone) : undefined}
+                      defaultEmail={isEditCustomerModalOpen ? customers.find(c => c.id === selectedCustomerId)?.email : undefined}
+                      defaultPix={isEditCustomerModalOpen ? customers.find(c => c.id === selectedCustomerId)?.pixKey : undefined}
+                      nameLabel={t.fullName} nameError={customerNameError} clearNameError={() => setCustomerNameError('')}
+                    />
                     {customerFormWarning && (
                       <p
                         role="alert"
-                        style={{ color: '#b45309', fontWeight: 700, marginBottom: 12 }}
+                        className="fp-registration-notice" data-tone="error"
                       >
                         {customerFormWarning}
                       </p>
@@ -6357,79 +5807,50 @@ const App: React.FC = () => {
                         onOpen={() => openExistingCustomer(duplicateCustomer.id)}
                       />
                     )}
-                    <div className="fp-save-dock fp-customer-form-dock">
-                    <SaveButton
-                      saving={savingCustomer}
-                      label={isEditCustomerModalOpen ? 'Salvar alterações' : 'Salvar'}
-                      style={{
-                        width: '100%',
-                        padding: '16px',
-                        borderRadius: 16,
-                        border: 'none',
-                        cursor: savingCustomer ? 'not-allowed' : 'pointer',
-                        fontWeight: 600,
-                        fontSize: 15,
-                        color: 'white',
-                        background: 'var(--fp-navy)',
-                        boxShadow: 'none',
-                        marginTop: 8,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 8,
-                        opacity: savingCustomer ? 0.7 : 1,
-                      }}
-                    />
-                    </div>
-                  </form>
+                  </div>
                 </div>
-              </div>
+                <RegistrationDock>
+                  <SaveButton className="fp-btn fp-btn-primary" saving={savingCustomer}
+                    label={isEditCustomerModalOpen ? 'Salvar alterações' : 'Salvar cliente'} />
+                </RegistrationDock>
+              </form>
             </div>
           </FullScreenModal>
         )}
 
         {isTransactionModalOpen && (
-          <FullScreenModal onClose={() => { setIsTransactionModalOpen(false); setInstallmentPreFill(null); }}>
-            <div
-              className="fp-page-slide"
-              style={{
-                position: 'fixed',
-                inset: 0,
-                zIndex: 200,
-                background: '#F8FAFC',
-                display: 'flex',
-                flexDirection: 'column',
-              }}
-            >
+          <FullScreenModal variant="form" onClose={() => { setIsTransactionModalOpen(false); setInstallmentPreFill(null); }}>
+            <div className="fp-entry-page" data-variant={!editTransactionData ? transactionType : 'edit'}>
               <PageHeader
-                title={
-                  editTransactionData
-                    ? 'Editar lançamento'
-                    : transactionType === 'DEBT'
-                      ? 'Me devem'
-                      : transactionType === 'PAYMENT'
-                        ? 'Recebi'
-                        : transactionType === 'ABATIMENTO'
-                          ? 'Dinheiro a devolver'
-                          : transactionType === 'REFUND'
-                            ? 'Devolução'
-                            : t.addPayment
-                }
-                subtitle={selectedCustomer?.name || ''}
+                title=""
+                backLabel="Voltar"
                 onBack={() => {
                   setIsTransactionModalOpen(false);
                   setInstallmentPreFill(null);
                 }}
               />
-              <div style={{ flex: 1, overflowY: 'auto' }}>
-                <div style={{ maxWidth: 520, margin: '0 auto', padding: '24px 16px' }}>
+              <div className="fp-entry-scroll">
+                <header className="fp-entry-heading">
+                  <h1 className="fp-view-title">{
+                    editTransactionData ? 'Editar lançamento'
+                      : transactionType === 'DEBT' ? 'Novo lançamento'
+                        : transactionType === 'PAYMENT' ? 'Registrar recebimento'
+                          : transactionType === 'ABATIMENTO' ? 'Abatimento'
+                            : 'Devolução'
+                  }</h1>
+                  {!editTransactionData && (transactionType === 'DEBT' || transactionType === 'PAYMENT') && (
+                    <p className="fp-view-lead">{transactionType === 'DEBT' ? 'Me devem' : 'Recebi'}</p>
+                  )}
+                </header>
+                <div className="fp-entry-content">
                   {selectedCustomer && (
                     <CurrentBalanceBanner
+                      customerName={selectedCustomer.name}
                       rawBalance={selectedCustomer.rawBalance}
                       formatCurrency={formatCurrency}
                     />
                   )}
-                  <form noValidate onSubmit={addTransaction} className="fp-entry space-y-6">
+                  <form id="transaction-entry" noValidate onSubmit={addTransaction} className="fp-entry">
                     {installmentPreFill && (
                       <div className="flex items-center gap-3 p-4 bg-slate-100 rounded-2xl border border-slate-200">
                         <svg
@@ -6460,16 +5881,21 @@ const App: React.FC = () => {
                       <label className="fp-label">
                         {t.amount} (R$)
                       </label>
-                      <CurrencyInput
-                        aria-label={t.amount}
-                        value={currentAmountValue}
-                        autoFocus
-                        onChange={(next) => {
-                          setCurrentAmountValue(next);
-                          if (amountError) setAmountError('');
-                        }}
-                        className="w-full px-5 py-4 bg-white border border-[#EAEAE5] rounded-xl text-base font-medium focus:outline-none focus:border-[#1B2450]"
-                      />
+                      <div className="fp-money-field">
+                        <span aria-hidden="true">R$</span>
+                        <CurrencyInput
+                          aria-label={t.amount}
+                          value={currentAmountValue}
+                          showSymbol={false}
+                          placeholder="0,00"
+                          autoFocus
+                          onChange={(next) => {
+                            setCurrentAmountValue(next);
+                            if (amountError) setAmountError('');
+                          }}
+                          className="w-full"
+                        />
+                      </div>
                       {amountError ? (
                         <p role="alert" className="text-sm font-bold text-red-600 mt-2">
                           {amountError}
@@ -6485,10 +5911,9 @@ const App: React.FC = () => {
                               setCurrentAmountValue(valor);
                               setAmountError('');
                             }}
-                            className="mt-3 w-full min-h-12 py-3 rounded-full font-semibold text-base text-white"
-                            style={{ background: 'var(--fp-navy)' }}
+                            className="fp-btn fp-btn-secondary fp-btn-block"
                           >
-                            Quitar
+                            Quitar saldo
                           </button>
                         )}
                       {selectedCustomer && (
@@ -6516,7 +5941,7 @@ const App: React.FC = () => {
                           setDraftDescription(e.target.value);
                           if (descriptionError) setDescriptionError('');
                         }}
-                        className="w-full px-5 py-4 bg-white border-2 border-[#CCD2E9] rounded-t42md font-bold focus:outline-none focus:border-[#1B2450]"
+                        className="w-full px-5 py-4 bg-white border-2 border-[var(--fp-divider)] rounded-t42md font-bold focus:border-[var(--fp-brand)]"
                       />
                       {descriptionError ? (
                         <p role="alert" className="text-sm font-bold text-red-600 mt-2">
@@ -6525,20 +5950,33 @@ const App: React.FC = () => {
                       ) : null}
                       {transactionType === 'ABATIMENTO' && (
                           <p className="text-xs text-slate-600 font-bold mt-1">
-                          Ex: Recebido em mercadoria, serviço prestado, troca, etc.
+                          O abatimento reduz o saldo sem registrar entrada de dinheiro.
                         </p>
                       )}
                     </div>
                     </div>
                     <div className="fp-form-card">
-                      <h2>Vencimento e evento</h2>
+                      <h2>{transactionType === 'DEBT' ? 'Vencimento e evento' : 'Evento e pagamento'}</h2>
+                      {transactionType === 'PAYMENT' && !editTransactionData && !installmentPreFill && selectedCustomer?.isActive !== false && (
+                        <fieldset>
+                          <legend className="fp-label">Lançamentos relacionados</legend>
+                          <p className="fp-view-lead">Selecionar é opcional. O valor será distribuído entre os escolhidos, começando pelo vencimento mais antigo.</p>
+                          {openRelatedDebts.length === 0 && <p>Nenhum lançamento em aberto.</p>}
+                          {openRelatedDebts.map(({ tx, cents }) => (
+                              <label key={tx.id} className="flex items-start gap-3 py-2">
+                                <input type="checkbox" checked={selectedDebtIds.includes(tx.id)} onChange={(event) => setSelectedDebtIds((previous) => event.target.checked ? [...previous, tx.id] : previous.filter((id) => id !== tx.id))} />
+                                <span>{tx.description || 'Lançamento'} · {formatBrDate(tx.timestamp)} · Vencimento: {tx.dueDate ? formatBrDate(tx.dueDate) : 'sem vencimento'} · Em aberto: {formatCurrency(cents / 100)}</span>
+                              </label>
+                            ))}
+                        </fieldset>
+                      )}
                       <label className="fp-label">
                         {t.relatedEvent}
                       </label>
                       <select
                         name="eventId"
                         defaultValue={editTransactionData?.eventId || ''}
-                        className="w-full px-5 py-3 bg-white border-2 border-[#CCD2E9] rounded-t42md font-bold focus:outline-none focus:border-[#1B2450]"
+                        className="w-full px-5 py-3 bg-white border-2 border-[var(--fp-divider)] rounded-t42md font-bold focus:border-[var(--fp-brand)]"
                       >
                         <option value="">Nenhum evento</option>
                         {/* Alteração crítica: Mostrar TODOS os eventos para permitir vínculo retroativo */}
@@ -6557,7 +5995,7 @@ const App: React.FC = () => {
                           ariaLabel={t.dueDate}
                           value={dueDateInput}
                           onChange={setDueDateInput}
-                          className="w-full px-5 py-3 bg-white border-2 border-[#CCD2E9] rounded-t42md font-bold focus:outline-none focus:border-[#1B2450]"
+                          className="w-full px-5 py-3 bg-white border-2 border-[var(--fp-divider)] rounded-t42md font-bold focus:border-[var(--fp-brand)]"
                         />
                       </div>
                     ) : (
@@ -6567,7 +6005,7 @@ const App: React.FC = () => {
                         </label>
                         <select
                           name="paymentMethod"
-                          className="w-full px-5 py-3 bg-white border-2 border-[#CCD2E9] rounded-t42md font-bold focus:outline-none focus:border-[#1B2450]"
+                          className="w-full px-5 py-3 bg-white border-2 border-[var(--fp-divider)] rounded-t42md font-bold focus:border-[var(--fp-brand)]"
                         >
                           <option value="PIX">Pix</option>
                           <option value="CREDIT_CARD">Cartão Crédito</option>
@@ -6716,55 +6154,33 @@ const App: React.FC = () => {
                         )}
                       </div>
                     )}
-                    <div className="fp-save-dock">
-                    <SaveButton
-                      saving={savingTransaction}
-                      label={editTransactionData ? 'Salvar alterações' : t.confirmTransaction}
-                      aria-label={savingTransaction ? 'Aguarde enquanto o lançamento é enviado' : undefined}
-                      style={{
-                        width: '100%',
-                        padding: '16px',
-                        borderRadius: 14,
-                        border: 'none',
-                        cursor: savingTransaction ? 'not-allowed' : 'pointer',
-                        fontWeight: 600,
-                        fontSize: 15,
-                        color: 'white',
-                        background: '#2B2F77',
-                        boxShadow: 'none',
-                        marginTop: 8,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 8,
-                        opacity: savingTransaction ? 0.7 : 1,
-                      }}
-                    />
-                    </div>
                   </form>
                 </div>
               </div>
+              <footer className="fp-entry-dock">
+                <SaveButton
+                  form="transaction-entry"
+                  className="fp-btn fp-btn-primary fp-btn-block"
+                  saving={savingTransaction}
+                  label={editTransactionData ? 'Salvar alterações' : t.confirmTransaction}
+                  aria-label={savingTransaction ? 'Aguarde enquanto o lançamento é enviado' : undefined}
+                />
+              </footer>
             </div>
           </FullScreenModal>
         )}
 
         {isEventModalOpen && (
-          <FullScreenModal onClose={() => setIsEventModalOpen(false)}>
-            <div
-              className="fp-page-slide"
-              style={{
-                position: 'fixed',
-                inset: 0,
-                zIndex: 200,
-                background: '#F8FAFC',
-                display: 'flex',
-                flexDirection: 'column',
-              }}
-            >
-              <PageHeader title={t.newEvent} onBack={() => setIsEventModalOpen(false)} />
-              <div style={{ flex: 1, overflowY: 'auto' }}>
-                <div style={{ maxWidth: 520, margin: '0 auto', padding: '24px 16px' }}>
-                  <form
+          <FullScreenModal variant="form" label={t.newEvent} onClose={() => setIsEventModalOpen(false)}>
+            <div className="fp-entry-page">
+              <PageHeader title="" backLabel={t.splitBill} onBack={() => setIsEventModalOpen(false)} />
+              <div className="fp-entry-scroll">
+                <header className="fp-entry-heading">
+                  <h1 className="fp-view-title">{t.newEvent}</h1>
+                  <p className="fp-view-lead">Dê um nome à conta que você quer dividir.</p>
+                </header>
+                <div className="fp-entry-content">
+                  <form id="event-entry" className="fp-entry"
                     noValidate
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -6842,32 +6258,12 @@ const App: React.FC = () => {
                         {eventNameError}
                       </p>
                     ) : null}
-                    <div className="fp-save-dock">
-                    <SaveButton
-                      saving={savingEvent}
-                      label="Criar evento"
-                      style={{
-                        width: '100%',
-                        padding: '16px',
-                        borderRadius: 16,
-                        border: 'none',
-                        cursor: savingEvent ? 'not-allowed' : 'pointer',
-                        fontWeight: 600,
-                        fontSize: 15,
-                        color: 'white',
-                        background: '#2B2F77',
-                        boxShadow: 'none',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 8,
-                        opacity: savingEvent ? 0.7 : 1,
-                      }}
-                    />
-                    </div>
                   </form>
                 </div>
               </div>
+              <footer className="fp-entry-dock">
+                <SaveButton form="event-entry" className="fp-btn fp-btn-primary fp-btn-block" saving={savingEvent} label="Criar evento" />
+              </footer>
             </div>
           </FullScreenModal>
         )}

@@ -90,6 +90,43 @@ beforeEach(() => {
 });
 
 describe('bootstrapSync', () => {
+  it('carrega todas as páginas de transações antes de montar o estado', async () => {
+    store.set(MIGRATED_FLAG, '1');
+    mockFetch.mockReturnValueOnce(ok({ success: true, user: { id: 'u1' } }))
+      .mockReturnValueOnce(ok({ success: true, customers: [serverCustomer] }))
+      .mockReturnValueOnce(ok({ success: true, transactions: [serverTx], next_cursor: { time: '2026-01-01T12:00:00.123456Z', id: serverTx.id } }))
+      .mockReturnValueOnce(ok({ success: true, transactions: [{ ...serverTx, id: 'cccccccc-0000-4000-8000-000000000002' }], next_cursor: null }));
+    const result = await bootstrapSync([], []);
+    expect(result.transactions).toHaveLength(2);
+    expect(String(mockFetch.mock.calls[3][0])).toContain('cursor_time=');
+  });
+  it('mantém cache local se uma página posterior falhar', async () => {
+    store.set(MIGRATED_FLAG, '1');
+    mockFetch.mockReturnValueOnce(ok({ success: true, user: { id: 'u1' } }))
+      .mockReturnValueOnce(ok({ success: true, customers: [serverCustomer] }))
+      .mockReturnValueOnce(ok({ success: true, transactions: [serverTx], next_cursor: { time: '2026-01-01T12:00:00.123456Z', id: serverTx.id } }))
+      .mockRejectedValueOnce(new Error('offline'));
+    const result = await bootstrapSync([localCustomer], [localTx]);
+    expect(result.online).toBe(false);
+    expect(result.transactions).toEqual([localTx]);
+  });
+  it('cancela a migração local se o logout acontecer durante /auth/me', async () => {
+    let resolveAuth: ((value: Response) => void) | undefined;
+    let mayContinue = true;
+    mockFetch.mockImplementationOnce(() => new Promise<Response>((resolve) => { resolveAuth = resolve; }));
+
+    const bootstrapping = bootstrapSync([localCustomer], [localTx], () => mayContinue);
+    await Promise.resolve();
+    mayContinue = false;
+    resolveAuth?.(await ok({ success: true, user: { id: 'u1' }, dataEpoch: null }));
+
+    const result = await bootstrapping;
+    expect(result.online).toBe(false);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(String(mockFetch.mock.calls[0][0])).toContain('/auth/me');
+    expect(store.has(MIGRATED_FLAG)).toBe(false);
+  });
+
   it('migra o legado uma única vez e puxa o estado do servidor', async () => {
     mockFetch
       .mockReturnValueOnce(ok({ success: true, user: { id: 'u1' }, dataEpoch: null })) // auth/me
@@ -408,5 +445,79 @@ describe('updateProfile', () => {
   it('devolve false em erro de rede — chamador deve degradar graciosamente', async () => {
     mockFetch.mockRejectedValueOnce(new Error('down'));
     expect(await updateProfile({ phone: '11999999999' })).toBe(false);
+  });
+});
+
+describe('fila Pix após reinício', () => {
+  const pix: Transaction = { ...localTx, type: 'PAYMENT', paymentMethod: 'PIX', pixPendingSync: true, installmentGroupId: 'group', appliesToTransactionId: 'debt', creditConfirmed: true };
+  it('preserva pagamento não enviado e o envia com referência e aceite de crédito', async () => {
+    store.set(MIGRATED_FLAG, '1');
+    mockPull({ customers: [serverCustomer] });
+    const result = await bootstrapSync([localCustomer], [pix]);
+    expect(result.transactions).toEqual([pix]);
+    mockFetch.mockReset();
+    mockFetch.mockReturnValueOnce(ok({ success: true, transaction: { id: pix.id, status: 'PENDING' } })).mockReturnValueOnce(ok({ success: true, customers: [] }));
+    const patches = vi.fn();
+    await pushLocalChanges(result.customers, result.transactions, patches);
+    const body = JSON.parse(String(mockFetch.mock.calls[0][1].body));
+    expect(body).toMatchObject({ id: pix.id, payment_method: 'PIX', applies_to_transaction_id: 'debt', confirmCredit: true });
+    expect(patches).toHaveBeenCalledWith([{ id: pix.id, status: 'PENDING', synced: true }]);
+  });
+  it('não duplica pagamento já recebido pelo servidor e limpa marcador', async () => {
+    store.set(MIGRATED_FLAG, '1');
+    mockPull({ customers: [serverCustomer], transactions: [{ ...serverTx, type: 'PAYMENT', payment_method: 'PIX' }] });
+    const result = await bootstrapSync([localCustomer], [pix]);
+    expect(result.transactions).toHaveLength(1);
+    expect(result.transactions[0].pixPendingSync).toBeUndefined();
+  });
+  it('exclui Pix pendente da importação legada para aplicar validações normais', async () => {
+    mockFetch.mockReturnValueOnce(ok({ success: true })).mockReturnValueOnce(ok({ success: true })).mockReturnValueOnce(ok({ success: true, customers: [serverCustomer] })).mockReturnValueOnce(ok({ success: true, transactions: [] }));
+    const result = await bootstrapSync([localCustomer], [pix]);
+    expect(JSON.parse(String(mockFetch.mock.calls[1][1].body)).transactions).toEqual([]);
+    expect(result.transactions).toEqual([pix]);
+  });
+});
+
+describe('fila de baixa vinculada após reinício', () => {
+  it('envia cliente criado offline mesmo quando não há telefone', async () => {
+    store.set(MIGRATED_FLAG, '1');
+    const customer = { ...localCustomer, phone: '' };
+    mockPull({ customers: [] });
+    const result = await bootstrapSync([customer], []);
+    mockFetch.mockReset();
+    mockFetch.mockReturnValueOnce(ok({ success: true, customer: { id: customer.id } }));
+    await pushLocalChanges(result.customers, [], () => {});
+    expect(String(mockFetch.mock.calls[0][0])).toMatch(/\/customers$/);
+    expect(JSON.parse(String(mockFetch.mock.calls[0][1].body))).toMatchObject({ id: customer.id, phone: '' });
+  });
+  it('aguarda a dívida local ser sincronizada antes de enviar a baixa', async () => {
+    store.set(MIGRATED_FLAG, '1');
+    const payment: Transaction = { ...localTx, id: 'cccccccc-0000-4000-8000-000000000001', type: 'PAYMENT', amount: 30, selectedDebtIds: [localTx.id], allocationPendingSync: true };
+    mockPull({ customers: [serverCustomer] });
+    const result = await bootstrapSync([localCustomer], [payment, localTx]);
+    mockFetch.mockReset();
+    mockFetch.mockReturnValueOnce(ok({ success: true, transaction: { ...serverTx, status: 'CONFIRMED' } }))
+      .mockReturnValueOnce(ok({ success: true, customers: [] }));
+    await pushLocalChanges(result.customers, result.transactions, () => {});
+    const posts = mockFetch.mock.calls.filter(([url, init]) => String(url).endsWith('/transactions') && init?.method === 'POST');
+    expect(posts).toHaveLength(1);
+    expect(JSON.parse(String(posts[0][1].body)).id).toBe(localTx.id);
+  });
+  it('preserva a dívida e o pagamento pendentes, envia o vínculo e aceita a alocação do servidor', async () => {
+    store.set(MIGRATED_FLAG, '1');
+    const payment: Transaction = { ...localTx, id: 'cccccccc-0000-4000-8000-000000000001', type: 'PAYMENT', amount: 30, selectedDebtIds: [localTx.id], allocations: [{ debtId: localTx.id, amount: 30 }], allocationPendingSync: true };
+    mockPull({ customers: [serverCustomer] });
+    const result = await bootstrapSync([localCustomer], [localTx, payment]);
+    expect(result.transactions.map((tx) => tx.id)).toEqual([localTx.id, payment.id]);
+    mockFetch.mockReset();
+    mockFetch.mockReturnValueOnce(ok({ success: true, transaction: { ...serverTx, status: 'CONFIRMED' } }))
+      .mockReturnValueOnce(ok({ success: true, balance: 20, transaction: { id: payment.id, status: 'CONFIRMED', allocations: [{ debtId: localTx.id, amount: '30.00' }] } }))
+      .mockReturnValueOnce(ok({ success: true, customers: [] }));
+    const patches = vi.fn();
+    const balances = vi.fn();
+    await pushLocalChanges(result.customers, result.transactions, patches, undefined, undefined, balances);
+    expect(JSON.parse(String(mockFetch.mock.calls[1][1].body)).selected_debt_ids).toEqual([localTx.id]);
+    expect(patches).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: payment.id, allocations: [{ debtId: localTx.id, amount: 30 }] })]));
+    expect(balances).toHaveBeenCalledWith([{ id: localCustomer.id, balance: 20 }]);
   });
 });

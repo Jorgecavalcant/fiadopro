@@ -49,7 +49,7 @@ describe('HomePanel notification bell', () => {
   it('shows badge with pending count next to avatar', async () => {
     await render(<HomePanel {...baseProps} notificationCount={3} />);
     const bell = document.querySelector('.fp-bell') as HTMLButtonElement | null;
-    expect(bell?.getAttribute('aria-label')).toBe('Notificações');
-    expect(document.body.textContent).toContain('3');
+    expect(bell?.getAttribute('aria-label')).toBe('Notificações, 3 pendentes');
+    expect(bell?.querySelector('.fp-bell-badge')?.textContent).toBe('3');
   });
 });

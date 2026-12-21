@@ -8,6 +8,7 @@ type Transaction = {
   owner_name?: string | null;
   customer_name?: string | null;
   linked_user_name?: string | null;
+  plan?: 'ADMIN' | 'ENTERPRISE' | 'PRO' | 'FREE' | string | null;
   type?: string | null;
   status?: string | null;
   amount?: number | string | null;
@@ -222,6 +223,7 @@ export function AdminTransactionsTab() {
             <tr>
               <th>Dono</th>
               <th>Cliente</th>
+              <th>Plano</th>
               <th>Tipo</th>
               <th>Status</th>
               <th>Valor</th>
@@ -231,14 +233,14 @@ export function AdminTransactionsTab() {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={6} className="fp-table-loading">
+                <td colSpan={7} className="fp-table-loading">
                   <Loader2 size={18} className="fp-spinner" aria-hidden="true" />
                   <span>Carregando transações...</span>
                 </td>
               </tr>
             ) : transactions.length === 0 ? (
               <tr>
-                <td colSpan={6} className="fp-table-empty">
+                <td colSpan={7} className="fp-table-empty">
                   Nenhuma transação encontrada.
                 </td>
               </tr>
@@ -247,6 +249,7 @@ export function AdminTransactionsTab() {
                 <tr key={transaction.id}>
                   <td>{transaction.dono || transaction.owner_name || '—'}</td>
                   <td>{transaction.cliente || transaction.customer_name || '—'}</td>
+                  <td>{transaction.plan || 'FREE'}</td>
                   <td>{adminTypeLabel(transaction.tipo || transaction.type)}</td>
                   <td>{adminStatusLabel(transaction.status)}</td>
                   <td>{formatAmount(transaction.valor ?? transaction.amount)}</td>
@@ -284,6 +287,7 @@ export function AdminTransactionsTab() {
                     transaction.owner_name ||
                     'Conta não informada'}
                 </p>
+                <p>Plano: {transaction.plan || 'FREE'}</p>
                 <div className="fp-admin-transaction-meta">
                   <span className={`fp-admin-status ${statusTone}`}>
                     {adminStatusLabel(transaction.status)}

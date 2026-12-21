@@ -28,14 +28,19 @@ export function summarizeInstallmentGroup(
     (tx) =>
       tx.type === 'PAYMENT' &&
       isBalanceEntry(tx) &&
-        ((tx.appliesToTransactionId && debtIds.has(tx.appliesToTransactionId)) ||
+        ((tx.allocations?.some((allocation) => debtIds.has(allocation.debtId))) ||
+          (tx.appliesToTransactionId && debtIds.has(tx.appliesToTransactionId)) ||
           (!tx.appliesToTransactionId && Boolean(tx.installmentGroupId) &&
           tx.installmentGroupId === activeDebts[0]?.installmentGroupId)),
   );
   const directPayments = new Map<string, number>();
   let legacyGroupPayments = 0;
   for (const payment of activePayments) {
-    if (payment.appliesToTransactionId && debtIds.has(payment.appliesToTransactionId)) {
+    if (payment.allocations?.length) {
+      for (const allocation of payment.allocations) {
+        if (debtIds.has(allocation.debtId)) directPayments.set(allocation.debtId, (directPayments.get(allocation.debtId) ?? 0) + Math.round(allocation.amount * 100));
+      }
+    } else if (payment.appliesToTransactionId && debtIds.has(payment.appliesToTransactionId)) {
       directPayments.set(
         payment.appliesToTransactionId,
         (directPayments.get(payment.appliesToTransactionId) ?? 0) +
@@ -65,7 +70,7 @@ export function summarizeInstallmentGroup(
     0,
   );
   const totalPaidCents = activePayments.reduce(
-    (sum, payment) => sum + Math.round(payment.amount * 100),
+    (sum, payment) => sum + (payment.allocations?.length ? payment.allocations.filter((a) => debtIds.has(a.debtId)).reduce((n, a) => n + Math.round(a.amount * 100), 0) : Math.round(payment.amount * 100)),
     0,
   );
   return {

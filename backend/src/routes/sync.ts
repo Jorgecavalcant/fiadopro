@@ -13,7 +13,9 @@ import {
   duplicateEmailError,
 } from './customers.js';
 import { confirmedBalanceExpr, paymentLeavesCredit } from '../domain/balance.js';
+import { RegistrationDataSchema } from '../domain/registrationData.js';
 import { loadInstallmentPaymentState } from '../domain/transactionReferences.js';
+import { allocateSelectedDebts } from '../domain/paymentAllocation.js';
 
 const router = Router();
 // Importação carrega anexos em base64 — limite maior SÓ nesta rota
@@ -21,6 +23,7 @@ router.use(json({ limit: '50mb' }));
 router.use(requireAuth);
 
 const ImportCustomerSchema = z.object({
+  registrationData: RegistrationDataSchema.optional(),
   id: z.string().uuid(),
   name: z.string().min(1).max(255),
   phone: z.string().max(30).default(''),
@@ -60,6 +63,7 @@ export const ImportTransactionSchema = z.object({
   totalInstallments: z.number().int().positive().optional().nullable(),
   installmentGroupId: z.string().uuid().optional().nullable(),
   appliesToTransactionId: z.string().uuid().optional().nullable(),
+  selectedDebtIds: z.array(z.string().uuid()).max(500).optional(),
   interestRate: z.number().min(0).max(100).optional().nullable(),
   eventId: z.string().uuid().optional().nullable(),
 });
@@ -127,8 +131,8 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
         continue;
       }
       const r = await client.query(
-        `INSERT INTO customers (id, owner_user_id, name, phone, email, pix_key, trusted, overpayment_strategy, notes, score, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, FALSE), COALESCE($8, 'RETURN'), COALESCE($9::jsonb, '[]'::jsonb), $10, COALESCE($11, NOW()))
+        `INSERT INTO customers (id, owner_user_id, name, phone, email, pix_key, trusted, overpayment_strategy, notes, score, created_at, registration_data)
+         VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, FALSE), COALESCE($8, 'RETURN'), COALESCE($9::jsonb, '[]'::jsonb), $10, COALESCE($11, NOW()), $12::jsonb)
          ON CONFLICT (id) DO NOTHING`,
         [
           c.id,
@@ -142,6 +146,7 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
           c.notes ? JSON.stringify(c.notes) : null,
           c.score ?? null,
           c.createdAt ? new Date(c.createdAt) : null,
+          c.registrationData ? JSON.stringify(c.registrationData) : null,
         ],
       );
       customersImported += r.rowCount ?? 0;
@@ -153,8 +158,38 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
       ),
     );
 
+    const lockCustomerIds = [...new Set(body.transactions.map((t) => t.customerId).filter((id) => ownedIds.has(id)))].sort();
+    if (lockCustomerIds.length) {
+      await client.query('SELECT id FROM customers WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE', [lockCustomerIds]);
+    }
     for (const t of body.transactions) {
       if (!ownedIds.has(t.customerId)) continue; // nunca importar contra cliente de outro dono
+      if (t.type === 'PAYMENT' && (t.appliesToTransactionId || t.installmentGroupId || t.selectedDebtIds?.length)) {
+        await client.query('SELECT id FROM customers WHERE id = $1 AND owner_user_id = $2 FOR UPDATE', [t.customerId, userId]);
+      }
+      const selectedIds = t.selectedDebtIds ?? [];
+      let allocations: Awaited<ReturnType<typeof allocateSelectedDebts>> = [];
+      if (selectedIds.length) {
+        if (t.type !== 'PAYMENT' || t.appliesToTransactionId || t.installmentGroupId || Math.round(t.amount * 100) < 1 || Math.abs(t.amount * 100 - Math.round(t.amount * 100)) > 1e-7) {
+          rejected.push({ id: t.id, code: 'INVALID_REFERENCE', message: 'Referência de pagamento inválida.' });
+          continue;
+        }
+        const existing = await client.query('SELECT customer_id, type, amount, selected_debt_ids FROM transactions WHERE id = $1', [t.id]);
+        if (existing.rows.length) {
+          const row = existing.rows[0];
+          const same = row.customer_id === t.customerId && row.type === 'PAYMENT' && Math.round(Number(row.amount) * 100) === Math.round(t.amount * 100)
+            && JSON.stringify([...(row.selected_debt_ids ?? [])].sort()) === JSON.stringify([...selectedIds].sort());
+          if (!same) rejected.push({ id: t.id, code: 'ALREADY_EXISTS', message: 'ID de lançamento já usado.' });
+          continue;
+        }
+        try {
+          allocations = await allocateSelectedDebts((sql, params) => client.query(sql, params), t.customerId, userId, selectedIds, t.amount);
+        } catch (error) {
+          if (!(error instanceof ApiError)) throw error;
+          rejected.push({ id: t.id, code: error.code ?? 'INVALID_REFERENCE', message: error.message });
+          continue;
+        }
+      }
       if (
         t.isInstallmentSettlement &&
         (t.type !== 'PAYMENT' || !t.installmentGroupId || t.appliesToTransactionId)
@@ -245,7 +280,10 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
         );
         const rawBalance = bal.rows[0]?.balance ?? 0;
         const balance = typeof rawBalance === 'number' ? rawBalance : Number(rawBalance);
-        if (paymentLeavesCredit(balance, t.amount) && t.confirmCredit !== true) {
+        const unallocatedCents = selectedIds.length
+          ? Math.round(t.amount * 100) - allocations.reduce((sum, allocation) => sum + Math.round(allocation.amount * 100), 0)
+          : 0;
+        if ((paymentLeavesCredit(balance, t.amount) || unallocatedCents > 0) && t.confirmCredit !== true) {
           creditConfirmationRequired.push(t.id);
           continue;
         }
@@ -255,8 +293,8 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
          INSERT INTO transactions (id, customer_id, owner_user_id, created_by_user_id, type, status, amount, description,
                                    occurred_at, due_date, payment_method, attachment,
                                    installment_number, total_installments, installment_group_id, interest_rate,
-                                   applies_to_transaction_id, event_id)
-         VALUES ($1, $2, $3, $3, $4, 'CONFIRMED', $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15, $16)
+                                   applies_to_transaction_id, event_id, selected_debt_ids)
+         VALUES ($1, $2, $3, $3, $4, 'CONFIRMED', $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14, $15, $16, $17::uuid[])
          ON CONFLICT (id) DO NOTHING
          RETURNING id, created_by_user_id
        ), logged AS (
@@ -281,8 +319,12 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
           t.interestRate ?? null,
           t.appliesToTransactionId ?? null,
           t.eventId ?? null,
+          selectedIds.length ? selectedIds : null,
         ],
       );
+      if (r.rowCount) for (const allocation of allocations) {
+        await client.query('INSERT INTO payment_allocations (payment_id, debt_id, amount) VALUES ($1, $2, $3)', [t.id, allocation.debtId, allocation.amount]);
+      }
       transactionsImported += r.rowCount ?? 0;
     }
 

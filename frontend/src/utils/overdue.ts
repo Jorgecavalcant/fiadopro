@@ -8,6 +8,9 @@
  * lojista escolheu). "Hoje" é o dia civil em São Paulo.
  */
 
+import type { Transaction } from '../types';
+import { remainingDebtCents } from './pixCharge';
+
 export const SAO_PAULO_TZ = 'America/Sao_Paulo';
 
 export interface OverdueTx {
@@ -85,17 +88,17 @@ export function summarizeOverdue(
   now: number = Date.now(),
 ): OverdueResult {
   const openIds = new Set(customers.filter((c) => c.rawBalance > 0).map((c) => c.id));
-  const customerIds = new Set<string>();
   const overdueEntriesByCustomer = new Map<string, Array<{ id: string; amount: number; dueDate: number }>>();
   let count = 0;
   for (const tx of transactions) {
     if (!openIds.has(tx.customerId)) continue;
     const customer = customers.find((c) => c.id === tx.customerId);
     if (!customer || !isOverdueDebt(tx, customer.rawBalance, now)) continue;
-    count += 1;
-    customerIds.add(tx.customerId);
     const entries = overdueEntriesByCustomer.get(tx.customerId) || [];
-    entries.push({ id: tx.id ?? `${tx.customerId}:${count}`, amount: tx.amount, dueDate: tx.dueDate });
+    const amount = tx.id ? remainingDebtCents(tx as Transaction, transactions as Transaction[]) / 100 : tx.amount;
+    if (amount <= 0) continue;
+    count += 1;
+    entries.push({ id: tx.id ?? `${tx.customerId}:${count}`, amount, dueDate: tx.dueDate });
     overdueEntriesByCustomer.set(tx.customerId, entries);
   }
   const customersWithOverdue = [...overdueEntriesByCustomer].map(([id, entries]) => {

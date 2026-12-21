@@ -3,12 +3,13 @@ import React from 'react';
 const TermsOfService: React.FC = () => {
   return (
     <div
+      className="fp-public-document"
       style={{
         maxWidth: '70ch',
         margin: '0 auto',
         padding: '40px 24px',
-        fontFamily: 'system-ui, -apple-system, sans-serif',
-        color: '#1e293b',
+        fontFamily: 'var(--fp-roboto)',
+        color: 'var(--fp-ink)',
         lineHeight: 1.7,
       }}
     >
@@ -19,7 +20,7 @@ const TermsOfService: React.FC = () => {
             display: 'inline-flex',
             alignItems: 'center',
             gap: 6,
-            color: 'var(--fp-navy)',
+            color: 'var(--fp-brand)',
             textDecoration: 'none',
             fontSize: 14,
             fontWeight: 600,
@@ -29,15 +30,15 @@ const TermsOfService: React.FC = () => {
         </a>
       </div>
 
-      <h1 style={{ fontSize: 28, fontWeight: 800, color: '#0f172a', marginBottom: 8 }}>
+      <h1 style={{ fontSize: 28, fontWeight: 800, color: 'var(--fp-ink)', marginBottom: 8 }}>
         Termos de Uso
       </h1>
-      <p style={{ fontSize: 14, color: '#64748b', marginBottom: 40 }}>
+      <p style={{ fontSize: 14, color: 'var(--fp-copy-muted)', marginBottom: 40 }}>
         Vigência a partir de 17/04/2026 | Tech 42 LTDA
       </p>
 
       <section style={{ marginBottom: 32 }}>
-        <h2 style={{ fontSize: 18, fontWeight: 700, color: '#1e293b', marginBottom: 12 }}>
+        <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--fp-ink)', marginBottom: 12 }}>
           1. Descrição do Serviço
         </h2>
         <p>
@@ -48,7 +49,7 @@ const TermsOfService: React.FC = () => {
       </section>
 
       <section style={{ marginBottom: 32 }}>
-        <h2 style={{ fontSize: 18, fontWeight: 700, color: '#1e293b', marginBottom: 12 }}>
+        <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--fp-ink)', marginBottom: 12 }}>
           2. Licença de Uso
         </h2>
         <p>
@@ -60,7 +61,7 @@ const TermsOfService: React.FC = () => {
       </section>
 
       <section style={{ marginBottom: 32 }}>
-        <h2 style={{ fontSize: 18, fontWeight: 700, color: '#1e293b', marginBottom: 12 }}>
+        <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--fp-ink)', marginBottom: 12 }}>
           3. Responsabilidades do Usuário
         </h2>
         <p>Ao utilizar o Fiado Pro, o usuário compromete-se a:</p>
@@ -87,7 +88,7 @@ const TermsOfService: React.FC = () => {
       </section>
 
       <section style={{ marginBottom: 32 }}>
-        <h2 style={{ fontSize: 18, fontWeight: 700, color: '#1e293b', marginBottom: 12 }}>
+        <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--fp-ink)', marginBottom: 12 }}>
           4. Limitação de Responsabilidade
         </h2>
         <p>
@@ -102,13 +103,13 @@ const TermsOfService: React.FC = () => {
       </section>
 
       <section style={{ marginBottom: 32 }}>
-        <h2 style={{ fontSize: 18, fontWeight: 700, color: '#1e293b', marginBottom: 12 }}>
+        <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--fp-ink)', marginBottom: 12 }}>
           5. Cancelamento
         </h2>
         <p>
           O usuário pode cancelar sua conta e solicitar a exclusão de seus dados a qualquer momento,
           diretamente pelo aplicativo ou pelo e-mail{' '}
-          <a href="mailto:contato@tech42.com.br" style={{ color: 'var(--fp-navy)' }}>
+          <a href="mailto:contato@tech42.com.br" style={{ color: 'var(--fp-brand)' }}>
             contato@tech42.com.br
           </a>
           .
@@ -116,7 +117,7 @@ const TermsOfService: React.FC = () => {
       </section>
 
       <section style={{ marginBottom: 32 }}>
-        <h2 style={{ fontSize: 18, fontWeight: 700, color: '#1e293b', marginBottom: 12 }}>
+        <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--fp-ink)', marginBottom: 12 }}>
           6. Alterações nos Termos
         </h2>
         <p>
@@ -127,7 +128,7 @@ const TermsOfService: React.FC = () => {
       </section>
 
       <section style={{ marginBottom: 32 }}>
-        <h2 style={{ fontSize: 18, fontWeight: 700, color: '#1e293b', marginBottom: 12 }}>
+        <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--fp-ink)', marginBottom: 12 }}>
           7. Lei Aplicável e Foro
         </h2>
         <p>
@@ -139,13 +140,13 @@ const TermsOfService: React.FC = () => {
       </section>
 
       <section style={{ marginBottom: 32 }}>
-        <h2 style={{ fontSize: 18, fontWeight: 700, color: '#1e293b', marginBottom: 12 }}>
+        <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--fp-ink)', marginBottom: 12 }}>
           8. Contato
         </h2>
         <p>Dúvidas sobre estes termos podem ser enviadas para:</p>
         <p style={{ marginTop: 8 }}>
           <strong>E-mail:</strong>{' '}
-          <a href="mailto:contato@tech42.com.br" style={{ color: 'var(--fp-navy)' }}>
+          <a href="mailto:contato@tech42.com.br" style={{ color: 'var(--fp-brand)' }}>
             contato@tech42.com.br
           </a>
         </p>
@@ -156,16 +157,16 @@ const TermsOfService: React.FC = () => {
 
       <div
         style={{
-          borderTop: '1px solid #e2e8f0',
+          borderTop: '1px solid var(--fp-divider)',
           paddingTop: 24,
           marginTop: 40,
           fontSize: 13,
-          color: '#94a3b8',
+          color: 'var(--fp-copy-muted)',
         }}
       >
         <p>
           Estes termos estão disponíveis em{' '}
-          <a href="/termos" style={{ color: 'var(--fp-navy)' }}>
+          <a href="/termos" style={{ color: 'var(--fp-brand)' }}>
             fiadopro.com.br/termos
           </a>{' '}
           e podem ser baixados a qualquer momento.

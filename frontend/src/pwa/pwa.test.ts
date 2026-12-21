@@ -57,9 +57,10 @@ describe('PWA', () => {
   it('registers the service worker on production HTTPS and skips Capacitor', () => {
     setBrowser();
     const register = vi.fn().mockResolvedValue(undefined);
+    const addEventListener = vi.fn();
     Object.defineProperty(browserWindow.navigator, 'serviceWorker', {
       configurable: true,
-      value: { register },
+      value: { register, addEventListener, controller: null },
     });
     registerServiceWorkerFor(
       browserWindow as unknown as Window,
@@ -67,6 +68,12 @@ describe('PWA', () => {
       true,
     );
     expect(register).toHaveBeenCalledWith('/sw.js', { scope: '/' });
+    expect(addEventListener).toHaveBeenCalledWith('controllerchange', expect.any(Function));
+    const firstVisitHandler = addEventListener.mock.calls[0][1] as () => void;
+    const reload = vi.spyOn(browserWindow.location, 'reload').mockImplementation(() => undefined);
+    firstVisitHandler();
+    expect(reload).not.toHaveBeenCalled();
+    reload.mockRestore();
 
     Object.defineProperty(browserWindow, 'Capacitor', {
       configurable: true,
@@ -104,6 +111,28 @@ describe('PWA', () => {
     );
     expect(register).not.toHaveBeenCalled();
     development.close();
+  });
+
+  it('reloads only when an existing service worker controller is replaced', () => {
+    setBrowser();
+    const register = vi.fn().mockResolvedValue(undefined);
+    const addEventListener = vi.fn();
+    Object.defineProperty(browserWindow.navigator, 'serviceWorker', {
+      configurable: true,
+      value: { register, addEventListener, controller: {} },
+    });
+    const reload = vi.spyOn(browserWindow.location, 'reload').mockImplementation(() => undefined);
+    registerServiceWorkerFor(
+      browserWindow as unknown as Window,
+      browserWindow.navigator as unknown as Navigator,
+      true,
+    );
+    const handler = addEventListener.mock.calls[0][1] as () => void;
+    handler();
+    expect(reload).toHaveBeenCalledTimes(1);
+    handler();
+    expect(reload).toHaveBeenCalledTimes(1);
+    reload.mockRestore();
   });
 
   it('does not show the prompt in standalone mode', () => {

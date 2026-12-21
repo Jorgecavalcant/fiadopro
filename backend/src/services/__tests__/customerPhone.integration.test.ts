@@ -88,6 +88,7 @@ async function createSchema() {
   `);
   await query(`
     CREATE TABLE users (
+      registration_data JSONB,
       id UUID PRIMARY KEY,
       email TEXT NOT NULL UNIQUE,
       full_name TEXT,
@@ -101,6 +102,7 @@ async function createSchema() {
   `);
   await query(`
     CREATE TABLE customers (
+      registration_data JSONB,
       id UUID PRIMARY KEY,
       owner_user_id UUID NOT NULL REFERENCES users(id),
       linked_user_id UUID,
@@ -196,7 +198,7 @@ function cookie(id: string) {
 
 async function postCustomer(
   ownerId: string,
-  body: { name: string; phone: string; email?: string; pix_key?: string },
+  body: { name: string; phone?: string; email?: string; pix_key?: string; registration_data?: unknown },
 ) {
   return fetch(`${baseUrl}/api/customers`, {
     method: 'POST',
@@ -204,6 +206,53 @@ async function postCustomer(
     body: JSON.stringify(body),
   });
 }
+
+describe('cadastro CPF/CNPJ pela API', () => {
+  it('cria clientes só com nome sem duplicidade falsa e rejeita contato inválido', async () => {
+    const owner = await userOf();
+    const first = await postCustomer(owner, { name: 'Cliente Um' });
+    const second = await postCustomer(owner, { name: 'Cliente Dois' });
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    const invalid = await postCustomer(owner, { name: 'Cliente Três', phone: 'abc' });
+    expect(invalid.status).toBe(400);
+    expect((await postCustomer(owner, { name: '   ' })).status).toBe(400);
+  });
+
+  it('valida documentos, persiste PJ e preserva os dados em edição parcial', async () => {
+    const owner = await userOf();
+    const registration = {
+      personType: 'PJ', cnpj: '11.222.333/0001-81', razaoSocial: 'Empresa Exemplo', nomeFantasia: '', cnae: '', atividade: '',
+      endereco: { cep: '01001000', rua: 'Rua Exemplo', numero: '1', complemento: 'Sala 1', bairro: 'Centro', cidade: 'São Paulo', uf: 'SP' },
+      socio: { nome: 'Pessoa Exemplo', cpf: '529.982.247-25' },
+    };
+    const invalid = await postCustomer(owner, { name: 'Empresa', phone: '11988887777', registration_data: { ...registration, socio: { ...registration.socio, cpf: '529.982.247-26' } } });
+    expect(invalid.status).toBe(400);
+    const created = await postCustomer(owner, { name: 'Empresa', phone: '11988887777', registration_data: registration });
+    expect(created.status).toBe(201);
+    const result = await created.json() as { customer: { id: string } };
+    const edited = await fetch(`${baseUrl}/api/customers/${result.customer.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...cookie(owner) }, body: JSON.stringify({ name: 'Empresa Editada' }) });
+    expect(edited.status).toBe(200);
+    const saved = await query('SELECT registration_data FROM customers WHERE id = $1', [result.customer.id]);
+    expect(saved.rows[0].registration_data).toEqual(registration);
+  });
+
+  it('aceita CPF vazio no novo cliente PF e rejeita CPF inválido', async () => {
+    const owner = await userOf();
+    const empty = await postCustomer(owner, {
+      name: 'Cliente Sem Cpf',
+      phone: '11977776666',
+      registration_data: { personType: 'PF', cpf: '' },
+    });
+    expect(empty.status).toBe(201);
+    const invalid = await postCustomer(owner, {
+      name: 'Cliente Cpf Ruim',
+      phone: '11966665555',
+      registration_data: { personType: 'PF', cpf: '111.111.111-11' },
+    });
+    expect(invalid.status).toBe(400);
+  });
+});
 
 describe('celular repetido na mesma loja', () => {
   it('o segundo cliente com o mesmo celular recebe 409 e o nome do primeiro', async () => {

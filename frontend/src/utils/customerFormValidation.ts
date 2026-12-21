@@ -4,7 +4,7 @@ export function customerNameError(name: string): string | null {
 
 export function customerPhoneError(phone: string): string | null {
   const digits = phone.replace(/\D/g, '');
-  return digits && digits.length !== 10 && digits.length !== 11
+  return phone.trim() && (!/^[\d\s()+-]+$/.test(phone) || (digits.length !== 10 && digits.length !== 11))
     ? 'Informe um telefone brasileiro válido com DDD'
     : null;
 }

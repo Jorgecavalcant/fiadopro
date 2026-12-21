@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 
 export function AppDialog({
   title,
@@ -20,9 +21,11 @@ export function AppDialog({
   confirmDisabled?: boolean;
 }) {
   const [typedText, setTypedText] = useState('');
+  const dialogRef = useRef<HTMLElement>(null);
+  useDialogFocus(dialogRef, onCancel);
   return (
     <div role="presentation" className="fixed inset-0 z-[300] flex items-center justify-center bg-slate-950/50 p-4">
-      <section role="alertdialog" aria-modal="true" aria-labelledby="app-dialog-title" className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
+      <section ref={dialogRef} role="alertdialog" aria-modal="true" aria-labelledby="app-dialog-title" tabIndex={-1} className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
         <h2 id="app-dialog-title" className="text-lg font-bold text-slate-900">{title}</h2>
         <div className="my-4 text-sm text-slate-700">{children}</div>
         {confirmText && <label className="mb-4 block text-sm font-medium text-slate-700">Digite <strong>{confirmText}</strong> para confirmar

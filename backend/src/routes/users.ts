@@ -12,6 +12,8 @@ import {
   confirmImmediateDeletion,
   purgeUserDataNow,
 } from '../services/accountPurge.js';
+import { PixSettings } from '../domain/pix.js';
+import { RegistrationDataSchema } from '../domain/registrationData.js';
 import { isLastActiveAdmin, LAST_ADMIN_DELETE_MESSAGE } from '../services/lastAdmin.js';
 
 const router = Router();
@@ -24,6 +26,7 @@ function isValidProfileMobile(phone: string | null | undefined) {
 }
 
 const UpdateProfileSchema = z.object({
+  registration_data: RegistrationDataSchema.optional(),
   full_name: z.string().trim().min(2).max(100).optional(),
   phone: z.string().max(30).optional().nullable(),
   address: z.string().trim().max(300).optional().nullable(),
@@ -36,6 +39,8 @@ const UpdateProfileSchema = z.object({
 router.patch('/me', requireAuth, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const body = UpdateProfileSchema.parse(req.body);
+    if (req.headers?.['x-registration-flow'] === 'v1' && !body.registration_data)
+      return next(new ApiError(400, 'Informe os dados cadastrais obrigatórios.', 'REGISTRATION_REQUIRED'));
     if (body.phone !== undefined) {
       if (!isValidProfileMobile(body.phone))
         return next(new ApiError(400, 'Informe um celular válido com DDD no formato (DD) 9XXXX-XXXX.', 'VALIDATION_ERROR'));
@@ -48,14 +53,16 @@ router.patch('/me', requireAuth, async (req: AuthRequest, res: Response, next: N
     if (fields.length === 0)
       return next(new ApiError(400, 'Nenhum campo para atualizar', 'EMPTY_UPDATE'));
 
-    const setClause = fields.map(([k], i) => `${k} = $${i + 2}`).join(', ');
+    const setClause = fields.map(([k], i) => `${k} = $${i + 2}${k === 'registration_data' ? '::jsonb' : ''}`).join(', ');
     const phoneChanged = body.phone !== undefined;
+    const pixIndex = fields.findIndex(([key]) => key === 'pix_key');
+    const pixReset = pixIndex < 0 ? '' : ['pix_key_type', 'pix_receiver_name', 'pix_receiver_city'].map(column => `, ${column} = CASE WHEN pix_key IS DISTINCT FROM $${pixIndex + 2} THEN NULL ELSE ${column} END`).join('');
     // Trocar telefone limpa a verificação — celular só vincula se verificado (confirm-email) ou se o e-mail também bater.
     const result = await query(
-      `UPDATE users SET ${setClause}${phoneChanged ? ', phone_verified_at = NULL' : ''}
+      `UPDATE users SET ${setClause}${phoneChanged ? ', phone_verified_at = NULL' : ''}${pixReset}
         WHERE id = $1 AND deleted_at IS NULL
-        RETURNING id, email, full_name, phone, address, pix_key, default_interest_rate, avatar_url, role`,
-      [req.user!.sub, ...fields.map(([, v]) => v)],
+        RETURNING id, email, full_name, phone, address, pix_key, default_interest_rate, avatar_url, role, registration_data`,
+      [req.user!.sub, ...fields.map(([k, v]) => k === 'registration_data' ? JSON.stringify(v) : v)],
     );
     if (!result.rows[0]) return next(new ApiError(404, 'Usuario nao encontrado', 'USER_NOT_FOUND'));
 
@@ -67,6 +74,27 @@ router.patch('/me', requireAuth, async (req: AuthRequest, res: Response, next: N
   } catch (err) {
     if (err instanceof z.ZodError)
       return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+    next(err);
+  }
+});
+
+// Cadastro Pix separado para preservar o contrato legado de perfil.
+router.get('/me/pix', requireAuth, async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const result = await query('SELECT pix_key_type, pix_key, pix_receiver_name, pix_receiver_city FROM users WHERE id = $1 AND deleted_at IS NULL', [req.user!.sub]);
+    const row = result.rows[0];
+    if (!row) return next(new ApiError(404, 'Usuário não encontrado', 'USER_NOT_FOUND'));
+    res.json({ success: true, pix: row.pix_key_type ? { type: row.pix_key_type, key: row.pix_key, receiverName: row.pix_receiver_name, receiverCity: row.pix_receiver_city } : null });
+  } catch (err) { next(err); }
+});
+router.put('/me/pix', requireAuth, async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const pix = PixSettings.parse(req.body);
+    const result = await query('UPDATE users SET pix_key_type = $2, pix_key = $3, pix_receiver_name = $4, pix_receiver_city = $5 WHERE id = $1 AND deleted_at IS NULL RETURNING id', [req.user!.sub, pix.type, pix.key, pix.receiverName, pix.receiverCity]);
+    if (!result.rows[0]) return next(new ApiError(404, 'Usuário não encontrado', 'USER_NOT_FOUND'));
+    res.json({ success: true, pix });
+  } catch (err) {
+    if (err instanceof z.ZodError) return next(new ApiError(400, 'Dados Pix inválidos.', 'VALIDATION_ERROR'));
     next(err);
   }
 });
@@ -137,7 +165,11 @@ router.delete('/me', requireAuth, async (req: AuthRequest, res: Response, next: 
         purge_after = ${body.mode === 'immediate' ? 'NOW()' : "NOW() + INTERVAL '30 days'"},
         deleted_reason = $1,
         cpf = NULL,
+        registration_data = NULL,
         pix_key = NULL,
+        pix_key_type = NULL,
+        pix_receiver_name = NULL,
+        pix_receiver_city = NULL,
         is_active = false,
         login_retained = true
        WHERE id = $2 AND deleted_at IS NULL`,

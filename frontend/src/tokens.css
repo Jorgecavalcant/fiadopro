@@ -1,0 +1,29 @@
+@font-face {
+  font-family: "Roboto";
+  src: url("/fonts/roboto-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+:root {
+  --fp-roboto: "Roboto", system-ui, sans-serif;
+  --fp-brand: #094d38;
+  --fp-brand-pressed: #073f2e;
+  --fp-brand-soft: #eaf5f3;
+  --fp-action-debt: #ca2229;
+  --fp-action-paid: #127c38;
+  --fp-ink: #171717;
+  --fp-copy-muted: #535353;
+  --fp-paper: #fff;
+  --fp-canvas: #f5f5f5;
+  --fp-nav-surface: #f7f7f7;
+  --fp-control-surface: #f1f1f1;
+  --fp-divider: #e5e5e5;
+  --fp-field-outline: #767676;
+  --fp-panel-radius: 10px;
+  --fp-control-radius: 8px;
+  --fp-sheet-radius: 18px;
+  --fp-shadow-nav: 0 -4px 18px #09342912;
+  --fp-shadow-plus: 0 4px 10px #094d3838;
+}

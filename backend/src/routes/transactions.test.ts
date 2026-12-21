@@ -4,10 +4,37 @@ import type { Response } from 'express';
 const queryMock = vi.fn();
 const clientQueryMock = vi.fn();
 const clientReleaseMock = vi.fn();
-const dbClientMock = { query: clientQueryMock, release: clientReleaseMock };
+let lockedCustomerResult: unknown;
+const dbClientMock = {
+  query: (...args: unknown[]) => {
+    const sql = String(args[0]);
+    if (sql.includes('SELECT c.id, c.owner_user_id, c.linked_user_id')) {
+      const result = queryMock(...args);
+      if (result !== undefined) {
+        return Promise.resolve(result).then((rows) => {
+          lockedCustomerResult = rows;
+          return rows;
+        });
+      }
+      return Promise.resolve(lockedCustomerResult);
+    }
+    if (sql.includes('SELECT t.id, t.type, t.amount, t.customer_id')) return queryMock(...args);
+    return clientQueryMock(...args);
+  },
+  release: clientReleaseMock,
+};
 
 vi.mock('../config/database.js', () => ({
-  query: (...args: unknown[]) => queryMock(...args),
+  query: (...args: unknown[]) => {
+    const result = queryMock(...args);
+    if (String(args[0]).includes('SELECT c.id, c.owner_user_id, c.linked_user_id') && result !== undefined) {
+      return Promise.resolve(result).then((rows) => {
+        lockedCustomerResult = rows;
+        return rows;
+      });
+    }
+    return result;
+  },
   getClient: async () => dbClientMock,
 }));
 
@@ -58,6 +85,7 @@ describe('transactions — GET / (dono e contraparte vinculada)', () => {
       transactions: [{ id: 'tx-1' }],
       total: 1,
       balances: [{ customer_id: CUSTOMER_ID, balance: '50.00' }],
+      next_cursor: null,
     });
   });
 });
@@ -78,7 +106,12 @@ describe('transactions — GET /:id/events', () => {
 });
 
 describe('transactions — linked counterpart cannot edit or delete merchant entries', () => {
-  beforeEach(() => queryMock.mockReset());
+  beforeEach(() => {
+    queryMock.mockReset();
+    clientQueryMock.mockReset();
+    clientReleaseMock.mockReset();
+    lockedCustomerResult = undefined;
+  });
 
   it('keeps PATCH and DELETE scoped to owner_user_id', async () => {
     const patch = getRouteHandler('patch', '/:id');
@@ -86,12 +119,13 @@ describe('transactions — linked counterpart cannot edit or delete merchant ent
     const res = fakeRes();
     const patchNext = vi.fn();
     queryMock.mockResolvedValueOnce({ rows: [], rowCount: 0 });
+    clientQueryMock.mockResolvedValueOnce({ rows: [] }); // BEGIN
     await patch(
       { params: { id: 'tx-1' }, user: { sub: LINKED_ID }, body: { description: 'alterado' } },
       res,
       patchNext,
     );
-    expect(queryMock.mock.calls[0][0]).toContain('t.owner_user_id = $2');
+    expect(String(queryMock.mock.calls[0][0])).toContain('t.owner_user_id = $2');
     expect(patchNext.mock.calls[0][0].statusCode).toBe(404);
 
     queryMock.mockReset();
@@ -110,6 +144,7 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
     queryMock.mockReset();
     clientQueryMock.mockReset();
     clientReleaseMock.mockReset();
+    lockedCustomerResult = undefined;
   });
 
   it('dono cria DEBT contra cliente vinculado → nasce PENDING, created_by = dono', async () => {
@@ -142,10 +177,12 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
   });
 
   it('contraparte vinculada cria PAYMENT contra si mesma → owner_user_id fica com o DONO, created_by = contraparte', async () => {
-    queryMock
-      .mockResolvedValueOnce({
-        rows: [{ id: CUSTOMER_ID, owner_user_id: OWNER_ID, linked_user_id: LINKED_ID }],
-      })
+    queryMock.mockResolvedValueOnce({
+      rows: [{ id: CUSTOMER_ID, owner_user_id: OWNER_ID, linked_user_id: LINKED_ID }],
+    });
+    clientQueryMock
+      .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({ rows: [] }) // trava do cliente
       .mockResolvedValueOnce({ rows: [{ balance: 100 }] })
       .mockResolvedValueOnce({
         rows: [{ id: 'tx-2', status: 'PENDING', created_by_user_id: LINKED_ID }],
@@ -162,7 +199,7 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
     await postHandler(req, res, next);
 
     expect(next).not.toHaveBeenCalled();
-    const insertParams = queryMock.mock.calls[2][1];
+    const insertParams = clientQueryMock.mock.calls[3][1];
     // ordem: id, customer_id, owner_user_id, created_by_user_id, type, status, ...
     expect(insertParams[1]).toBe(CUSTOMER_ID);
     expect(insertParams[2]).toBe(OWNER_ID); // owner_user_id = dono real, NAO quem chamou
@@ -226,6 +263,7 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
     });
     clientQueryMock
       .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({ rows: [] }) // trava do cliente
       .mockResolvedValueOnce({ rows: [] }) // referência fora do cliente
       .mockResolvedValueOnce({ rows: [] }); // ROLLBACK
     const req: any = {
@@ -253,6 +291,7 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
     });
     clientQueryMock
       .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({ rows: [] }) // trava do cliente
       .mockResolvedValueOnce({
         rows: [{ id: '33333333-3333-4333-8333-333333333333', amount: '50.00', installment_number: 1, installment_group_id: '44444444-4444-4444-8444-444444444444' }],
       })
@@ -287,6 +326,7 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
     });
     clientQueryMock
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] }) // trava do cliente
       .mockResolvedValueOnce({
         rows: [{ id: '33333333-3333-4333-8333-333333333333', amount: '100.00', installment_number: 1, installment_group_id: '44444444-4444-4444-8444-444444444444' }],
       })
@@ -319,6 +359,7 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
     });
     clientQueryMock
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] }) // trava do cliente
       .mockResolvedValueOnce({
         rows: [{ id: '33333333-3333-4333-8333-333333333333', amount: '50.00', installment_number: 1, installment_group_id: '44444444-4444-4444-8444-444444444444' }],
       })
@@ -351,6 +392,7 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
     });
     clientQueryMock
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] }) // trava do cliente
       .mockResolvedValueOnce({
         rows: [
           { id: 'debt-1', amount: '50.00', installment_number: 1, installment_group_id: '44444444-4444-4444-8444-444444444444' },
@@ -395,6 +437,7 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
     });
     clientQueryMock
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] }) // trava do cliente
       .mockResolvedValueOnce({
         rows: [{ id: 'debt-1', amount: '100.00', installment_number: 1, installment_group_id: '44444444-4444-4444-8444-444444444444' }],
       })
@@ -440,6 +483,7 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
     });
     clientQueryMock
       .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] }) // trava do cliente
       .mockResolvedValueOnce({
         rows: [{ id: 'debt-1', amount: '100.00', installment_number: 1, installment_group_id: '44444444-4444-4444-8444-444444444444' }],
       })
@@ -465,11 +509,14 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
   });
 
   it('pagamento maior que a dívida sem confirmação responde 409 em português', async () => {
-    queryMock
-      .mockResolvedValueOnce({
-        rows: [{ id: CUSTOMER_ID, owner_user_id: OWNER_ID, linked_user_id: null }],
-      })
-      .mockResolvedValueOnce({ rows: [{ balance: 40 }] });
+    queryMock.mockResolvedValueOnce({
+      rows: [{ id: CUSTOMER_ID, owner_user_id: OWNER_ID, linked_user_id: null }],
+    });
+    clientQueryMock
+      .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({ rows: [] }) // trava do cliente
+      .mockResolvedValueOnce({ rows: [{ balance: 40 }] })
+      .mockResolvedValueOnce({ rows: [] }); // ROLLBACK
 
     const req: any = {
       user: { sub: OWNER_ID },
@@ -486,7 +533,7 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
     expect(err.code).toBe('CREDIT_CONFIRMATION_REQUIRED');
     expect(err.message).toBe(CREDIT_CONFIRM_MESSAGE);
     expect(err.message).not.toMatch(/@|cpf|pix/i);
-    const sqls = queryMock.mock.calls.map((call) => String(call[0]));
+    const sqls = [...queryMock.mock.calls, ...clientQueryMock.mock.calls].map((call) => String(call[0]));
     expect(sqls.some((sql) => sql.includes('INSERT INTO transactions'))).toBe(false);
     const balanceSql = sqls.find((sql) => sql.includes('AS balance'));
     expect(balanceSql).toContain("WHEN type = 'REFUND' THEN amount");
@@ -494,15 +541,17 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
   });
 
   it('pagamento que vira crédito passa quando confirmCredit é true', async () => {
-    queryMock
-      .mockResolvedValueOnce({
-        rows: [{ id: CUSTOMER_ID, owner_user_id: OWNER_ID, linked_user_id: null }],
-      })
+    queryMock.mockResolvedValueOnce({
+      rows: [{ id: CUSTOMER_ID, owner_user_id: OWNER_ID, linked_user_id: null }],
+    });
+    clientQueryMock
+      .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({ rows: [] }) // trava do cliente
       .mockResolvedValueOnce({ rows: [{ balance: 40 }] })
       .mockResolvedValueOnce({
         rows: [{ id: 'tx-credit', status: 'CONFIRMED', created_by_user_id: OWNER_ID }],
       })
-      .mockResolvedValueOnce({ rows: [] });
+      .mockResolvedValueOnce({ rows: [] }); // COMMIT
 
     const req: any = {
       user: { sub: OWNER_ID },
@@ -521,20 +570,22 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
 
     expect(next).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(201);
-    const insertSql = String(queryMock.mock.calls[2][0]);
+    const insertSql = String(clientQueryMock.mock.calls[3][0]);
     expect(insertSql).toContain('INSERT INTO transactions');
   });
 
   it('pagamento igual à dívida não pede confirmação de crédito', async () => {
-    queryMock
-      .mockResolvedValueOnce({
-        rows: [{ id: CUSTOMER_ID, owner_user_id: OWNER_ID, linked_user_id: null }],
-      })
+    queryMock.mockResolvedValueOnce({
+      rows: [{ id: CUSTOMER_ID, owner_user_id: OWNER_ID, linked_user_id: null }],
+    });
+    clientQueryMock
+      .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({ rows: [] }) // trava do cliente
       .mockResolvedValueOnce({ rows: [{ balance: '30.00' }] })
       .mockResolvedValueOnce({
         rows: [{ id: 'tx-exato', status: 'CONFIRMED', created_by_user_id: OWNER_ID }],
       })
-      .mockResolvedValueOnce({ rows: [] });
+      .mockResolvedValueOnce({ rows: [] }); // COMMIT
 
     const req: any = {
       user: { sub: OWNER_ID },
@@ -547,6 +598,31 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
 
     expect(next).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(201);
+  });
+
+  it('faz rollback antes de responder quando o ID do pagamento já existe com outro conteúdo', async () => {
+    queryMock.mockResolvedValueOnce({
+      rows: [{ id: CUSTOMER_ID, owner_user_id: OWNER_ID, linked_user_id: null }],
+    });
+    clientQueryMock
+      .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({ rows: [] }) // trava do cliente
+      .mockResolvedValueOnce({ rows: [{ balance: 50 }] })
+      .mockResolvedValueOnce({ rows: [] }) // INSERT ignorado pelo ON CONFLICT
+      .mockResolvedValueOnce({ rows: [{ type: 'PAYMENT', amount: '10', installment_group_id: null, applies_to_transaction_id: null }] })
+      .mockResolvedValueOnce({ rows: [] }); // ROLLBACK
+
+    let rolledBackBeforeNext = false;
+    const next = vi.fn((_error: any) => {
+      rolledBackBeforeNext = clientQueryMock.mock.calls.some(([sql]) => sql === 'ROLLBACK');
+    });
+    await postHandler({
+      user: { sub: OWNER_ID },
+      body: { id: '77777777-7777-4777-8777-777777777777', customer_id: CUSTOMER_ID, type: 'PAYMENT', amount: 20, description: 'colisão' },
+    } as any, fakeRes(), next);
+
+    expect(next.mock.calls[0]?.[0].code).toBe('ALREADY_EXISTS');
+    expect(rolledBackBeforeNext).toBe(true);
   });
 
   it('valor zero ou negativo usa a frase em português', () => {
@@ -658,14 +734,22 @@ describe('transactions — approve/reject (bidirecional)', () => {
 });
 
 describe('transactions — PATCH de metadado transitório', () => {
-  beforeEach(() => queryMock.mockReset());
+  beforeEach(() => {
+    queryMock.mockReset();
+    clientQueryMock.mockReset();
+    clientReleaseMock.mockReset();
+  });
 
   it('ignora o marcador de quitação, que não corresponde a uma coluna', async () => {
     queryMock
       .mockResolvedValueOnce({
         rows: [{ id: 'tx-1', type: 'PAYMENT', amount: '100.00', customer_id: CUSTOMER_ID, status: 'CONFIRMED', linked_user_id: null }],
-      })
-      .mockResolvedValueOnce({ rows: [{ id: 'tx-1', description: 'Atualizado' }] });
+      });
+    clientQueryMock
+      .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({ rows: [] }) // trava cliente primeiro
+      .mockResolvedValueOnce({ rows: [{ id: 'tx-1', description: 'Atualizado' }] })
+      .mockResolvedValueOnce({ rows: [] }); // COMMIT
     const patchHandler = getRouteHandler('patch', '/:id');
     const req: any = {
       params: { id: 'tx-1' },
@@ -677,8 +761,8 @@ describe('transactions — PATCH de metadado transitório', () => {
     await patchHandler(req, fakeRes(), next);
 
     expect(next).not.toHaveBeenCalled();
-    expect(String(queryMock.mock.calls[1][0])).toContain('description =');
-    expect(String(queryMock.mock.calls[1][0])).not.toContain('isInstallmentSettlement');
+    expect(String(clientQueryMock.mock.calls[2][0])).toContain('description =');
+    expect(String(clientQueryMock.mock.calls[2][0])).not.toContain('isInstallmentSettlement');
   });
 
   it('recusa alterar valor ou vínculo de uma parcela já vinculada', async () => {
@@ -694,6 +778,10 @@ describe('transactions — PATCH de metadado transitório', () => {
         linked_user_id: null,
       }],
     });
+    clientQueryMock
+      .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({ rows: [] }) // trava cliente primeiro
+      .mockResolvedValueOnce({ rows: [] }); // ROLLBACK
     const patchHandler = getRouteHandler('patch', '/:id');
     const req: any = {
       params: { id: 'tx-1' },
@@ -797,7 +885,7 @@ describe('transactions — resend (só quem criou de fato)', () => {
   beforeEach(() => queryMock.mockReset());
 
   it('resend usa created_by_user_id, nao owner_user_id — contraparte reenvia seu proprio pagamento recusado', async () => {
-    queryMock.mockResolvedValueOnce({ rows: [{ id: 'tx-4' }] }).mockResolvedValueOnce({ rows: [] });
+    queryMock.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [{ id: 'tx-4' }] });
     const resendHandler = getRouteHandler('post', '/:id/resend');
     const req: any = { params: { id: 'tx-4' }, user: { sub: LINKED_ID } };
     const res = fakeRes();
@@ -806,7 +894,7 @@ describe('transactions — resend (só quem criou de fato)', () => {
     await resendHandler(req, res, next);
 
     expect(next).not.toHaveBeenCalled();
-    const [sql, params] = queryMock.mock.calls[0];
+    const [sql, params] = queryMock.mock.calls[1];
     expect(sql).toContain('created_by_user_id = $2');
     expect(params[1]).toBe(LINKED_ID);
   });

@@ -11,6 +11,7 @@ import { OWN_EMAIL_MESSAGE, OWN_PHONE_MESSAGE } from '../services/accountAccess.
 import { assertCanAddCustomers, maxFor } from '../services/planLimits.js';
 import { getUserPlan } from '../services/plans.js';
 import { EventSchema } from './events.js';
+import { RegistrationDataSchema } from '../domain/registrationData.js';
 import { confirmedBalanceExpr } from '../domain/balance.js';
 
 const router = Router();
@@ -24,7 +25,7 @@ const NoteSchema = z.object({
 
 export const CustomerSchema = z.object({
   id: z.string().uuid().optional(),
-  name: z.string().min(1).max(255),
+  name: z.string().trim().min(1, 'Informe o nome').max(255),
   phone: z.string().max(30).optional().nullable(),
   email: z.string().email().max(255).optional().nullable(),
   pix_key: z.string().max(140).optional().nullable(),
@@ -32,10 +33,12 @@ export const CustomerSchema = z.object({
   overpayment_strategy: z.enum(['PROFIT', 'RETURN']).optional(),
   notes: z.array(NoteSchema).max(200).optional(),
   score: z.number().int().min(0).max(1000).optional().nullable(),
+  registration_data: RegistrationDataSchema.optional(),
 });
 
 const CUSTOMER_COLUMNS = `id, owner_user_id, linked_user_id, is_active, name, phone, email, pix_key,
-  trusted, overpayment_strategy, notes, score, created_at, updated_at`;
+  trusted, overpayment_strategy, notes, score, registration_data, created_at, updated_at`;
+const requiresRegistrationData = (req: AuthRequest) => req.headers?.['x-registration-flow'] === 'v1';
 
 const normalizeCustomerName = (name: string) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
 
@@ -197,6 +200,7 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
       `SELECT c.id, c.owner_user_id, c.linked_user_id, c.is_active, c.name, c.phone, c.email, c.pix_key,
               c.overpayment_strategy, c.created_at, c.updated_at,
               (c.owner_user_id <> $1) AS is_counterpart,
+              CASE WHEN c.owner_user_id = $1 THEN c.registration_data ELSE NULL END AS registration_data,
               CASE WHEN c.owner_user_id = $1 THEN c.notes ELSE '[]'::jsonb END AS notes,
               CASE WHEN c.owner_user_id = $1 THEN c.score ELSE NULL END AS score,
               CASE WHEN c.owner_user_id = $1 THEN c.trusted ELSE FALSE END AS trusted,
@@ -278,11 +282,12 @@ router.post('/confirm-split', async (req: AuthRequest, res: Response, next: Next
     await client.query('SELECT id FROM users WHERE id=$1 FOR UPDATE', [ownerId]);
     const event = await client.query(`SELECT id FROM bill_events WHERE id=$1 AND owner_user_id=$2 AND deleted_at IS NULL FOR UPDATE`, [body.eventId, ownerId]);
     if (!event.rows[0]) throw new ApiError(404, 'Evento não encontrado.', 'NOT_FOUND');
-    const inactive = await client.query(`SELECT name FROM customers WHERE owner_user_id=$1 AND deleted_at IS NULL AND is_active=FALSE FOR UPDATE`, [ownerId]);
+    await client.query('SELECT id FROM customers WHERE owner_user_id=$1 AND deleted_at IS NULL ORDER BY id FOR UPDATE', [ownerId]);
+    const inactive = await client.query(`SELECT name FROM customers WHERE owner_user_id=$1 AND deleted_at IS NULL AND is_active=FALSE ORDER BY id FOR UPDATE`, [ownerId]);
     if (body.customers.some((customer) => inactive.rows.some((row) => normalizeCustomerName(String(row.name)) === normalizeCustomerName(customer.name)))) {
       throw new ApiError(409, 'Um participante está inativo. Reative o cliente antes de confirmar o rateio.', 'INACTIVE_SPLIT_CUSTOMER');
     }
-    const customers = await client.query(`SELECT id, name, linked_user_id FROM customers WHERE owner_user_id=$1 AND deleted_at IS NULL AND is_active=TRUE FOR UPDATE`, [ownerId]);
+    const customers = await client.query(`SELECT id, name, linked_user_id FROM customers WHERE owner_user_id=$1 AND deleted_at IS NULL AND is_active=TRUE ORDER BY id FOR UPDATE`, [ownerId]);
     const resolved = new Map<string, { id: string; name: string; linkedUserId: string | null }>();
     for (const row of customers.rows) resolved.set(normalizeCustomerName(String(row.name)), { id: String(row.id), name: String(row.name), linkedUserId: row.linked_user_id ? String(row.linked_user_id) : null });
     const requestedNew = body.customers.filter((customer) => !resolved.has(normalizeCustomerName(customer.name)));
@@ -322,8 +327,8 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
     body = CustomerSchema.parse(req.body);
     if (body.phone !== undefined && body.phone !== null && String(body.phone).trim() !== '') {
       const phoneValidation = assertValidBrPhoneOrEmpty(body.phone);
-      if (!phoneValidation.ok)
-        return next(new ApiError(400, phoneValidation.message, 'VALIDATION_ERROR'));
+      if (!phoneValidation.ok || !/^[\d\s()+-]+$/.test(body.phone))
+        return next(new ApiError(400, phoneValidation.ok ? 'Informe um telefone brasileiro válido com DDD.' : phoneValidation.message, 'VALIDATION_ERROR'));
     }
     const own = await ownContactError(req.user!.sub, body.phone, body.email);
     if (own) return next(new ApiError(400, own, 'OWN_CONTACT'));
@@ -357,8 +362,8 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
       await client.query('SELECT id FROM users WHERE id=$1 FOR UPDATE', [userId]);
       if (adding === 1) await assertCanAddCustomers(userId, 1, plan, (sql, params) => client.query(sql, params));
       result = await client.query(
-      `INSERT INTO customers (id, owner_user_id, name, phone, email, pix_key, trusted, overpayment_strategy, notes, score)
-       VALUES (COALESCE($1::uuid, uuid_generate_v4()), $2, $3, $4, $5, $6, COALESCE($7, FALSE), COALESCE($8, 'RETURN'), COALESCE($9::jsonb, '[]'::jsonb), $10)
+      `INSERT INTO customers (id, owner_user_id, name, phone, email, pix_key, trusted, overpayment_strategy, notes, score, registration_data)
+       VALUES (COALESCE($1::uuid, uuid_generate_v4()), $2, $3, $4, $5, $6, COALESCE($7, FALSE), COALESCE($8, 'RETURN'), COALESCE($9::jsonb, '[]'::jsonb), $10, $11::jsonb)
        ON CONFLICT (id) DO NOTHING
        RETURNING ${CUSTOMER_COLUMNS}`,
       [
@@ -372,6 +377,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
         body.overpayment_strategy ?? null,
         body.notes ? JSON.stringify(body.notes) : null,
         body.score ?? null,
+        body.registration_data ? JSON.stringify(body.registration_data) : null,
       ],
       );
       await client.query('COMMIT');
@@ -415,6 +421,7 @@ router.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
       `SELECT id, owner_user_id, linked_user_id, is_active, name, phone, email, pix_key,
               overpayment_strategy, created_at, updated_at,
               (owner_user_id <> $2) AS is_counterpart,
+              CASE WHEN owner_user_id = $2 THEN registration_data ELSE NULL END AS registration_data,
               CASE WHEN owner_user_id = $2 THEN notes ELSE '[]'::jsonb END AS notes,
               CASE WHEN owner_user_id = $2 THEN score ELSE NULL END AS score,
               CASE WHEN owner_user_id = $2 THEN trusted ELSE FALSE END AS trusted,
@@ -436,10 +443,12 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
   let emailForDup: string | null | undefined;
   try {
     const body = CustomerSchema.partial().omit({ id: true }).parse(req.body);
+    if (requiresRegistrationData(req) && !body.registration_data)
+      return next(new ApiError(400, 'Informe os dados cadastrais obrigatórios.', 'REGISTRATION_REQUIRED'));
     if (body.phone !== undefined && body.phone !== null && String(body.phone).trim() !== '') {
       const phoneValidation = assertValidBrPhoneOrEmpty(body.phone);
-      if (!phoneValidation.ok)
-        return next(new ApiError(400, phoneValidation.message, 'VALIDATION_ERROR'));
+      if (!phoneValidation.ok || !/^[\d\s()+-]+$/.test(body.phone))
+        return next(new ApiError(400, phoneValidation.ok ? 'Informe um telefone brasileiro válido com DDD.' : phoneValidation.message, 'VALIDATION_ERROR'));
     }
     phoneForDup = body.phone;
     emailForDup = body.email;
@@ -462,10 +471,10 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
     }
 
     const setClause = fields
-      .map(([k], i) => (k === 'notes' ? `${k} = $${i + 3}::jsonb` : `${k} = $${i + 3}`))
+      .map(([k], i) => ((k === 'notes' || k === 'registration_data') ? `${k} = $${i + 3}::jsonb` : `${k} = $${i + 3}`))
       .join(', ');
     const values = fields.map(([k, v]) => {
-      if (k === 'notes') return JSON.stringify(v);
+      if (k === 'notes' || k === 'registration_data') return JSON.stringify(v);
       if (k === 'email' && typeof v === 'string') return normalizeEmail(v);
       return v;
     });

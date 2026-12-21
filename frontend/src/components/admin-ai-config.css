@@ -19,7 +19,7 @@
   flex: 0 0 44px;
   place-items: center;
   border-radius: 12px;
-  background: var(--fp-navy, #1b2450);
+  background: var(--fp-brand);
   color: #fff;
 }
 .fp-ai-config__icon svg {
@@ -28,7 +28,7 @@
 }
 .fp-ai-config__header h2 {
   margin: 0 0 4px;
-  color: var(--fp-navy, #1b2450);
+  color: var(--fp-brand);
   font-size: 20px;
   line-height: 1.2;
   font-weight: 750;
@@ -78,7 +78,7 @@
 .fp-ai-config__field textarea:focus-visible,
 .fp-ai-config__toggle input:focus-visible,
 .fp-ai-config__save:focus-visible {
-  outline: 3px solid #1b2450;
+  outline: 3px solid var(--fp-brand);
   outline-offset: 3px;
 }
 .fp-ai-config__toggle {
@@ -95,7 +95,7 @@
 .fp-ai-config__toggle input {
   width: 20px;
   height: 20px;
-  accent-color: var(--fp-navy, #1b2450);
+  accent-color: var(--fp-brand);
 }
 .fp-ai-config__actions {
   display: flex;
@@ -129,7 +129,7 @@
   border: 0;
   border-radius: 9px;
   padding: 10px 16px;
-  background: var(--fp-navy, #1b2450);
+  background: var(--fp-brand);
   color: #fff;
   font:
     700 15px/1.3 'IBM Plex Sans',

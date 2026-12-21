@@ -1,5 +1,5 @@
 .fp-admin-panel {
-  --admin-ink: var(--fp-navy, #1b2450);
+  --admin-ink: var(--fp-brand);
   --admin-muted: var(--fp-muted, #3a4250);
   width: 100%;
   min-width: 0;

@@ -66,6 +66,7 @@ describe('início', () => {
     expect(document.body.textContent).toContain('••••');
     expect(document.body.textContent).not.toContain('R$ 350.00');
     expect(memory.get('fiado_pro_hide_values')).toBe('1');
+    expect(document.querySelector('.fp-chart')).toBeNull();
   });
 
   it('esconde a atenção quando não há itens e o Pro sem anúncio não reserva espaço', async () => {
@@ -131,13 +132,13 @@ describe('início', () => {
     expect(document.querySelector('.fp-balance-tile strong.danger')?.textContent).toContain('40.00');
 
     act(() => {
-      (document.querySelector('[aria-label="Ver valores que me devem"]') as HTMLButtonElement).click();
+      (document.querySelector('.fp-home-total') as HTMLButtonElement).click();
     });
     act(() => {
-      (document.querySelector('[aria-label="Ver pagamentos recebidos"]') as HTMLButtonElement).click();
+      (document.querySelector('.fp-home-received') as HTMLButtonElement).click();
     });
     act(() => {
-      (document.querySelector('[aria-label="Em atraso"]') as HTMLButtonElement).click();
+      (document.querySelector('.fp-balance-tile:last-child') as HTMLButtonElement).click();
     });
     expect(onReceivable).toHaveBeenCalledTimes(1);
     expect(onReceived).toHaveBeenCalledTimes(1);
@@ -163,14 +164,17 @@ describe('início', () => {
         launched={400}
         received={150}
         stillToReceive={250}
-        evolution={[{ date: '01/11', Offered: 100, Received: 40 }]}
+        evolution={[{ date: '01/11 a 07/11', Offered: 100, Received: 40 }]}
+        dailyEvolution={[{ date: '01/11/2026', Offered: 100, Received: 40 }]}
       />,
     );
     const text = document.body.textContent ?? '';
     expect(text).toContain('Me devem');
     expect(text).toContain('Recebi');
     expect(text).toContain('Falta receber');
-    expect(text).toContain('Me devem e Recebi · últimos 14 dias');
+    expect(text).toContain('Por semana');
+    expect(text).toContain('Ver valores por dia');
+    expect(document.querySelector('.fp-table')?.textContent).toContain('01/11/2026');
     expect(text).not.toContain('Lançado');
     expect(text).not.toContain('Fiado e Recebido');
     expect(text).not.toContain('Recebido sobre o lançado');

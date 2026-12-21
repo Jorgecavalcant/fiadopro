@@ -8,12 +8,15 @@ import {
   pendingEventsKey,
   reconcileServerEvents,
   savePendingEvents,
+  clearPendingEvents,
   shouldCreateEvent,
 } from './eventsService';
 import type { BillEvent } from '../types';
 
 const storage = new Map<string, string>();
 const testStorage = {
+  get length() { return storage.size; },
+  key: (index: number) => [...storage.keys()][index] ?? null,
   getItem: (key: string) => storage.get(key) ?? null,
   setItem: (key: string, value: string) => storage.set(key, value),
   removeItem: (key: string) => storage.delete(key),
@@ -37,6 +40,18 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('fila de eventos', () => {
+  it('remove filas offline de todos os usuários durante o logout', () => {
+    storage.set('fiado_pro_events_pending_u1', '[dados]');
+    storage.set('fiado_pro_events_deletes_u2', '[ids]');
+    storage.set('fiado_pro_events_migrated_u1', '1');
+
+    clearPendingEvents();
+
+    expect(storage.has('fiado_pro_events_pending_u1')).toBe(false);
+    expect(storage.has('fiado_pro_events_deletes_u2')).toBe(false);
+    expect(storage.get('fiado_pro_events_migrated_u1')).toBe('1');
+  });
+
   it('descarta rascunho inválido da fila sem tentar enviá-lo', async () => {
     storage.set(pendingEventsKey('u1'), JSON.stringify([{ ...event(), items: [{ id: 'i1', name: '', price: 1 }] }]));
     const fetchMock = vi.fn().mockResolvedValue(response(200, { success: true, events: [] }));
@@ -92,6 +107,72 @@ describe('fila de eventos', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     await expect(migrateUserEvents('u1', [])).resolves.toBe(false);
     expect(JSON.parse(storage.get(pendingEventsKey('u1'))!)).toHaveLength(1);
+  });
+
+  it('não recria uma fila depois que o logout desativa a persistência pendente', async () => {
+    savePendingEvents('u1', [event()]);
+    let resolveFetch: ((value: Response) => void) | undefined;
+    let mayPersist = true;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { resolveFetch = resolve; })));
+
+    const flushing = migrateUserEvents('u1', [], () => mayPersist);
+    await Promise.resolve();
+    storage.delete(pendingEventsKey('u1'));
+    mayPersist = false;
+    resolveFetch?.(response(503, { success: false }));
+
+    await expect(flushing).resolves.toBe(false);
+    expect(storage.has(pendingEventsKey('u1'))).toBe(false);
+  });
+
+  it('interrompe a migração após cancelar enquanto a leitura remota aguarda', async () => {
+    savePendingEvents('u1', [event()]);
+    let resolveFetch: ((value: Response) => void) | undefined;
+    let mayPersist = true;
+    const fetchMock = vi.fn(() => new Promise<Response>((resolve) => { resolveFetch = resolve; }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const flushing = migrateUserEvents('u1', [], () => mayPersist);
+    await Promise.resolve();
+    mayPersist = false;
+    resolveFetch?.(response(200, { success: true, events: [] }));
+
+    await expect(flushing).resolves.toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('interrompe o bootstrap dos eventos se a sessão mudar durante a leitura', async () => {
+    let resolveFetch: ((value: Response) => void) | undefined;
+    let mayContinue = true;
+    const fetchMock = vi.fn(() => new Promise<Response>((resolve) => { resolveFetch = resolve; }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const loading = loadUserEvents('u1', [], () => mayContinue);
+    await Promise.resolve();
+    mayContinue = false;
+    resolveFetch?.(response(200, { success: true, events: [] }));
+
+    await expect(loading).resolves.toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('não envia update de fallback após cancelar um create em conflito', async () => {
+    savePendingEvents('u1', [event()]);
+    let resolveCreate: ((value: Response) => void) | undefined;
+    let mayPersist = true;
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response(200, { success: true, events: [] }))
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => { resolveCreate = resolve; }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const flushing = migrateUserEvents('u1', [], () => mayPersist);
+    for (let attempt = 0; attempt < 5 && !resolveCreate; attempt += 1) await Promise.resolve();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    mayPersist = false;
+    resolveCreate?.(response(409, { success: false, error: { message: 'exists' } }));
+
+    await expect(flushing).resolves.toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('não descarta fila por sessão expirada ou limite temporário', async () => {

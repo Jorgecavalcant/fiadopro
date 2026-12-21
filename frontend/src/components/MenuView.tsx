@@ -9,18 +9,23 @@ import {
   ArrowDownLeft,
   Users,
 } from 'lucide-react';
-import { AppView } from '../types';
+import { AppView, type User } from '../types';
 import { canShowCheckout } from '../utils/androidStore';
 import { Button } from './ui/Button';
+import { Initials } from './ui/Initials';
 import { ListRow } from './ui/ListRow';
 
 export function MenuView({
+  title = 'Mais',
+  user,
   isAdmin,
   isPro,
   onOpen,
   onLogout,
   onSubscriptions,
 }: {
+  title?: string;
+  user?: Pick<User, 'name' | 'email'>;
   isAdmin: boolean;
   isPro: boolean;
   onOpen: (view: AppView) => void;
@@ -74,7 +79,17 @@ export function MenuView({
   }
 
   return (
-    <div>
+    <div className="fp-menu-view">
+      <h1 className="fp-view-title">{title}</h1>
+      {user && (
+        <button type="button" className="fp-menu-profile" onClick={() => onOpen(AppView.PROFILE)}>
+          <Initials name={user.name || user.email} />
+          <span>
+            <strong>{user.name}</strong>
+            <small>{user.email}</small>
+          </span>
+        </button>
+      )}
       {(
         [
           ['Conta', [AppView.PROFILE, AppView.NOTIFICATIONS, AppView.MY_DEBTS]],
@@ -84,15 +99,12 @@ export function MenuView({
           ['Ajuda', [AppView.HELP, ...(isAdmin ? [AppView.ADMIN] : [])]],
         ] as [string, AppView[]][]
       ).map(([group, views]) => (
-        <section key={group} aria-label={group} style={{ marginBottom: 16 }}>
-          <h2
-            style={{ margin: '0 0 8px', fontSize: 12, fontWeight: 700, color: 'var(--fp-muted)' }}
-          >
-            {group}
-          </h2>
+        <section key={group} aria-label={group}>
+          <h2>{group}</h2>
           <div className="fp-list fp-menu">
             {items
               .filter((item) => views.includes(item.view))
+              .sort((a, b) => views.indexOf(a.view) - views.indexOf(b.view))
               .map((item) => (
                 <ListRow
                   key={item.view}
@@ -106,17 +118,13 @@ export function MenuView({
         </section>
       ))}
       {!isPro && canShowCheckout() ? (
-        <div style={{ marginTop: 12 }}>
-          <Button variant="primary" block onClick={onSubscriptions}>
-            Conhecer o PRO
-          </Button>
-        </div>
-      ) : null}
-      <div style={{ marginTop: 12 }}>
-        <Button variant="danger" block onClick={onLogout}>
-          Sair
+        <Button variant="primary" block onClick={onSubscriptions}>
+          Conhecer o PRO
         </Button>
-      </div>
+      ) : null}
+      <Button variant="danger" block onClick={onLogout}>
+        Sair
+      </Button>
     </div>
   );
 }

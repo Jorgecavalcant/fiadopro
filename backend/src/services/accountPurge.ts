@@ -67,6 +67,13 @@ export async function purgeUserDataNow(userId: string): Promise<void> {
       [userId],
     );
     await client.query('DELETE FROM debts WHERE user_id = $1', [userId]);
+    await client.query('SELECT id FROM customers WHERE owner_user_id = $1 ORDER BY id FOR UPDATE', [userId]);
+    await client.query(
+      `DELETE FROM payment_allocations
+        WHERE payment_id IN (SELECT id FROM transactions WHERE owner_user_id = $1)
+           OR debt_id IN (SELECT id FROM transactions WHERE owner_user_id = $1)`,
+      [userId],
+    );
     await client.query('DELETE FROM transactions WHERE owner_user_id = $1', [userId]);
     await client.query('DELETE FROM customers WHERE owner_user_id = $1', [userId]);
     await client.query('DELETE FROM ai_interactions WHERE user_id = $1', [userId]);
@@ -80,7 +87,11 @@ export async function purgeUserDataNow(userId: string): Promise<void> {
               avatar_url = NULL,
               google_id = NULL,
               cpf = NULL,
+              registration_data = NULL,
               pix_key = NULL,
+              pix_key_type = NULL,
+              pix_receiver_name = NULL,
+              pix_receiver_city = NULL,
               password_hash = NULL,
               login_retained = false,
               is_active = false

@@ -7,21 +7,29 @@ export function PageHeader({
   onBack,
   actions,
   badge,
+  backLabel,
 }: {
   title: string;
   subtitle?: string;
   onBack: () => void;
   actions?: ReactNode;
   badge?: ReactNode;
+  backLabel?: string;
 }) {
   return (
     <header className="fp-page-head">
-      <button type="button" onClick={onBack} aria-label="Voltar">
-        <ChevronLeft size={22} strokeWidth={1.5} />
+      <button
+        type="button"
+        className={backLabel ? 'fp-page-back-label' : undefined}
+        onClick={onBack}
+        aria-label={backLabel ?? 'Voltar'}
+      >
+        <ChevronLeft size={22} strokeWidth={1.5} aria-hidden="true" />
+        {backLabel}
       </button>
       <div className="fp-page-titles">
         <div className="fp-page-title-line">
-          <h1>{title}</h1>
+          {title && <h1>{title}</h1>}
           {badge}
         </div>
         {subtitle ? <p>{subtitle}</p> : null}

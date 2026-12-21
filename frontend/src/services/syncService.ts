@@ -16,6 +16,7 @@ const PUSH_DEBOUNCE_MS = 4000;
 
 interface ServerCustomer {
   id: string;
+  registration_data?: Customer['registrationData'] | null;
   linked_user_id: string | null;
   is_active?: boolean;
   name: string;
@@ -49,6 +50,8 @@ interface ServerTransaction {
   total_installments: number | null;
   installment_group_id: string | null;
   applies_to_transaction_id?: string | null;
+  selected_debt_ids?: string[] | null;
+  allocations?: Array<{ debtId: string; amount: number | string }>;
   interest_rate: number | null;
   event_id: string | null;
   created_by_user_id?: string | null;
@@ -145,9 +148,31 @@ const jsonFetch = async (
   }
 };
 
+async function readTransactionPages(
+  first: Record<string, unknown>,
+  mayContinue: () => boolean = () => true,
+): Promise<ServerTransaction[] | null> {
+  if (!Array.isArray(first.transactions)) return null;
+  const rows = [...first.transactions] as ServerTransaction[];
+  let cursor = first.next_cursor as { time?: unknown; id?: unknown } | null | undefined;
+  const seen = new Set<string>();
+  while (cursor) {
+    if (typeof cursor.time !== 'string' || typeof cursor.id !== 'string') return null;
+    const key = new URLSearchParams({ cursor_time: cursor.time, cursor_id: cursor.id }).toString();
+    if (seen.has(key)) return null;
+    seen.add(key);
+    const page = await jsonFetch(`/transactions?${key}`);
+    if (!mayContinue() || !page || !Array.isArray(page.transactions)) return null;
+    rows.push(...page.transactions as ServerTransaction[]);
+    cursor = page.next_cursor as typeof cursor;
+  }
+  return rows;
+}
+
 const toClientCustomer = (s: ServerCustomer, local?: Customer): Customer => ({
   ...(local ?? {}),
   id: s.id,
+  registrationData: s.is_counterpart ? undefined : s.registration_data ?? undefined,
   isActive: s.is_active !== false,
   linkedUserId: s.linked_user_id,
   name: s.name,
@@ -166,6 +191,8 @@ const toClientCustomer = (s: ServerCustomer, local?: Customer): Customer => ({
 
 const toClientTransaction = (s: ServerTransaction, local?: Transaction): Transaction => ({
   ...(local ?? {}),
+  pixPendingSync: undefined,
+  allocationPendingSync: undefined,
   id: s.id,
   createdByUserId: s.created_by_user_id ?? local?.createdByUserId,
   ownerUserId: s.owner_user_id ?? local?.ownerUserId,
@@ -183,6 +210,8 @@ const toClientTransaction = (s: ServerTransaction, local?: Transaction): Transac
   totalInstallments: s.total_installments ?? local?.totalInstallments,
   installmentGroupId: s.installment_group_id ?? local?.installmentGroupId,
   appliesToTransactionId: s.applies_to_transaction_id ?? local?.appliesToTransactionId,
+  selectedDebtIds: s.selected_debt_ids ?? undefined,
+  allocations: s.allocations?.map((a) => ({ debtId: a.debtId, amount: Number(a.amount) })) ?? local?.allocations,
   isInstallmentSettlement: local?.isInstallmentSettlement,
   interestRate: s.interest_rate ?? local?.interestRate,
   // eventId e fromUserId são conceitos locais — preservados do cache
@@ -204,12 +233,14 @@ const toServerTransactionBody = (t: Transaction) => ({
   total_installments: t.totalInstallments ?? null,
   installment_group_id: t.installmentGroupId ?? null,
   applies_to_transaction_id: t.appliesToTransactionId ?? null,
+  selected_debt_ids: t.selectedDebtIds ?? [],
   interest_rate: t.interestRate ?? null,
   event_id: t.eventId ?? null,
 });
 
 const toServerCustomerBody = (c: Customer) => ({
   id: c.id,
+  ...(c.registrationData ? { registration_data: c.registrationData } : {}),
   name: c.name,
   phone: c.phone,
   email: c.email || null,
@@ -265,9 +296,18 @@ function readServerDataEpoch(me: Record<string, unknown> | null): string | null 
 export async function bootstrapSync(
   localCustomers: Customer[],
   localTransactions: Transaction[],
+  mayContinue: () => boolean = () => true,
 ): Promise<BootstrapResult> {
+  const cancelledResult = (): BootstrapResult => ({
+    customers: localCustomers,
+    transactions: localTransactions,
+    online: false,
+    cacheReset: false,
+  });
+  if (!mayContinue()) return cancelledResult();
   // 0. Epoch do servidor — reset de dados em produção invalida o cache local
   const me = await jsonFetch('/auth/me');
+  if (!mayContinue()) return cancelledResult();
   const serverEpoch = readServerDataEpoch(me);
   const localEpoch = localStorage.getItem(DATA_EPOCH_KEY);
   const epochMismatch = Boolean(serverEpoch && serverEpoch !== localEpoch);
@@ -292,11 +332,13 @@ export async function bootstrapSync(
     !localStorage.getItem(MIGRATED_FLAG) &&
     (workingCustomers.length > 0 || workingTransactions.length > 0)
   ) {
+    if (!mayContinue()) return cancelledResult();
     const imported = await jsonFetch('/sync/import', {
       method: 'POST',
       body: JSON.stringify({
         customers: workingCustomers.map((c) => ({
           id: c.id,
+          registrationData: c.registrationData,
           name: c.name,
           phone: c.phone || '',
           email: c.email || null,
@@ -307,7 +349,7 @@ export async function bootstrapSync(
           score: typeof c.score === 'number' ? Math.round(c.score) : null,
           createdAt: c.createdAt,
         })),
-        transactions: workingTransactions.map((t) => ({
+        transactions: workingTransactions.filter((t) => !t.pixPendingSync && !t.allocationPendingSync).map((t) => ({
           id: t.id,
           customerId: t.customerId,
           type: t.type,
@@ -321,12 +363,14 @@ export async function bootstrapSync(
           totalInstallments: t.totalInstallments ?? null,
           installmentGroupId: t.installmentGroupId ?? null,
           appliesToTransactionId: t.appliesToTransactionId ?? null,
+          selectedDebtIds: t.selectedDebtIds,
           isInstallmentSettlement: t.isInstallmentSettlement ?? false,
           interestRate: t.interestRate ?? null,
           eventId: t.eventId ?? null,
         })),
       }),
     });
+    if (!mayContinue()) return cancelledResult();
     if (imported) {
       localStorage.setItem(MIGRATED_FLAG, '1');
       const held = imported.creditConfirmationRequired;
@@ -337,10 +381,12 @@ export async function bootstrapSync(
   }
 
   // 2. Pull do servidor (fonte de verdade)
+  if (!mayContinue()) return cancelledResult();
   const [customersData, transactionsData] = await Promise.all([
     jsonFetch('/customers'),
     jsonFetch('/transactions'),
   ]);
+  if (!mayContinue()) return cancelledResult();
   if (!customersData || !transactionsData) {
     return {
       customers: workingCustomers,
@@ -349,6 +395,9 @@ export async function bootstrapSync(
       cacheReset,
     };
   }
+  const serverRows = await readTransactionPages(transactionsData, mayContinue);
+  if (!mayContinue()) return cancelledResult();
+  if (!serverRows) return { customers: workingCustomers, transactions: workingTransactions, online: false, cacheReset };
 
   const localCustomerById = new Map(workingCustomers.map((c) => [c.id, c]));
   const localTransactionById = new Map(workingTransactions.map((t) => [t.id, t]));
@@ -362,21 +411,22 @@ export async function bootstrapSync(
   if (!cacheReset) {
     customers = customers.concat(workingCustomers.filter((c) => !serverCustomerIds.has(c.id)));
   }
-  const serverTransactions = (transactionsData.transactions as ServerTransaction[]).map((s) =>
+  const serverTransactions = serverRows.map((s) =>
     toClientTransaction(s, localTransactionById.get(s.id)),
   );
   const serverTransactionIds = new Set(serverTransactions.map((t) => t.id));
   const heldIds = new Set(heldForCredit);
+  const pendingDebtIds = new Set(workingTransactions.filter((t) => t.allocationPendingSync).flatMap((t) => t.selectedDebtIds ?? []));
   const transactions = cacheReset
     ? serverTransactions
     : serverTransactions.concat(
-        workingTransactions.filter((t) => heldIds.has(t.id) && !serverTransactionIds.has(t.id)),
+        workingTransactions.filter((t) => (heldIds.has(t.id) || t.pixPendingSync === true || t.allocationPendingSync === true || pendingDebtIds.has(t.id)) && !serverTransactionIds.has(t.id)),
       );
 
   // 3. Registrar shadow para o diff do push. O item que espera confirmação
   // fica de fora, para o próximo envio pedir o aceite na tela.
   // Após cacheReset, shadow = só servidor → push não reenvia o descartado.
-  shadowCustomers = new Map(customers.map((c) => [c.id, fingerprintCustomer(c)]));
+  shadowCustomers = new Map(customers.filter((c) => serverCustomerIds.has(c.id)).map((c) => [c.id, fingerprintCustomer(c)]));
   shadowTransactions = new Map(serverTransactions.map((t) => [t.id, fingerprintTransaction(t)]));
 
   if (serverEpoch && !localStorage.getItem(DATA_EPOCH_KEY)) {
@@ -386,7 +436,7 @@ export async function bootstrapSync(
   return { customers, transactions, online: true, cacheReset };
 }
 
-export type StatusPatch = { id: string; status: Transaction['status'] };
+export type StatusPatch = { id: string; status: Transaction['status']; synced?: boolean; allocations?: Transaction['allocations'] };
 export type BalancePatch = { id: string; balance: number };
 export type TransactionRejectionNotice = {
   id: string;
@@ -400,6 +450,7 @@ const installmentRejectionMessages: Record<string, string> = {
   INVALID_SETTLEMENT_AMOUNT: 'A quitação precisa corresponder ao saldo total restante. O lançamento local foi removido.',
   INVALID_REFERENCE: 'A parcela ou empréstimo não está mais disponível. O lançamento local foi removido.',
   INSTALLMENT_PAYMENT_IMMUTABLE: 'O lançamento de parcelas foi atualizado no servidor porque seu valor ou vínculo não pode ser editado.',
+  DEBT_HAS_ALLOCATIONS: 'Este lançamento possui pagamentos vinculados ativos. Cancele os pagamentos antes de alterá-lo.',
 };
 
 /**
@@ -511,13 +562,11 @@ export async function pushLocalChanges(
   onTransactionRejected?: (notice: TransactionRejectionNotice) => void,
 ): Promise<void> {
   const patches: StatusPatch[] = [];
+  const immediateBalances: BalancePatch[] = [];
   let transactionsChanged = false;
 
   for (const c of customers) {
     if (generation !== syncGeneration) return;
-    // Sem telefone, o servidor rejeita (campo obrigatório) — não tenta
-    // enviar; o cliente fica só local até o telefone ser preenchido.
-    if (!c.phone || !c.phone.trim()) continue;
     const fp = fingerprintCustomer(c);
     if (blockedPhone.get(c.id) === fp) continue;
     const known = shadowCustomers.get(c.id);
@@ -560,6 +609,7 @@ export async function pushLocalChanges(
     if (waitingCredit.get(t.id) === fp) continue;
     const known = shadowTransactions.get(t.id);
     if (known === fp) continue;
+    if (known === undefined && t.selectedDebtIds?.some((id) => transactions.some((debt) => debt.id === id) && !shadowTransactions.has(id))) continue;
     const payload = withCreditFlag(t);
     if (known === undefined) {
       const sent = await readApi('/transactions', {
@@ -572,6 +622,10 @@ export async function pushLocalChanges(
         onCreditNeeded?.(t.id);
         continue;
       }
+      if (t.selectedDebtIds?.length && sent.code && ['INACTIVE_CUSTOMER', 'ACCOUNT_CLOSED', 'ALREADY_EXISTS', 'VALIDATION_ERROR'].includes(sent.code)) {
+        onTransactionRejected?.({ id: t.id, message: 'Não foi possível sincronizar o pagamento vinculado. Verifique o cliente e registre novamente.' });
+        continue;
+      }
       if (sent.code && installmentRejectionMessages[sent.code]) {
         onTransactionRejected?.({ id: t.id, message: installmentRejectionMessages[sent.code] });
         continue;
@@ -581,13 +635,14 @@ export async function pushLocalChanges(
       waitingCredit.delete(t.id);
       shadowTransactions.set(t.id, fp);
       const serverTx = sent.data.transaction as ServerTransaction | undefined;
-      if (serverTx && serverTx.status !== t.status) {
-        patches.push({ id: t.id, status: serverTx.status });
+      if (t.selectedDebtIds?.length && sent.data.balance != null) immediateBalances.push({ id: t.customerId, balance: Number(sent.data.balance) });
+      if (serverTx && (serverTx.status !== t.status || t.pixPendingSync || t.selectedDebtIds?.length)) {
+        patches.push({ id: t.id, status: serverTx.status, synced: true, ...(serverTx.allocations ? { allocations: serverTx.allocations.map((a) => ({ debtId: a.debtId, amount: Number(a.amount) })) } : {}) });
         shadowTransactions.set(t.id, fingerprintTransaction({ ...t, status: serverTx.status }));
       }
       continue;
     }
-    const { isInstallmentSettlement: _isSettlementOnly, ...patchablePayload } = payload;
+    const { isInstallmentSettlement: _isSettlementOnly, selected_debt_ids: _selectedDebts, ...patchablePayload } = payload;
     const result = await readApi(`/transactions/${t.id}`, {
       method: 'PATCH',
       body: JSON.stringify({ ...patchablePayload, id: undefined, customer_id: undefined }),
@@ -597,7 +652,8 @@ export async function pushLocalChanges(
       const message = result.code ? installmentRejectionMessages[result.code] : undefined;
       if (result.code && message) {
         const data = await jsonFetch('/transactions');
-        const serverTransactions = data?.transactions as ServerTransaction[] | undefined;
+        const serverTransactions = data ? await readTransactionPages(data, () => generation === syncGeneration) : null;
+        if (generation !== syncGeneration) return;
         const serverTransaction = serverTransactions?.find((item) => item.id === t.id);
         if (serverTransaction) {
           const restored = toClientTransaction(serverTransaction, t);
@@ -615,8 +671,8 @@ export async function pushLocalChanges(
       waitingCredit.delete(t.id);
       shadowTransactions.set(t.id, fp);
       const serverTx = result.data.transaction as ServerTransaction | undefined;
-      if (serverTx && serverTx.status !== t.status) {
-        patches.push({ id: t.id, status: serverTx.status });
+      if (serverTx && (serverTx.status !== t.status || t.pixPendingSync)) {
+        patches.push({ id: t.id, status: serverTx.status, synced: true });
         shadowTransactions.set(t.id, fingerprintTransaction({ ...t, status: serverTx.status }));
       }
     }
@@ -626,14 +682,24 @@ export async function pushLocalChanges(
   for (const id of Array.from(shadowTransactions.keys())) {
     if (generation !== syncGeneration) return;
     if (!liveTransactionIds.has(id)) {
-      const result = await jsonFetch(`/transactions/${id}`, { method: 'DELETE' });
-      if (result) {
+      const result = await readApi(`/transactions/${id}`, { method: 'DELETE' });
+      if (result.ok) {
         transactionsChanged = true;
         shadowTransactions.delete(id);
+      } else if (result.code === 'DEBT_HAS_ALLOCATIONS') {
+        const data = await jsonFetch('/transactions');
+        const row = (data ? await readTransactionPages(data, () => generation === syncGeneration) : null)?.find((item) => item.id === id);
+        if (generation !== syncGeneration) return;
+        if (row) {
+          const restored = toClientTransaction(row);
+          shadowTransactions.set(id, fingerprintTransaction(restored));
+          onTransactionRejected?.({ id, message: installmentRejectionMessages.DEBT_HAS_ALLOCATIONS, transaction: restored });
+        }
       }
     }
   }
 
+  if (generation === syncGeneration && immediateBalances.length > 0) onBalancesFromServer?.(immediateBalances);
   if (generation === syncGeneration && patches.length > 0) onStatusFromServer(patches);
   if (generation === syncGeneration && transactionsChanged) {
     const data = await jsonFetch('/customers');
@@ -761,13 +827,14 @@ export interface CustomerSaveError {
 export async function saveCustomerToServer(
   customer: Customer,
   editing: boolean,
+  registrationFlow = false,
 ): Promise<CustomerSaveError | 'offline' | null> {
   const body = toServerCustomerBody(customer);
   const send = async (method: 'POST' | 'PATCH', path: string) => {
     const res = await fetch(`${API_URL}${path}`, {
       method,
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(registrationFlow ? { 'X-Registration-Flow': 'v1' } : {}) },
       body: JSON.stringify(body),
     });
     let data: {
@@ -888,6 +955,7 @@ export async function resendTransaction(id: string): Promise<boolean> {
 }
 
 export interface ProfileUpdateInput {
+  registration_data?: Customer['registrationData'];
   full_name?: string;
   phone?: string | null;
   address?: string | null;
@@ -902,5 +970,5 @@ export interface ProfileUpdateInput {
  * cadastre você certinho pelo telefone.
  */
 export async function updateProfile(input: ProfileUpdateInput): Promise<boolean> {
-  return (await jsonFetch('/users/me', { method: 'PATCH', body: JSON.stringify(input) })) !== null;
+  return (await jsonFetch('/users/me', { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Registration-Flow': 'v1' }, body: JSON.stringify(input) })) !== null;
 }

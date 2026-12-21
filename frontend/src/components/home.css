@@ -1,0 +1,242 @@
+.fp-home {
+  gap: 15px;
+  padding-top: 15px;
+  color: var(--fp-ink);
+  font-family: var(--fp-roboto);
+  line-height: 1.4;
+}
+
+.fp-home-left { gap: 0; }
+
+.fp-home-greeting {
+  margin: 0 0 9px;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -.016em;
+  overflow-wrap: anywhere;
+}
+
+.fp-home .fp-balance-grid {
+  position: relative;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.fp-home .fp-eye {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  width: 44px;
+  height: 44px;
+  background: var(--fp-brand-soft);
+  color: var(--fp-brand);
+}
+
+.fp-home .fp-balance-tile {
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  padding: 6px 10px 0 0;
+  min-height: 44px;
+}
+
+.fp-home .fp-home-total {
+  grid-column: 1 / -1;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--fp-divider);
+  padding: 0 52px 9px 0;
+}
+
+.fp-home .fp-balance-tile:last-child {
+  border-inline-start: 1px solid var(--fp-divider);
+  padding-inline: 15px 0;
+}
+
+.fp-home .fp-home-balance-label {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0;
+  color: var(--fp-copy-muted);
+}
+
+.fp-home .fp-home-total .fp-home-balance-label { color: var(--fp-action-debt); }
+.fp-home .fp-home-received .fp-home-balance-label { color: var(--fp-action-paid); }
+
+.fp-home .fp-balance-tile strong {
+  margin: 2px 0 0;
+  font-size: 16px;
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.fp-home .fp-balance-tile .fp-amt-debt {
+  margin: 3px 0;
+  color: var(--fp-ink);
+  font-size: clamp(31px, 9.75vw, 39px);
+  letter-spacing: -.028em;
+}
+
+.fp-home strong .fp-home-currency {
+  display: inline;
+  color: inherit;
+  font-size: .52em;
+  letter-spacing: normal;
+}
+
+.fp-home .fp-balance-tile .fp-debtors {
+  display: block;
+  color: var(--fp-copy-muted);
+}
+
+.fp-home .fp-balance-tile .fp-amt-paid { color: var(--fp-action-paid); }
+.fp-home .fp-balance-tile .danger { color: var(--fp-debt); }
+
+.fp-home .fp-shortcut-card {
+  margin: 22px 0 30px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.fp-home .fp-shortcuts { gap: clamp(5px, 2vw, 8px); }
+.fp-home .fp-shortcuts .fp-quick { min-height: 60px; padding: 0; }
+.fp-home .fp-shortcuts .fp-quick-pill {
+  width: 100%;
+  height: 37px;
+  border-radius: 22px;
+  background: var(--fp-brand);
+}
+.fp-home .fp-shortcuts .fp-quick-pill--debt { background: var(--fp-action-debt); }
+.fp-home .fp-shortcuts .fp-quick-pill--paid { background: var(--fp-action-paid); }
+
+.fp-home .fp-shortcuts .fp-quick-label { font-size: clamp(10px, 3vw, 12px); }
+.fp-home .fp-quick-pill--debt + .fp-quick-label { color: var(--fp-action-debt); }
+.fp-home .fp-quick-pill--paid + .fp-quick-label { color: var(--fp-action-paid); }
+
+.fp-home .fp-quick:active .fp-quick-pill { filter: brightness(.92); }
+.fp-tabbar button.fp-tabbar-add:active { background: var(--fp-brand-pressed); }
+
+.fp-home .fp-ask-line {
+  height: auto;
+  min-height: 47px;
+  padding: 6px 12px;
+  border: 1px solid var(--fp-field-outline);
+  border-radius: var(--fp-control-radius);
+  background: var(--fp-paper);
+  color: var(--fp-copy-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.fp-home .fp-ask-line svg { flex: none; color: inherit; }
+
+.fp-home .fp-home-attention-list {
+  padding: 0 12px;
+  border-radius: var(--fp-panel-radius);
+  background: var(--fp-paper);
+}
+
+.fp-home .fp-attention { padding: 0; }
+.fp-home .fp-attention-row { min-height: 56px; }
+.fp-home .fp-attention-row + .fp-attention-row { border-color: var(--fp-divider); }
+.fp-home .fp-attention-row .fp-list-amt { font-variant-numeric: tabular-nums; }
+.fp-home .fp-attention-row .fp-list-amt.danger { color: var(--fp-debt); }
+
+.fp-home .fp-card-head { margin-bottom: 2px; }
+.fp-home .fp-card-head h2 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -.014em;
+}
+
+.fp-home .fp-card-head h2 .fp-only-desk {
+  color: inherit;
+  font: inherit;
+}
+
+.fp-home .fp-card-head button {
+  min-width: 44px;
+  padding: 0 3px;
+  color: var(--fp-brand);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.fp-home .fp-month, .fp-home .fp-chart-desk {
+  padding: 10px 16px 16px;
+  border: 0;
+  border-radius: var(--fp-panel-radius);
+  background: var(--fp-paper);
+}
+
+.fp-home .fp-month > .fp-month-nums {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.fp-home .fp-month-nums :is(p, strong) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.fp-home .fp-month-nums p { font-size: 13px; font-weight: 500; }
+
+.fp-home .fp-month-nums strong {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fp-home .fp-month-fill {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+}
+
+.fp-home .fp-legend { font-size: 13px; }
+.fp-home .fp-chart-mobile { margin-top: 16px; }
+.fp-home .fp-chart { height: 180px; }
+.fp-home .fp-chart-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--fp-muted); }
+.fp-home .fp-chart-legend span::before {
+  display: inline-block;
+  width: 12px;
+  height: 2px;
+  margin: 0 5px 3px 0;
+  border-radius: 2px;
+}
+.fp-home .fp-chart :is(.recharts-wrapper, .recharts-surface):focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
+}
+.fp-home .fp-chart :is(.recharts-wrapper, .recharts-surface):focus-visible {
+  outline: 2px solid var(--fp-muted);
+  outline-offset: 2px;
+  border: 0;
+  box-shadow: none;
+}
+.fp-home .fp-chart-debt::before { content: ''; background: var(--fp-debt); }
+.fp-home .fp-chart-received::before { content: ''; background: var(--fp-received); }
+.fp-home .fp-chart-tooltip {
+  color: var(--fp-muted);
+  font-size: 11px;
+}
+.fp-home .fp-chart-active-point text { font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--fp-paper); stroke-width: 3px; stroke-linejoin: round; }
+
+@media (hover: hover) and (pointer: fine) {
+  .fp-home .fp-quick:hover .fp-quick-pill { filter: brightness(.92); }
+  .fp-home .fp-ask-line:hover { background: var(--fp-control-surface); }
+  .fp-tabbar button.fp-tabbar-add:not([aria-disabled="true"]):hover {
+    background: var(--fp-brand-pressed);
+  }
+}
+
+@media (max-width: 959px) {
+  .fp-home-top { display: grid; gap: 14px; }
+}
+
+@media (min-width: 960px) {
+  .fp-home .fp-attention { padding-top: 32px; }
+}

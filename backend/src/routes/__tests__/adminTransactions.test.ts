@@ -60,6 +60,19 @@ function withCookie(token: string) {
 
 function mockRoleAs(role: string | null) {
   mockedQuery.mockImplementation(async (sql: string) => {
+    if (sql.includes('FROM users u') && sql.includes('ANY($1::uuid[])')) {
+      return {
+        rows: [
+          {
+            id: USER_ID,
+            role: 'user',
+            plan: 'PRO',
+            status: 'active',
+            current_period_end: '2027-01-01T00:00:00.000Z',
+          },
+        ],
+      };
+    }
     if (sql.includes('SELECT role FROM users WHERE id = $1')) {
       return { rows: role === null ? [] : [{ role }] };
     }
@@ -78,6 +91,7 @@ function mockRoleAs(role: string | null) {
             description: 'teste',
             owner_name: 'Dono',
             customer_name: 'Cliente',
+            owner_user_id: USER_ID,
             linked_user_name: null,
           },
         ],
@@ -105,7 +119,12 @@ describe('GET /api/admin/transactions', () => {
     };
     expect(body.success).toBe(true);
     expect(body.transactions).toHaveLength(1);
-    expect(body.transactions[0]).toMatchObject({ dono: 'Dono', cliente: 'Cliente', tipo: 'DEBT' });
+    expect(body.transactions[0]).toMatchObject({
+      dono: 'Dono',
+      cliente: 'Cliente',
+      tipo: 'DEBT',
+      plan: 'PRO',
+    });
     expect(body.meta.total).toBe(1);
     const sql = mockedQuery.mock.calls.map((c) => String(c[0])).join('\n');
     expect(sql).toMatch(/FROM transactions t/i);
@@ -149,6 +168,19 @@ describe('GET /api/admin/transactions', () => {
   it('exports filtered CSV with formula escaping and no sensitive fields', async () => {
     mockRoleAs('admin');
     mockedQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes('FROM users u') && sql.includes('ANY($1::uuid[])')) {
+        return {
+          rows: [
+            {
+              id: USER_ID,
+              role: 'user',
+              plan: 'PRO',
+              status: 'active',
+              current_period_end: '2027-01-01T00:00:00.000Z',
+            },
+          ],
+        };
+      }
       if (sql.includes('SELECT role FROM users WHERE id = $1'))
         return { rows: [{ role: 'admin' }] };
       if (sql.includes('FROM transactions t'))
@@ -156,6 +188,7 @@ describe('GET /api/admin/transactions', () => {
           rows: [
             {
               owner_name: '=Dono',
+              owner_user_id: USER_ID,
               customer_name: '+Cliente',
               type: '-DEBT',
               status: '@PENDING',
@@ -164,6 +197,7 @@ describe('GET /api/admin/transactions', () => {
             },
             {
               owner_name: '\tNome',
+              owner_user_id: USER_ID,
               customer_name: '\rCliente',
               type: 'PAYMENT',
               status: 'CONFIRMED',
@@ -172,6 +206,7 @@ describe('GET /api/admin/transactions', () => {
             },
             {
               owner_name: 'João Silva',
+              owner_user_id: USER_ID,
               customer_name: 'Ana Costa',
               type: 'DEBT',
               status: 'PENDING',
@@ -191,6 +226,8 @@ describe('GET /api/admin/transactions', () => {
     expect(csv).toContain("'=Dono");
     expect(csv).toContain("'+Cliente");
     expect(csv).toContain("'-DEBT");
+    expect(csv).toContain('"Dono","Cliente","Plano","Tipo","Status","Valor","Data"');
+    expect(csv).toContain('PRO');
     expect(csv).toContain("'@PENDING");
     expect(csv).toContain('"Nome"');
     expect(csv).toContain('"Cliente"');
