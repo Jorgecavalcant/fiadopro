@@ -6056,13 +6056,13 @@ const App: React.FC = () => {
                           <div className="space-y-3">
                             <p>As parcelas vencem a cada 30 dias. A primeira vence na data informada ou, se estiver vazia, em 30 dias.</p>
                             {currentAmountValue != null && currentAmountValue > 0 && (
-                              <div aria-label="Prévia das parcelas">
+                              <ul aria-label="Prévia das parcelas" className="space-y-1">
                                 {Array.from({ length: installmentCount }, (_, i) => {
                                   const first = brDateInputToTimestamp(dueDateInput) ?? Date.now() + 30 * 86400000;
                                   const value = Math.round(calcInstallment(currentAmountValue, hasInterest ? installmentInterestRate : 0, installmentCount) * 100) / 100;
-                                  return <p key={i}>{i + 1}/{installmentCount} · {formatBrDate(first + i * 30 * 86400000)} · {formatCurrency(value)}</p>;
+                                  return <li key={i}>{i + 1}/{installmentCount} · {formatBrDate(first + i * 30 * 86400000)} · {formatCurrency(value)}</li>;
                                 })}
-                              </div>
+                              </ul>
                             )}
                             <div className="flex items-center gap-3">
                               <div className="flex-1">
