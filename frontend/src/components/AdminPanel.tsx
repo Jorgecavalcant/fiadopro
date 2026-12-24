@@ -294,6 +294,7 @@ const AdminSubscriptionsTab: React.FC = () => {
     <section className="fp-card">
       <div className="fp-card-header">
         <h2>Assinaturas e pagamentos</h2>
+        <p>Assinaturas Stripe representam cobranças; uma cortesia pode conceder um plano sem assinatura paga.</p>
         <span>Somente leitura</span>
       </div>
       {error && (
@@ -552,7 +553,7 @@ const UsersTab: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => {
                             'Contato não informado'}
                       </p>
                       <p className="fp-admin-user-meta">
-                        {u.role === 'admin' ? 'Administrador' : 'Comerciante'} · Plano{' '}
+                        {u.role === 'admin' ? 'Administrador' : 'Comerciante'} · Plano efetivo{' '}
                         {u.plan || 'Free'}
                         {u.legal_hold || u.block_reason
                           ? ` · ${u.legal_hold ? 'Ordem judicial' : BLOCK_REASON_LABEL[u.block_reason || ''] || 'Bloqueio'}`

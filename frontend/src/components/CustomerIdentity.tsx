@@ -73,6 +73,10 @@ export function CustomerIdentity({
               <span style={{ width: `${Math.min(100, score / 10)}%` }} />
             </div>
             <span className="fp-score-label">{scoreLabel}</span>
+            <details>
+              <summary>Como é calculada?</summary>
+              <p>Sem histórico confirmado, começa em 500. Com histórico, parte de 700 e considera pagamentos e abatimentos, vencimentos, saldo em aberto e proporção paga. A nota vai de 0 a 1.000.</p>
+            </details>
             {onToggleTrusted ? (
               <button
                 type="button"
