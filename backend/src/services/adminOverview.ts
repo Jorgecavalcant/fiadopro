@@ -238,10 +238,10 @@ export async function loadAdminOverview(
            COALESCE(SUM(CASE
              WHEN s.provider = 'stripe' AND s.status = 'active' AND s.plan IN ('PRO', 'ENTERPRISE') AND s.current_period_end > NOW()
              THEN CASE
-               WHEN s.stripe_price_id = $1 THEN $2
-               WHEN s.stripe_price_id = $3 THEN $4
-               ELSE 0 END
-             ELSE 0 END), 0)::float8 AS mrr,
+               WHEN s.stripe_price_id = $1 THEN $2::numeric
+               WHEN s.stripe_price_id = $3 THEN $4::numeric
+               ELSE 0::numeric END
+             ELSE 0::numeric END), 0::numeric)::float8 AS mrr,
            COUNT(*) FILTER (WHERE s.provider = 'stripe' AND s.status = 'active' AND s.plan IN ('PRO', 'ENTERPRISE') AND s.current_period_end > NOW())::int AS active_subscribers,
            COUNT(*) FILTER (WHERE s.provider = 'stripe' AND s.canceled_at >= ($5::date::timestamp AT TIME ZONE '${ZONE}') AND s.canceled_at < (($6::date + 1)::timestamp AT TIME ZONE '${ZONE}'))::int AS cancellations,
            COUNT(*) FILTER (WHERE s.provider = 'stripe' AND s.status IN ('past_due', 'unpaid') AND s.updated_at >= ($5::date::timestamp AT TIME ZONE '${ZONE}') AND s.updated_at < (($6::date + 1)::timestamp AT TIME ZONE '${ZONE}'))::int AS payment_failures

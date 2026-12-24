@@ -83,7 +83,8 @@ export const AdminOverviewTab: React.FC = () => {
       const data = await adminFetch<Overview>(`/overview?${filterQuery(applied)}`);
       setReport(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao carregar a visão geral');
+      console.error('[admin.overview] Falha ao carregar visão geral', err);
+      setError('Não foi possível carregar a visão geral. Tente novamente.');
     } finally {
       setLoading(false);
     }
@@ -105,7 +106,8 @@ export const AdminOverviewTab: React.FC = () => {
       link.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao exportar');
+      console.error('[admin.overview.export] Falha ao exportar visão geral', err);
+      setError('Não foi possível exportar a visão geral. Tente novamente.');
     } finally {
       setExporting(null);
     }
