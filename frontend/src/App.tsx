@@ -4400,7 +4400,7 @@ const App: React.FC = () => {
         }
       }
       setSavingTransaction(true);
-      const method = formData.get('paymentMethod') as PaymentMethod;
+      const method = (formData.get('paymentMethod') as PaymentMethod | null) ?? undefined;
       const dueDate = dueDateInput;
       const eventId = formData.get('eventId') as string;
       const attachmentFile = formData.get('attachment') as File;
@@ -5998,7 +5998,7 @@ const App: React.FC = () => {
                           className="w-full px-5 py-3 bg-white border-2 border-[var(--fp-divider)] rounded-t42md font-bold focus:border-[var(--fp-brand)]"
                         />
                       </div>
-                    ) : (
+                    ) : transactionType !== 'ABATIMENTO' ? (
                       <div>
                         <label className="fp-label">
                           {t.paymentMethod}
@@ -6013,7 +6013,7 @@ const App: React.FC = () => {
                           <option value="COMPENSATION">{t.compensation}</option>
                         </select>
                       </div>
-                    )}
+                    ) : null}
                     </div>
                     <div className="fp-form-card">
                       <h2>Comprovante</h2>
@@ -6054,6 +6054,16 @@ const App: React.FC = () => {
                         />
                         {isInstallment && (
                           <div className="space-y-3">
+                            <p>As parcelas vencem a cada 30 dias. A primeira vence na data informada ou, se estiver vazia, em 30 dias.</p>
+                            {currentAmountValue != null && currentAmountValue > 0 && (
+                              <ul aria-label="Prévia das parcelas" className="space-y-1">
+                                {Array.from({ length: installmentCount }, (_, i) => {
+                                  const first = brDateInputToTimestamp(dueDateInput) ?? Date.now() + 30 * 86400000;
+                                  const value = Math.round(calcInstallment(currentAmountValue, hasInterest ? installmentInterestRate : 0, installmentCount) * 100) / 100;
+                                  return <li key={i}>{i + 1}/{installmentCount} · {formatBrDate(first + i * 30 * 86400000)} · {formatCurrency(value)}</li>;
+                                })}
+                              </ul>
+                            )}
                             <div className="flex items-center gap-3">
                               <div className="flex-1">
                                 <label className="fp-label">

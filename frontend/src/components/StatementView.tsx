@@ -127,8 +127,8 @@ export function StatementView({
       })
       .join('');
     const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Fiado Pro — Extrato geral</title>
-<style>@page{margin:16mm}*{box-sizing:border-box}body{font-family:Roboto,system-ui,sans-serif;padding:24px;color:#141820}h1{font-size:22px;color:${getComputedStyle(document.documentElement).getPropertyValue('--fp-brand').trim() || '#094d38'}}p{color:#4b5563}.brand{font-weight:700;letter-spacing:.04em;color:${getComputedStyle(document.documentElement).getPropertyValue('--fp-brand').trim() || '#094d38'}}.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0}.sum div{border:1px solid #d8d9d4;padding:10px}.sum span{display:block;font-size:12px}.sum strong{font-size:15px}table{width:100%;border-collapse:collapse}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}td{padding:8px 6px;border-bottom:1px solid #d8d9d4;font-size:12px} @media print{body{padding:0}}</style></head>
-<body><div class="brand">FIADO PRO</div><h1>Extrato geral</h1><p>Período: ${esc(periodLabel)}</p><div class="sum">${summary}</div>
+<style>@page{margin:16mm}*{box-sizing:border-box}body{font-family:system-ui,sans-serif;padding:24px;color:#141820}h1{font-size:22px;color:${getComputedStyle(document.documentElement).getPropertyValue('--fp-brand').trim() || '#094d38'}}p{color:#4b5563}.brand{font-weight:700;letter-spacing:.04em;color:${getComputedStyle(document.documentElement).getPropertyValue('--fp-brand').trim() || '#094d38'}}.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0}.sum div{border:1px solid #d8d9d4;padding:10px}.sum span{display:block;font-size:12px}.sum strong{font-size:15px}table{width:100%;border-collapse:collapse}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}td{padding:8px 6px;border-bottom:1px solid #d8d9d4;font-size:12px} @media print{body{padding:0}}</style></head>
+<body><div class="brand">FIADO PRO</div><h1>Extrato geral</h1><p>Período: ${esc(periodLabel)}. Totais de todo o período; busca e tipo filtram apenas a lista.</p><div class="sum">${summary}</div>
 <table><thead><tr><th>Data</th><th>Cliente</th><th>Descrição</th><th>Valor</th></tr></thead><tbody>${body}</tbody></table><p>Gerado em ${esc(formatBrDateTime(Date.now()))}</p>
 <script>window.onload=function(){window.print();}</script></body></html>`;
     const win = window.open('', '_blank');
@@ -172,6 +172,7 @@ export function StatementView({
           <BrDateField value={toDate} onChange={setToDate} ariaLabel="Data final" />
         </div>
       )}
+      <p className="fp-view-lead">Totais de todo o período selecionado; busca e tipo filtram apenas a lista.</p>
       <BalanceSummary label={outstanding.label} amount={formatCurrency(outstanding.value)}>
         O que foi lançado e ainda está em aberto.
       </BalanceSummary>

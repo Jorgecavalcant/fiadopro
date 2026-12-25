@@ -247,7 +247,7 @@ export const AdminGrantsTab: React.FC = () => {
               setError('');
             }}
           >
-            Conceder plano<span>Uma conta específica</span>
+            Conceder plano<span>Uma conta específica, sem criar assinatura Stripe</span>
           </button>
           <button
             type="button"
