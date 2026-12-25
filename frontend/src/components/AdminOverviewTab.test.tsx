@@ -25,6 +25,7 @@ const report = {
 };
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   document.body.innerHTML = '';
 });
@@ -57,6 +58,41 @@ describe('visão geral', () => {
     const urls = fetchMock.mock.calls.map((call) => String(call));
     expect(urls.some((url) => url.includes('/ai'))).toBe(false);
 
+    act(() => root.unmount());
+  });
+
+  it('mostra mensagem amigável se a API falhar ao carregar', async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: false,
+      json: async () => ({ error: { message: 'invalid input syntax for type integer: "17.96"' } }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root: Root = createRoot(host);
+    await act(async () => root.render(<AdminOverviewTab />));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(document.body.textContent).toContain('Não foi possível carregar a visão geral. Tente novamente.');
+    expect(document.body.textContent).not.toContain('invalid input syntax');
+    act(() => root.unmount());
+  });
+
+  it('mostra mensagem amigável se a exportação falhar', async () => {
+    const fetchMock = vi.fn(async (url: string) => url.includes('/export')
+      ? { ok: false, blob: async () => new Blob(), json: async () => ({ error: { message: 'PostgreSQL error' } }) }
+      : { ok: true, json: async () => report });
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root: Root = createRoot(host);
+    await act(async () => root.render(<AdminOverviewTab />));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    const button = [...document.querySelectorAll('button')].find((item) => item.textContent?.includes('Exportar PDF'))!;
+    await act(async () => button.click());
+    expect(document.body.textContent).toContain('Não foi possível exportar a visão geral. Tente novamente.');
+    expect(document.body.textContent).not.toContain('PostgreSQL error');
     act(() => root.unmount());
   });
 });

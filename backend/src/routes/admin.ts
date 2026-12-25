@@ -486,7 +486,8 @@ router.get('/overview', async (req: AuthRequest, res: Response, next: NextFuncti
   } catch (err) {
     if (err instanceof z.ZodError)
       return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
-    next(err);
+    console.error('[admin.overview] Falha inesperada ao carregar visão geral', err);
+    next(new ApiError(500, 'Não foi possível carregar a visão geral. Tente novamente.', 'OVERVIEW_LOAD_FAILED'));
   }
 });
 
@@ -520,7 +521,8 @@ async function sendOverviewExport(req: AuthRequest, res: Response, next: NextFun
   } catch (err) {
     if (err instanceof z.ZodError)
       return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
-    next(err);
+    console.error('[admin.overview.export] Falha inesperada ao exportar visão geral', err);
+    next(new ApiError(500, 'Não foi possível exportar a visão geral. Tente novamente.', 'OVERVIEW_EXPORT_FAILED'));
   }
 }
 

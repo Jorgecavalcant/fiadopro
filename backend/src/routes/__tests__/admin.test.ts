@@ -519,6 +519,45 @@ function pdfContentText(buffer: Buffer): string {
 }
 
 describe('GET /api/admin/overview', () => {
+  it.each(['7', '30'])('calcula MRR decimal no preset %s e tipa os ramos do CASE', async (preset) => {
+    mockedQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes('SELECT role FROM users WHERE id = $1')) return { rows: [{ role: 'admin' }] };
+      if (sql.includes('FROM subscriptions s')) {
+        expect(sql).toContain('$2::numeric');
+        expect(sql).toContain('$4::numeric');
+        expect(sql).toContain('ELSE 0::numeric');
+        expect(sql).toContain('0::numeric)::float8 AS mrr');
+        return { rows: [{ mrr: 45.92, active_subscribers: 2, cancellations: 0, payment_failures: 0 }] };
+      }
+      if (sql.includes('overview:')) return { rows: [{ total: 0 }] };
+      return { rows: [] };
+    });
+    const res = await fetch(`${baseUrl}/api/admin/overview?preset=${preset}`, { headers: withCookie(adminToken) });
+    const body = await json(res);
+    expect(res.status).toBe(200);
+    expect(body.mrr).toBe(45.92);
+    const billingCall = mockedQuery.mock.calls.find(([sql]) => String(sql).includes('FROM subscriptions s'));
+    expect(billingCall?.[1]?.[1]).toBe(17.96);
+    expect(billingCall?.[1]?.[3]).toBe(27.96);
+  });
+
+  it('oculta detalhes do banco em erro inesperado', async () => {
+    mockedQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes('SELECT role FROM users WHERE id = $1')) return { rows: [{ role: 'admin' }] };
+      throw new Error('invalid input syntax for type integer: "17.96"');
+    });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const res = await fetch(`${baseUrl}/api/admin/overview?preset=7`, { headers: withCookie(adminToken) });
+      const body = await json(res);
+      expect(res.status).toBe(500);
+      expect(body.error.message).toBe('Não foi possível carregar a visão geral. Tente novamente.');
+      expect(JSON.stringify(body)).not.toContain('Postgres');
+      expect(JSON.stringify(body)).not.toContain('17.96');
+      expect(log).toHaveBeenCalled();
+    } finally { log.mockRestore(); }
+  });
+
   it('devolve os seis numeros do intervalo sem colar a data no SQL', async () => {
     const dates: [string, string] = ['2026-04-01', '2026-04-07'];
     mockOverview(dates, 'DEBT');
