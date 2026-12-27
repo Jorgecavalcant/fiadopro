@@ -179,7 +179,7 @@ environment:
 **Fix Necessário:**
 ```bash
 # Usar variáveis de ambiente
-echo "DB_PASSWORD=GeradorDeSenha2026!" > .env.db
+echo "DB_PASSWORD=<defina-uma-senha-local>" > .env.db
 # Carregar em docker-compose:
 environment:
   POSTGRES_PASSWORD: ${DB_PASSWORD}
