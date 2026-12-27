@@ -36,6 +36,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 4000
+      TRUST_PROXY_HOPS: 2
       DB_HOST: fiado-pro-staging-db
       DB_PORT: 5432
       DB_NAME: fiado_pro
@@ -53,7 +54,7 @@ services:
       ASAAS_API_KEY: ${ASAAS_API_KEY:-}
       ASAAS_WEBHOOK_TOKEN: ${ASAAS_WEBHOOK_TOKEN:-}
       ASAAS_BASE_URL: ${ASAAS_BASE_URL:-https://api-sandbox.asaas.com/v3}
-      ASAAS_PRO_PRICE: ${ASAAS_PRO_PRICE:-19.90}
+      ASAAS_PRO_PRICE: ${ASAAS_PRO_PRICE:-30.00}
     ports:
       - "127.0.0.1:10014:4000"
     depends_on:

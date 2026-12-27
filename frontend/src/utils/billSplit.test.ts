@@ -1,11 +1,55 @@
 import { describe, it, expect } from 'vitest';
 import {
   computeItemPrice,
+  canSelectSplitParticipant,
+  hasValidSplitParticipants,
+  getNewSplitCustomerNames,
+  findSplitCustomerId,
   getItemQuantity,
   getItemUnitPrice,
   planEventSplitRecords,
   formatDateBR,
+  splitItemsEvenly,
 } from './billSplit';
+
+describe('splitItemsEvenly', () => {
+  it('rateia 8 itens entre 5 pessoas e preserva R$ 323,00', () => {
+    const items = [25, 38, 42, 19, 56, 31, 47, 65];
+    const totalCents = items.reduce((sum, item) => sum + item * 100, 0);
+    const shares = splitItemsEvenly(totalCents, 5);
+    expect(shares).toEqual([6460, 6460, 6460, 6460, 6460]);
+    expect(shares.reduce((sum, amount) => sum + amount, 0)).toBe(32300);
+  });
+
+  it('distribui os centavos restantes sem alterar a soma', () => {
+    const shares = splitItemsEvenly(100, 3);
+    expect(shares).toEqual([34, 33, 33]);
+    expect(shares.reduce((sum, amount) => sum + amount, 0)).toBe(100);
+  });
+});
+
+describe('participantes do rateio', () => {
+  it('aceita nome livre e só bloqueia duplicata (mesmo com acento ou caixa diferente)', () => {
+    expect(canSelectSplitParticipant('José Silva', ['Ana'])).toBe(true);
+    expect(canSelectSplitParticipant('JOSE SILVA', ['José Silva'])).toBe(false);
+    expect(canSelectSplitParticipant('   ', [])).toBe(false);
+    expect(hasValidSplitParticipants([{ name: 'Ana' }])).toBe(true);
+    expect(hasValidSplitParticipants([{ name: 'Nome livre' }])).toBe(true);
+    expect(hasValidSplitParticipants([{ name: 'Ana' }, { name: 'ANA' }])).toBe(false);
+  });
+
+  it('lista só os nomes novos a criar e reaproveita cliente existente pelo nome', () => {
+    const participants = [{ name: 'José Silva' }, { name: 'Pessoa Nova' }];
+    expect(hasValidSplitParticipants(participants)).toBe(true);
+    expect(getNewSplitCustomerNames(participants, ['José Silva', 'Ana'])).toEqual(['Pessoa Nova']);
+    expect(getNewSplitCustomerNames(
+      [{ name: 'Pessoa Nova' }, { name: 'pessoa nova' }],
+      ['Ana'],
+    )).toEqual(['Pessoa Nova']);
+    expect(findSplitCustomerId('ana', [{ id: 'ana-id', name: 'Ana' }])).toBe('ana-id');
+    expect(findSplitCustomerId('ana', [{ id: 'ana-id', name: 'Ana', isActive: false }])).toBeUndefined();
+  });
+});
 
 describe('computeItemPrice', () => {
   it('calcula price = quantity * unitPrice', () => {

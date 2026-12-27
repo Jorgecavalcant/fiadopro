@@ -1,28 +1,101 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Users,
+  Bot,
   BarChart3,
-  Settings as SettingsIcon,
-  FileBarChart,
+  CreditCard,
+  ClipboardList,
+  Archive,
+  Gift,
+  Megaphone,
+  ListOrdered,
   Search,
   KeyRound,
   ShieldCheck,
   ShieldOff,
-  Pencil,
   Loader2,
   AlertCircle,
 } from 'lucide-react';
-
-const API_URL = import.meta.env.VITE_API_URL || 'https://www.fiadopro.com.br/api';
+import { adminFetch } from './adminApi';
+import { formatBrDate } from '../utils/formatBr';
+import { confirmDialog } from '../utils/confirmDialog';
+import { showToast } from '../utils/toast';
+import { AdminAuditTab } from './AdminAuditTab';
+import { AdminBlockDialog } from './AdminBlockDialog';
+import { useDialogFocus } from '../hooks/useDialogFocus';
+import { AdminClosedTab } from './AdminClosedTab';
+import { AdminGrantsTab } from './AdminGrantsTab';
+import { AdminOverviewTab } from './AdminOverviewTab';
+import { AdminTransactionsTab } from './AdminTransactionsTab';
+import { MarketingTab } from './marketing/MarketingTab';
+import './marketing/marketing.css';
+import './admin-panel.css';
+import { BLOCK_REASON_LABEL } from './adminLabels';
+import AdminAIConfig from './AdminAIConfig';
 
 /* ============================================================
  * Tipos (espelham o envelope { success, ... } do backend /api/admin/*)
  * ============================================================ */
-type AdminTab = 'users' | 'metrics' | 'settings' | 'reports';
+type AdminTab =
+  | 'users'
+  | 'closed'
+  | 'overview'
+  | 'transactions'
+  | 'subscriptions'
+  | 'audit'
+  | 'grants'
+  | 'marketing'
+  | 'ai';
+type AdminGroup = 'accounts' | 'operations' | 'settings';
+
+const ADMIN_GROUPS: {
+  id: AdminGroup;
+  label: string;
+  tabs: { id: AdminTab; label: string; icon: React.FC<{ className?: string }> }[];
+}[] = [
+  {
+    id: 'accounts',
+    label: 'Contas',
+    tabs: [
+      { id: 'users', label: 'Usuários', icon: Users },
+      { id: 'closed', label: 'Contas encerradas', icon: Archive },
+    ],
+  },
+  {
+    id: 'operations',
+    label: 'Operação',
+    tabs: [
+      { id: 'overview', label: 'Visão geral', icon: BarChart3 },
+      { id: 'transactions', label: 'Lançamentos', icon: ListOrdered },
+      { id: 'subscriptions', label: 'Assinaturas', icon: CreditCard },
+      { id: 'audit', label: 'Histórico de ações', icon: ClipboardList },
+      { id: 'grants', label: 'Planos e benefícios', icon: Gift },
+    ],
+  },
+  {
+    id: 'settings',
+    label: 'Configurações',
+    tabs: [
+      { id: 'marketing', label: 'Marketing', icon: Megaphone },
+      { id: 'ai', label: 'IA', icon: Bot },
+    ],
+  },
+];
+
+function getSavedAdminTab(): AdminTab {
+  try {
+    const value = window.sessionStorage.getItem('fp-admin-section') as AdminTab | null;
+    if (value && ADMIN_GROUPS.some((group) => group.tabs.some((item) => item.id === value)))
+      return value;
+  } catch {
+    /* Storage indisponível: inicia em Usuários. */
+  }
+  return 'users';
+}
 
 interface AdminUser {
   id: string;
-  email: string;
+  email: string | null;
   full_name: string | null;
   phone: string | null;
   avatar_url: string | null;
@@ -30,6 +103,11 @@ interface AdminUser {
   is_active: boolean;
   created_at: string;
   updated_at: string;
+  block_reason?: string | null;
+  block_note?: string | null;
+  legal_hold?: boolean;
+  blocked_at?: string | null;
+  plan?: string;
 }
 
 interface UsersMeta {
@@ -39,98 +117,129 @@ interface UsersMeta {
   totalPages: number;
 }
 
-interface MonthlyVolumeRow {
-  month: string;
-  volume: string;
-  count: number;
-}
-
-interface Metrics {
-  activeUsers: number;
-  customers: number;
-  transactions: number;
-  monthlyVolume: MonthlyVolumeRow[];
-}
-
-type SettingsKey = 'features' | 'limits' | 'geral';
-const SETTINGS_KEYS: SettingsKey[] = ['features', 'limits', 'geral'];
-
-interface ReportRow {
-  month: string;
-  type: string;
-  total: string;
-  count: number;
-}
-
 /* ============================================================
  * Cliente HTTP mínimo — sempre credentials:'include' (cookie httpOnly)
  * ============================================================ */
-interface ApiEnvelope {
-  success?: boolean;
-  error?: { message?: string };
-}
-
-async function adminFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_URL}/admin${path}`, {
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    ...init,
-  });
-  let data: ApiEnvelope | null = null;
-  try {
-    data = await res.json();
-  } catch {
-    // corpo vazio ou nao-JSON
-  }
-  if (!res.ok || !data?.success) {
-    throw new Error(data?.error?.message || `Falha na requisição (${res.status})`);
-  }
-  return data as T;
-}
-
 /* ============================================================
  * Componente raiz
  * ============================================================ */
-const AdminPanel: React.FC = () => {
-  const [tab, setTab] = useState<AdminTab>('users');
+const AdminPanel: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => {
+  const [tab, setTab] = useState<AdminTab>(getSavedAdminTab);
+  const group =
+    ADMIN_GROUPS.find((item) => item.tabs.some((entry) => entry.id === tab)) ?? ADMIN_GROUPS[0];
+  const sectionLabel = group.tabs.find((item) => item.id === tab)?.label ?? 'Usuários';
 
-  const tabs: { id: AdminTab; label: string; icon: React.FC<{ className?: string }> }[] = [
-    { id: 'users', label: 'Usuários', icon: Users },
-    { id: 'metrics', label: 'Métricas', icon: BarChart3 },
-    { id: 'settings', label: 'Configurações', icon: SettingsIcon },
-    { id: 'reports', label: 'Relatórios', icon: FileBarChart },
-  ];
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem('fp-admin-section', tab);
+    } catch {
+      /* Sem persistência neste navegador. */
+    }
+  }, [tab]);
+
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLDivElement>, ids: string[]) => {
+    const current = ids.indexOf((event.target as HTMLElement).id);
+    if (current < 0) return;
+    let next = current;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (current + 1) % ids.length;
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp')
+      next = (current - 1 + ids.length) % ids.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = ids.length - 1;
+    else return;
+    event.preventDefault();
+    document.getElementById(ids[next])?.focus();
+    document.getElementById(ids[next])?.click();
+  };
 
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+    <div className="fp-admin-panel space-y-6">
       <div>
-        <h2 className="text-2xl font-black text-slate-900">Painel Administrativo</h2>
-        <p className="text-slate-400 font-semibold text-sm">
-          Usuários, métricas, configurações e relatórios do sistema
-        </p>
+        <p className="fp-admin-eyebrow">Painel administrativo</p>
+        <h2 className="fp-admin-title">{sectionLabel}</h2>
+        <p className="fp-admin-sub">Contas, pagamentos e ferramentas do negócio.</p>
       </div>
 
-      <div className="flex gap-1 border-b border-slate-200 overflow-x-auto">
-        {tabs.map(({ id, label, icon: Icon }) => (
+      <div
+        className="fp-admin-groups"
+        role="tablist"
+        aria-label="Grupos administrativos"
+        onKeyDown={(event) =>
+          handleTabKeyDown(
+            event,
+            ADMIN_GROUPS.map((item) => `admin-group-${item.id}`),
+          )
+        }
+      >
+        {ADMIN_GROUPS.map((item) => (
           <button
-            key={id}
-            onClick={() => setTab(id)}
-            className={`flex items-center gap-2 px-4 py-3 text-sm font-bold border-b-2 whitespace-nowrap transition-colors ${
-              tab === id
-                ? 'border-indigo-600 text-indigo-600'
-                : 'border-transparent text-slate-400 hover:text-slate-600'
-            }`}
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={group.id === item.id}
+            id={`admin-group-${item.id}`}
+            aria-controls="admin-group-panel"
+            tabIndex={group.id === item.id ? 0 : -1}
+            onClick={() =>
+              setTab((current) =>
+                item.tabs.some((entry) => entry.id === current) ? current : item.tabs[0].id,
+              )
+            }
+            className={`fp-admin-group${group.id === item.id ? ' on' : ''}`}
           >
-            <Icon className="w-4 h-4" />
-            {label}
+            {item.label}
           </button>
         ))}
       </div>
 
-      {tab === 'users' && <UsersTab />}
-      {tab === 'metrics' && <MetricsTab />}
-      {tab === 'settings' && <SettingsTab />}
-      {tab === 'reports' && <ReportsTab />}
+      <div id="admin-group-panel" role="tabpanel" aria-labelledby={`admin-group-${group.id}`}>
+        <div
+          id="admin-section-tabs"
+          className="fp-admin-tabs"
+          role="tablist"
+          aria-label={`${group.label}: seções`}
+          onKeyDown={(event) =>
+            handleTabKeyDown(
+              event,
+              group.tabs.map((item) => `admin-tab-${item.id}`),
+            )
+          }
+        >
+          {group.tabs.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              aria-controls={tab === id ? `admin-tabpanel-${tab}` : undefined}
+              id={`admin-tab-${id}`}
+              tabIndex={tab === id ? 0 : -1}
+              onClick={() => setTab(id)}
+              className={`fp-admin-tab${tab === id ? ' on' : ''}`}
+            >
+              <Icon aria-hidden="true" />
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div
+          id={`admin-tabpanel-${tab}`}
+          role="tabpanel"
+          aria-labelledby={`admin-tab-${tab}`}
+          tabIndex={0}
+        >
+          {tab === 'users' && <UsersTab currentUserId={currentUserId} />}
+          {tab === 'overview' && <AdminOverviewTab />}
+          {tab === 'grants' && <AdminGrantsTab />}
+          {tab === 'marketing' && <MarketingTab />}
+          {tab === 'transactions' && <AdminTransactionsTab />}
+          {tab === 'subscriptions' && <AdminSubscriptionsTab />}
+          {tab === 'audit' && <AdminAuditTab />}
+          {tab === 'closed' && <AdminClosedTab />}
+          {tab === 'ai' && <AdminAIConfig />}
+        </div>
+      </div>
     </div>
   );
 };
@@ -144,8 +253,104 @@ const LoadingBlock: React.FC = () => (
   </div>
 );
 
+const AdminSubscriptionsTab: React.FC = () => {
+  const [items, setItems] = useState<
+    {
+      account: string | null;
+      plan: string;
+      status: string;
+      periodStart: string | null;
+      periodEnd: string | null;
+      origin: string;
+    }[]
+  >([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let cancelled = false;
+    adminFetch<{ subscriptions: typeof items }>('/subscriptions')
+      .then((result) => {
+        if (!cancelled) setItems(result.subscriptions ?? []);
+      })
+      .catch(() => {
+        if (!cancelled)
+          setError(
+            'Não foi possível atualizar os dados de cobrança. Exibimos o último estado sincronizado disponível.',
+          );
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const date = (value: string | null) => {
+    if (!value) return '—';
+    const calendarDate = /^(\d{4}-\d{2}-\d{2})(?:$|T)/.exec(value)?.[1] ?? value;
+    return formatBrDate(calendarDate);
+  };
+  return (
+    <section className="fp-card">
+      <div className="fp-card-header">
+        <h2>Assinaturas e pagamentos</h2>
+        <p>Assinaturas Stripe representam cobranças; uma cortesia pode conceder um plano sem assinatura paga.</p>
+        <span>Somente leitura</span>
+      </div>
+      {error && (
+        <div className="fp-error" role="alert">
+          {error}
+        </div>
+      )}
+      <div className="fp-table-container">
+        <table className="fp-table">
+          <thead>
+            <tr>
+              <th>Conta</th>
+              <th>Plano</th>
+              <th>Status</th>
+              <th>Período atual</th>
+              <th>Origem</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              <tr>
+                <td colSpan={5} className="fp-table-loading">
+                  Carregando assinaturas…
+                </td>
+              </tr>
+            ) : items.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="fp-table-empty">
+                  Nenhuma assinatura encontrada.
+                </td>
+              </tr>
+            ) : (
+              items.map((item, index) => (
+                <tr key={`${item.account}-${index}`}>
+                  <td>{item.account || '—'}</td>
+                  <td>{item.plan}</td>
+                  <td>{item.status}</td>
+                  <td>
+                    {date(item.periodStart)} – {date(item.periodEnd)}
+                  </td>
+                  <td>{item.origin}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+};
+
 const ErrorBanner: React.FC<{ message: string }> = ({ message }) => (
-  <div className="flex items-center gap-2 bg-red-50 text-red-600 font-semibold text-sm rounded-2xl px-4 py-3">
+  <div
+    role="alert"
+    className="flex items-center gap-2 bg-red-50 text-red-700 font-semibold text-sm rounded-2xl px-4 py-3"
+  >
     <AlertCircle className="w-4 h-4 shrink-0" /> {message}
   </div>
 );
@@ -153,7 +358,7 @@ const ErrorBanner: React.FC<{ message: string }> = ({ message }) => (
 /* ============================================================
  * Aba: Usuários
  * ============================================================ */
-const UsersTab: React.FC = () => {
+const UsersTab: React.FC<{ currentUserId?: string }> = ({ currentUserId }) => {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [meta, setMeta] = useState<UsersMeta | null>(null);
   const [page, setPage] = useState(1);
@@ -162,8 +367,14 @@ const UsersTab: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
+  const editDialogRef = React.useRef<HTMLDivElement>(null);
+  const editTriggerRef = React.useRef<HTMLElement | null>(null);
+  const [accessUser, setAccessUser] = useState<AdminUser | null>(null);
+  const accessTriggerRef = React.useRef<HTMLButtonElement | null>(null);
+  const [revealedUsers, setRevealedUsers] = useState<Record<string, AdminUser>>({});
   const [editForm, setEditForm] = useState({ full_name: '', phone: '' });
   const [savingId, setSavingId] = useState<string | null>(null);
+  useDialogFocus(editDialogRef, () => setEditingUser(null), Boolean(editingUser), undefined, editTriggerRef);
 
   const limit = 20;
 
@@ -195,17 +406,21 @@ const UsersTab: React.FC = () => {
     setSearch(searchInput.trim());
   };
 
-  const toggleActive = async (user: AdminUser) => {
-    const nextActive = !user.is_active;
-    if (!nextActive && !window.confirm(`Desativar o acesso de ${user.full_name || user.email}?`))
-      return;
-    setSavingId(user.id);
+  const confirmAccess = async (input: { reason: string; note: string }) => {
+    if (!accessUser) return;
+    const blocking = accessUser.is_active;
+    setSavingId(accessUser.id);
     try {
-      const data = await adminFetch<{ user: AdminUser }>(`/users/${user.id}`, {
+      const data = await adminFetch<{ user: AdminUser }>(`/users/${accessUser.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ is_active: nextActive }),
+        body: JSON.stringify(
+          blocking
+            ? { is_active: false, block_reason: input.reason, block_note: input.note || undefined }
+            : { is_active: true, unblock_note: input.note },
+        ),
       });
-      setUsers((prev) => prev.map((u) => (u.id === user.id ? data.user : u)));
+      setUsers((prev) => prev.map((u) => (u.id === accessUser.id ? data.user : u)));
+      setAccessUser(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao atualizar usuário');
     } finally {
@@ -213,9 +428,22 @@ const UsersTab: React.FC = () => {
     }
   };
 
-  const openEdit = (user: AdminUser) => {
-    setEditingUser(user);
-    setEditForm({ full_name: user.full_name || '', phone: user.phone || '' });
+  const loadFullUser = async (user: AdminUser) => {
+    const data = await adminFetch<{ user: AdminUser }>(`/users/${user.id}`);
+    return data.user;
+  };
+
+  const openEdit = async (user: AdminUser) => {
+    setSavingId(user.id);
+    try {
+      const fullUser = await loadFullUser(user);
+      setEditingUser(fullUser);
+      setEditForm({ full_name: fullUser.full_name || '', phone: fullUser.phone || '' });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao carregar usuário');
+    } finally {
+      setSavingId(null);
+    }
   };
 
   const saveEdit = async (e: React.FormEvent) => {
@@ -237,11 +465,27 @@ const UsersTab: React.FC = () => {
   };
 
   const resetPassword = async (user: AdminUser) => {
-    if (!window.confirm(`Enviar e-mail de redefinição de senha para ${user.email}?`)) return;
+    setSavingId(user.id);
+    let fullUser: AdminUser;
+    try {
+      fullUser = await loadFullUser(user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao carregar usuário');
+      setSavingId(null);
+      return;
+    }
+    setSavingId(null);
+    if (
+      !(await confirmDialog(
+        `Enviar e-mail de redefinição de senha para ${fullUser.email}?`,
+        'Enviar e-mail',
+      ))
+    )
+      return;
     setSavingId(user.id);
     try {
       await adminFetch(`/users/${user.id}/reset-password`, { method: 'POST' });
-      window.alert('E-mail de redefinição enviado.');
+      void showToast('E-mail de redefinição enviado.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao solicitar redefinição de senha');
     } finally {
@@ -251,13 +495,14 @@ const UsersTab: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <form onSubmit={handleSearchSubmit} className="flex gap-2">
-        <div className="relative flex-1 max-w-sm">
+      <form onSubmit={handleSearchSubmit} className="fp-admin-search">
+        <div className="relative flex-1">
           <Search className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Buscar por nome ou e-mail..."
+            aria-label="Buscar usuário por nome ou contato"
+            placeholder="Buscar usuário"
             className="fp-input pl-10"
           />
         </div>
@@ -268,86 +513,156 @@ const UsersTab: React.FC = () => {
 
       {error && <ErrorBanner message={error} />}
 
-      <div className="fp-card overflow-x-auto">
+      <section className="fp-card fp-admin-users" aria-label="Lista de usuários">
         {loading ? (
           <LoadingBlock />
         ) : (
-          <table className="fp-table">
-            <thead>
-              <tr>
-                <th>Nome</th>
-                <th>E-mail</th>
-                <th>Telefone</th>
-                <th>Papel</th>
-                <th>Status</th>
-                <th>Ações</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((u) => (
-                <tr key={u.id}>
-                  <td className="font-bold text-slate-800">{u.full_name || '—'}</td>
-                  <td>{u.email}</td>
-                  <td>{u.phone || '—'}</td>
-                  <td>
-                    <span
-                      className={`fp-badge ${u.role === 'admin' ? 'fp-badge-purple' : 'fp-badge-muted'}`}
-                    >
-                      {u.role}
+          <>
+            <div className="fp-admin-users-heading">
+              <strong>Usuários</strong>
+              <span>{meta?.total ?? users.length} contas</span>
+            </div>
+            <div className="fp-admin-user-list">
+              {users.map((u) => {
+                const visible = revealedUsers[u.id];
+                const name = u.full_name || 'Usuário';
+                const initials = name
+                  .split(/\s+/)
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((part) => part[0])
+                  .join('')
+                  .toLocaleUpperCase('pt-BR');
+                return (
+                  <article className="fp-admin-user" key={u.id}>
+                    <span className="fp-admin-avatar" aria-hidden="true">
+                      {initials || 'U'}
                     </span>
-                  </td>
-                  <td>
-                    <span
-                      className={`fp-badge ${u.is_active ? 'fp-badge-success' : 'fp-badge-danger'}`}
-                    >
-                      {u.is_active ? 'Ativo' : 'Inativo'}
-                    </span>
-                  </td>
-                  <td>
-                    <div className="flex items-center gap-1">
-                      <button
-                        title="Editar"
-                        onClick={() => openEdit(u)}
-                        disabled={savingId === u.id}
-                        className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 disabled:opacity-50"
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </button>
-                      <button
-                        title={u.is_active ? 'Desativar' : 'Ativar'}
-                        onClick={() => toggleActive(u)}
-                        disabled={savingId === u.id}
-                        className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 disabled:opacity-50"
-                      >
-                        {u.is_active ? (
-                          <ShieldOff className="w-4 h-4" />
+                    <div className="fp-admin-user-main">
+                      <div className="fp-admin-user-title">
+                        <strong>{name}</strong>
+                        <span className={`fp-admin-status${u.is_active ? ' is-active' : ''}`}>
+                          {u.is_active ? 'Ativo' : 'Bloqueado'}
+                        </span>
+                      </div>
+                      <p className="fp-admin-contact">
+                        {visible
+                          ? [visible.email, visible.phone].filter(Boolean).join(' · ') ||
+                            'Sem contato cadastrado'
+                          : [u.email, u.phone].filter(Boolean).join(' · ') ||
+                            'Contato não informado'}
+                      </p>
+                      <p className="fp-admin-user-meta">
+                        {u.role === 'admin' ? 'Administrador' : 'Comerciante'} · Plano efetivo{' '}
+                        {u.plan || 'Free'}
+                        {u.legal_hold || u.block_reason
+                          ? ` · ${u.legal_hold ? 'Ordem judicial' : BLOCK_REASON_LABEL[u.block_reason || ''] || 'Bloqueio'}`
+                          : ''}
+                      </p>
+                      <div className="fp-admin-user-actions">
+                        <button
+                          type="button"
+                          className="fp-admin-text-action"
+                          disabled={savingId === u.id}
+                          onClick={async () => {
+                            if (visible) {
+                              setRevealedUsers((current) => {
+                                const next = { ...current };
+                                delete next[u.id];
+                                return next;
+                              });
+                              return;
+                            }
+                            setSavingId(u.id);
+                            try {
+                              const fullUser = await loadFullUser(u);
+                              setRevealedUsers((current) => ({ ...current, [u.id]: fullUser }));
+                            } catch (err) {
+                              setError(
+                                err instanceof Error ? err.message : 'Erro ao carregar contato',
+                              );
+                            } finally {
+                              setSavingId(null);
+                            }
+                          }}
+                        >
+                          {savingId === u.id
+                            ? 'Carregando…'
+                            : visible
+                              ? 'Ocultar contato'
+                              : 'Mostrar contato'}
+                        </button>
+                        <button
+                          type="button"
+                          className="fp-admin-text-action"
+                          onClick={(event) => { editTriggerRef.current = event.currentTarget; void openEdit(u); }}
+                          disabled={savingId === u.id}
+                        >
+                          Editar
+                        </button>
+                        {currentUserId === u.id && u.is_active ? (
+                          <button
+                            type="button"
+                            aria-label="Bloquear a própria conta"
+                            title="Você não pode bloquear a sua própria conta"
+                            disabled
+                            className="fp-admin-action fp-admin-icon-action p-2 rounded-xl text-slate-300 cursor-not-allowed"
+                          >
+                            <ShieldOff className="w-4 h-4" />
+                            <span className="fp-admin-action-label">Não pode bloquear</span>
+                          </button>
                         ) : (
-                          <ShieldCheck className="w-4 h-4" />
+                          <button
+                            type="button"
+                            aria-label={u.is_active ? 'Bloquear acesso' : 'Desbloquear acesso'}
+                            title={u.is_active ? 'Desativar' : 'Ativar'}
+                            onClick={async (event) => {
+                              accessTriggerRef.current = event.currentTarget;
+                              setSavingId(u.id);
+                              try {
+                                setAccessUser(await loadFullUser(u));
+                              } catch (err) {
+                                setError(
+                                  err instanceof Error ? err.message : 'Erro ao carregar usuário',
+                                );
+                              } finally {
+                                setSavingId(null);
+                              }
+                            }}
+                            disabled={savingId === u.id}
+                            className={`fp-admin-action fp-admin-icon-action p-2 rounded-xl disabled:opacity-50${u.is_active ? ' fp-admin-action-danger' : ''}`}
+                          >
+                            {u.is_active ? (
+                              <ShieldOff className="w-4 h-4" />
+                            ) : (
+                              <ShieldCheck className="w-4 h-4" />
+                            )}
+                            <span className="fp-admin-action-label">
+                              {u.is_active ? 'Bloquear' : 'Desbloquear'}
+                            </span>
+                          </button>
                         )}
-                      </button>
-                      <button
-                        title="Redefinir senha"
-                        onClick={() => resetPassword(u)}
-                        disabled={savingId === u.id}
-                        className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 disabled:opacity-50"
-                      >
-                        <KeyRound className="w-4 h-4" />
-                      </button>
+                        <button
+                          type="button"
+                          title="Redefinir senha"
+                          aria-label="Redefinir senha"
+                          onClick={() => resetPassword(u)}
+                          disabled={savingId === u.id}
+                          className="fp-admin-action fp-admin-icon-action p-2 rounded-xl text-slate-500 hover:bg-slate-100 disabled:opacity-50"
+                        >
+                          <KeyRound className="w-4 h-4" />
+                          <span className="fp-admin-action-label">Redefinir senha</span>
+                        </button>
+                      </div>
                     </div>
-                  </td>
-                </tr>
-              ))}
-              {users.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="text-center text-slate-400 py-10">
-                    Nenhum usuário encontrado.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+                  </article>
+                );
+              })}
+              {users.length === 0 && <p className="fp-admin-empty">Nenhum usuário encontrado.</p>}
+            </div>
+          </>
         )}
-      </div>
+      </section>
 
       {meta && meta.totalPages > 1 && (
         <div className="flex items-center justify-between text-sm font-semibold text-slate-500">
@@ -373,19 +688,29 @@ const UsersTab: React.FC = () => {
         </div>
       )}
 
+      {accessUser && (
+        <AdminBlockDialog
+          returnFocusRef={accessTriggerRef}
+          userName={accessUser.full_name || accessUser.email || 'Usuário'}
+          blocking={accessUser.is_active}
+          saving={savingId === accessUser.id}
+          onClose={() => setAccessUser(null)}
+          onConfirm={confirmAccess}
+        />
+      )}
+
       {editingUser && (
         <div
           className="fp-overlay flex items-center justify-center p-4"
           onClick={() => setEditingUser(null)}
         >
-          <div className="fp-modal w-full max-w-md p-8" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-lg font-black text-slate-900 mb-6">Editar usuário</h3>
+          <div ref={editDialogRef} className="fp-modal w-full max-w-md p-8" role="dialog" aria-modal="true" aria-labelledby="admin-edit-user-title" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
+            <h3 id="admin-edit-user-title" className="text-lg font-semibold text-slate-900 mb-6">Editar usuário</h3>
             <form onSubmit={saveEdit} className="space-y-4">
               <div className="space-y-1">
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                  Nome completo
-                </label>
+                <label className="fp-admin-label" htmlFor="admin-edit-full-name">Nome completo</label>
                 <input
+                  id="admin-edit-full-name"
                   value={editForm.full_name}
                   onChange={(e) => setEditForm((f) => ({ ...f, full_name: e.target.value }))}
                   className="fp-input"
@@ -395,10 +720,9 @@ const UsersTab: React.FC = () => {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                  Telefone
-                </label>
+                <label className="fp-admin-label" htmlFor="admin-edit-phone">Telefone</label>
                 <input
+                  id="admin-edit-phone"
                   value={editForm.phone}
                   onChange={(e) => setEditForm((f) => ({ ...f, phone: e.target.value }))}
                   className="fp-input"
@@ -418,297 +742,19 @@ const UsersTab: React.FC = () => {
                   disabled={savingId === editingUser.id}
                   className="fp-btn fp-btn-primary flex-1 disabled:opacity-60"
                 >
-                  Salvar
+                  {savingId === editingUser.id ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> Salvando...
+                    </>
+                  ) : (
+                    'Salvar'
+                  )}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
-    </div>
-  );
-};
-
-/* ============================================================
- * Aba: Métricas
- * ============================================================ */
-const MetricsTab: React.FC = () => {
-  const [metrics, setMetrics] = useState<Metrics | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      setLoading(true);
-      setError('');
-      try {
-        const data = await adminFetch<{ metrics: Metrics }>('/metrics');
-        if (!cancelled) setMetrics(data.metrics);
-      } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Erro ao carregar métricas');
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  if (loading) return <LoadingBlock />;
-  if (error) return <ErrorBanner message={error} />;
-  if (!metrics) return null;
-
-  const maxVolume = Math.max(1, ...metrics.monthlyVolume.map((m) => Number(m.volume) || 0));
-
-  return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <StatCard label="Usuários ativos" value={metrics.activeUsers} />
-        <StatCard label="Clientes cadastrados" value={metrics.customers} />
-        <StatCard label="Transações" value={metrics.transactions} />
-      </div>
-
-      <div className="fp-card p-6">
-        <h3 className="fp-section-title">Volume mensal (últimos 12 meses)</h3>
-        <div className="space-y-2 mt-4">
-          {metrics.monthlyVolume.map((row) => {
-            const volume = Number(row.volume) || 0;
-            const pct = Math.max(2, Math.round((volume / maxVolume) * 100));
-            return (
-              <div key={row.month} className="flex items-center gap-3">
-                <span className="w-16 text-xs font-bold text-slate-400 shrink-0">{row.month}</span>
-                <div className="flex-1 fp-progress">
-                  <div
-                    className="fp-progress-fill"
-                    style={{ width: `${pct}%`, background: 'var(--fp-primary)' }}
-                  />
-                </div>
-                <span className="w-32 text-right text-xs font-bold text-slate-600 shrink-0">
-                  R$ {volume.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} ({row.count})
-                </span>
-              </div>
-            );
-          })}
-          {metrics.monthlyVolume.length === 0 && (
-            <p className="text-slate-400 text-sm py-4">Sem movimentação confirmada no período.</p>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-};
-
-const StatCard: React.FC<{ label: string; value: number }> = ({ label, value }) => (
-  <div className="fp-stat-card primary">
-    <p className="fp-section-title mb-2">{label}</p>
-    <p className="text-3xl font-black text-slate-900">{value.toLocaleString('pt-BR')}</p>
-  </div>
-);
-
-/* ============================================================
- * Aba: Configurações (chave/valor, allowlist)
- * ============================================================ */
-const SettingsTab: React.FC = () => {
-  const [key, setKey] = useState<SettingsKey>('features');
-  const [rawValue, setRawValue] = useState('{}');
-  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const [savedMessage, setSavedMessage] = useState('');
-
-  const load = useCallback(async (k: SettingsKey) => {
-    setLoading(true);
-    setError('');
-    setSavedMessage('');
-    try {
-      const data = await adminFetch<{ value: unknown; updated_at: string | null }>(
-        `/settings/${k}`,
-      );
-      setRawValue(JSON.stringify(data.value ?? {}, null, 2));
-      setUpdatedAt(data.updated_at);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao carregar configuração');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    load(key);
-  }, [key, load]);
-
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    setError('');
-    setSavedMessage('');
-    try {
-      const parsed = JSON.parse(rawValue);
-      const data = await adminFetch<{ value: unknown; updated_at: string }>(`/settings/${key}`, {
-        method: 'PUT',
-        body: JSON.stringify({ value: parsed }),
-      });
-      setRawValue(JSON.stringify(data.value ?? {}, null, 2));
-      setUpdatedAt(data.updated_at);
-      setSavedMessage('Configuração salva com sucesso.');
-    } catch (err) {
-      setError(
-        err instanceof SyntaxError
-          ? 'JSON inválido — corrija antes de salvar.'
-          : err instanceof Error
-            ? err.message
-            : 'Erro ao salvar configuração',
-      );
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div className="fp-card p-6 max-w-2xl space-y-4">
-      <div className="flex gap-2">
-        {SETTINGS_KEYS.map((k) => (
-          <button
-            key={k}
-            onClick={() => setKey(k)}
-            className={`fp-badge ${key === k ? 'fp-badge-primary' : 'fp-badge-muted'}`}
-            style={{ cursor: 'pointer', border: 'none' }}
-          >
-            {k}
-          </button>
-        ))}
-      </div>
-
-      {error && <ErrorBanner message={error} />}
-      {savedMessage && <p className="text-sm font-semibold text-emerald-600">{savedMessage}</p>}
-
-      {loading ? (
-        <LoadingBlock />
-      ) : (
-        <form onSubmit={save} className="space-y-3">
-          <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-            Valor (JSON) — chave &quot;{key}&quot;
-          </label>
-          <textarea
-            value={rawValue}
-            onChange={(e) => setRawValue(e.target.value)}
-            rows={10}
-            className="fp-input font-mono text-xs"
-            spellCheck={false}
-          />
-          {updatedAt && (
-            <p className="text-xs text-slate-400">
-              Última atualização: {new Date(updatedAt).toLocaleString('pt-BR')}
-            </p>
-          )}
-          <button
-            type="submit"
-            disabled={saving}
-            className="fp-btn fp-btn-primary disabled:opacity-60"
-          >
-            {saving ? 'Salvando...' : 'Salvar'}
-          </button>
-        </form>
-      )}
-    </div>
-  );
-};
-
-/* ============================================================
- * Aba: Relatórios
- * ============================================================ */
-const ReportsTab: React.FC = () => {
-  const [months, setMonths] = useState(12);
-  const [report, setReport] = useState<ReportRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  const load = useCallback(async (m: number) => {
-    setLoading(true);
-    setError('');
-    try {
-      const data = await adminFetch<{ months: number; report: ReportRow[] }>(
-        `/reports?months=${m}`,
-      );
-      setReport(data.report);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao carregar relatório');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    load(months);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    load(months);
-  };
-
-  return (
-    <div className="space-y-4">
-      <form onSubmit={handleSubmit} className="flex items-end gap-3">
-        <div className="space-y-1">
-          <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-            Meses (máx. 60)
-          </label>
-          <input
-            type="number"
-            min={1}
-            max={60}
-            value={months}
-            onChange={(e) => setMonths(Math.min(60, Math.max(1, Number(e.target.value) || 1)))}
-            className="fp-input w-32"
-          />
-        </div>
-        <button type="submit" className="fp-btn fp-btn-primary">
-          Gerar
-        </button>
-      </form>
-
-      {error && <ErrorBanner message={error} />}
-
-      <div className="fp-card overflow-x-auto">
-        {loading ? (
-          <LoadingBlock />
-        ) : (
-          <table className="fp-table">
-            <thead>
-              <tr>
-                <th>Mês</th>
-                <th>Tipo</th>
-                <th>Total</th>
-                <th>Qtd.</th>
-              </tr>
-            </thead>
-            <tbody>
-              {report.map((row, i) => (
-                <tr key={`${row.month}-${row.type}-${i}`}>
-                  <td className="font-bold text-slate-800">{row.month}</td>
-                  <td>{row.type}</td>
-                  <td>
-                    R${' '}
-                    {(Number(row.total) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                  </td>
-                  <td>{row.count}</td>
-                </tr>
-              ))}
-              {report.length === 0 && (
-                <tr>
-                  <td colSpan={4} className="text-center text-slate-400 py-10">
-                    Sem dados no período selecionado.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        )}
-      </div>
     </div>
   );
 };

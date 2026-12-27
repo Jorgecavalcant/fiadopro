@@ -1,6 +1,15 @@
 import crypto from 'crypto';
+import 'dotenv/config';
 
-const SECRET = process.env.JWT_SECRET || 'dev-secret-change-in-production';
+export const getJwtSecret = (secret: string | undefined): string => {
+  if (!secret || secret.trim().length < 32) {
+    throw new Error('JWT_SECRET ausente ou inválido: configure um segredo com pelo menos 32 caracteres.');
+  }
+
+  return secret;
+};
+
+const SECRET = getJwtSecret(process.env.JWT_SECRET);
 
 interface Payload {
   sub: string;

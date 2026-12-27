@@ -1,287 +1,318 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Crown, CheckCircle2, Loader2, RefreshCcw } from 'lucide-react';
+import { Check, Crown, ExternalLink, Loader2, RefreshCw } from 'lucide-react';
+import { canShowCheckout } from '../utils/androidStore';
+import './Subscriptions.css';
 
 const API_URL = import.meta.env.VITE_API_URL || 'https://www.fiadopro.com.br/api';
-
-type PlanName = 'FREE' | 'PRO' | 'ADMIN';
-
-interface BillingStatus {
-  plan: PlanName;
+type BillingStatus = {
+  plan: string;
   status: string | null;
   currentPeriodEnd: string | null;
   canceledAt: string | null;
   canCancel: boolean;
-  maxReportMonths: number;
-}
-
-const PRO_BENEFITS = [
-  'Relatórios de até 12 meses (vs. 6 no gratuito)',
-  'Análise de IA por cliente',
-  'Sem anúncios',
-  'Suporte prioritário',
-];
-
-const formatDate = (iso: string | null): string => {
-  if (!iso) return '';
-  try {
-    return new Date(iso).toLocaleDateString('pt-BR');
-  } catch {
-    return '';
-  }
+  cancelAtPeriodEnd: boolean;
+  prices: { monthly: number; annual: number; annualSavingsPercent: number } | null;
+  activeCustomerCount: number;
+  maxCustomers: number | null;
 };
+const brl = (amount: number) =>
+  new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(amount);
+const date = (value: string | null) =>
+  value ? new Intl.DateTimeFormat('pt-BR').format(new Date(value)) : null;
 
-const onlyDigits = (v: string): string => v.replace(/\D/g, '');
+/** Página de planos no site; em Android apenas consulta e apresenta o status. */
+const UpgradePlano: React.FC<{ notice?: string | null }> = ({ notice }) => {
+  const checkout = canShowCheckout();
+  const [data, setData] = useState<BillingStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [returningFromCheckout, setReturningFromCheckout] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('billing') === 'success',
+  );
 
-/**
- * Componente de assinatura do Plano PRO via Asaas.
- * Consulta /api/billing/status e permite assinar via /api/billing/subscribe,
- * abrindo o link de pagamento (invoiceUrl) em nova aba.
- */
-const UpgradePlano: React.FC = () => {
-  const [statusData, setStatusData] = useState<BillingStatus | null>(null);
-  const [isLoadingStatus, setIsLoadingStatus] = useState(true);
-  const [isSubscribing, setIsSubscribing] = useState(false);
-  const [isCanceling, setIsCanceling] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [needsCpf, setNeedsCpf] = useState(false);
-  const [cpf, setCpf] = useState('');
-
-  const loadStatus = useCallback(async () => {
-    setIsLoadingStatus(true);
-    setError(null);
+  const refresh = useCallback(async () => {
+    setLoading(true);
     try {
-      const res = await fetch(`${API_URL}/billing/status`, { credentials: 'include' });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error?.message || 'Não foi possível consultar o plano.');
-      }
-      setStatusData({
-        plan: data.plan,
-        status: data.status,
-        currentPeriodEnd: data.currentPeriodEnd,
-        canceledAt: data.canceledAt,
-        canCancel: Boolean(data.canCancel),
-        maxReportMonths: data.maxReportMonths,
+      const response = await fetch(`${API_URL}/billing/status`, {
+        credentials: 'include',
+        headers: { 'X-Fiado-Platform': checkout ? 'web' : 'android' },
       });
+      const payload = await response.json();
+      if (!response.ok || !payload.success)
+        throw new Error('Não foi possível consultar seu plano.');
+      setData({ ...payload, prices: payload.prices || null });
+      if (payload.plan === 'PRO' || payload.status === 'active' || payload.status === 'trialing') {
+        setReturningFromCheckout(false);
+      }
+      if (
+        typeof window !== 'undefined' &&
+        new URLSearchParams(window.location.search).has('billing')
+      ) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível consultar o plano.');
+      setError(err instanceof Error ? err.message : 'Não foi possível consultar seu plano.');
     } finally {
-      setIsLoadingStatus(false);
+      setLoading(false);
     }
-  }, []);
+  }, [checkout]);
 
   useEffect(() => {
-    loadStatus();
-  }, [loadStatus]);
+    void refresh();
+  }, [refresh]);
 
-  const handleSubscribe = async () => {
-    setIsSubscribing(true);
-    setError(null);
+  const go = async (path: 'checkout' | 'portal', plan?: 'monthly' | 'annual') => {
+    if (path === 'checkout' && !checkout) return;
+    setBusy(true);
+    setError('');
     try {
-      const body: { cpf?: string } = {};
-      if (needsCpf) {
-        if (onlyDigits(cpf).length !== 11 && onlyDigits(cpf).length !== 14) {
-          setError('Informe um CPF ou CNPJ válido.');
-          setIsSubscribing(false);
-          return;
-        }
-        body.cpf = onlyDigits(cpf);
-      }
-
-      const res = await fetch(`${API_URL}/billing/subscribe`, {
+      const response = await fetch(`${API_URL}/billing/${path}`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        body: JSON.stringify(plan ? { plan } : {}),
       });
-      const data = await res.json();
-
-      if (res.status === 400 && data.error?.code === 'CPF_REQUIRED') {
-        setNeedsCpf(true);
-        setError('Para assinar o plano PRO, informe seu CPF ou CNPJ.');
-        return;
-      }
-      if (res.status === 503) {
-        setError('Pagamentos ainda não estão disponíveis neste ambiente.');
-        return;
-      }
-      if (!res.ok || !data.success) {
-        throw new Error(data.error?.message || 'Não foi possível iniciar a assinatura.');
-      }
-
-      if (data.invoiceUrl) {
-        window.open(data.invoiceUrl, '_blank', 'noopener,noreferrer');
-      }
-      await loadStatus();
+      const payload = await response.json();
+      if (!response.ok || !payload.success || typeof payload.url !== 'string')
+        throw new Error(payload.error?.message || 'Não foi possível abrir a cobrança.');
+      window.location.assign(payload.url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível iniciar a assinatura.');
+      setError(err instanceof Error ? err.message : 'Não foi possível abrir a cobrança.');
     } finally {
-      setIsSubscribing(false);
+      setBusy(false);
     }
   };
 
-  const handleCancelSubscription = async () => {
-    if (!statusData) return;
-    const confirmMsg = statusData.currentPeriodEnd
-      ? `Tem certeza que deseja cancelar sua assinatura PRO? Você continua com acesso completo até ${formatDate(statusData.currentPeriodEnd)} (fim do período já pago) — depois disso o plano volta para o Gratuito.`
-      : 'Tem certeza que deseja cancelar sua assinatura PRO?';
-    if (!window.confirm(confirmMsg)) return;
-
-    setIsCanceling(true);
-    setError(null);
-    try {
-      const res = await fetch(`${API_URL}/billing/cancel`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error?.message || 'Não foi possível cancelar a assinatura.');
-      }
-      await loadStatus();
-      window.alert(
-        data.currentPeriodEnd
-          ? `Assinatura cancelada. Você ainda pode usar o plano PRO até ${formatDate(data.currentPeriodEnd)}.`
-          : 'Assinatura cancelada.',
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível cancelar a assinatura.');
-    } finally {
-      setIsCanceling(false);
-    }
-  };
-
-  const isPro = statusData?.plan === 'PRO' || statusData?.plan === 'ADMIN';
+  const active = data?.plan === 'PRO' || data?.plan === 'ADMIN' || data?.plan === 'ENTERPRISE';
+  const failed = data?.status === 'past_due' || data?.status === 'unpaid';
+  const pending = data?.status === 'incomplete' || data?.status === 'pending';
+  const canceled = Boolean(data?.canceledAt) || data?.status === 'canceled';
+  const periodEnded =
+    !data?.currentPeriodEnd || new Date(data.currentPeriodEnd).getTime() <= Date.now();
 
   return (
-    <div className="bg-white p-8 rounded-t42lg border border-slate-200 shadow-sm space-y-6">
-      <div className="flex items-center gap-3">
-        <div className="bg-indigo-600 w-12 h-12 rounded-2xl flex items-center justify-center text-amber-300 shadow-lg shrink-0">
-          <Crown className="w-6 h-6" />
-        </div>
-        <div>
-          <h3 className="text-lg font-black text-slate-800">Plano PRO</h3>
-          <p className="text-sm text-slate-400 font-medium">Assinatura via Asaas</p>
-        </div>
-      </div>
-
-      {isLoadingStatus && (
-        <div className="flex items-center gap-2 text-slate-400 font-bold text-sm">
-          <Loader2 className="w-4 h-4 animate-spin" /> Consultando seu plano...
-        </div>
+    <section className="fp-subscriptions" aria-labelledby="subscriptions-title">
+      <header className="fp-subscriptions__header">
+        <h1 id="subscriptions-title">Assinaturas</h1>
+        <p>Escolha o plano que acompanha o ritmo do seu negócio.</p>
+      </header>
+      {notice && (
+        <p role="status" className="fp-subscriptions__notice">
+          {notice}
+        </p>
       )}
-
-      {!isLoadingStatus && statusData && (
-        <div className="flex items-center justify-between flex-wrap gap-3 bg-slate-50 rounded-2xl p-4">
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-              Plano atual
-            </p>
-            <p className="text-xl font-black text-slate-800">
-              {statusData.plan === 'ADMIN'
-                ? 'Administrador'
-                : statusData.plan === 'PRO'
-                  ? 'PRO'
-                  : 'Gratuito'}
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-              Relatórios até
-            </p>
-            <p className="text-sm font-bold text-slate-600">{statusData.maxReportMonths} meses</p>
-          </div>
-          {statusData.currentPeriodEnd && (
-            <div className="text-right">
-              <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
-                Válido até
-              </p>
-              <p className="text-sm font-bold text-slate-600">
-                {formatDate(statusData.currentPeriodEnd)}
-              </p>
-            </div>
-          )}
-        </div>
+      {error && (
+        <p role="alert" className="fp-subscriptions__alert">
+          {error}
+        </p>
       )}
-
-      {!isPro && (
-        <>
-          <ul className="space-y-2">
-            {PRO_BENEFITS.map((benefit) => (
-              <li
-                key={benefit}
-                className="text-sm font-bold text-slate-600 flex items-center gap-2"
-              >
-                <CheckCircle2 className="w-4 h-4 text-green-500 shrink-0" /> {benefit}
-              </li>
-            ))}
-          </ul>
-
-          {needsCpf && (
-            <div className="space-y-1">
-              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                CPF ou CNPJ
-              </label>
-              <input
-                value={cpf}
-                onChange={(e) => setCpf(e.target.value)}
-                placeholder="000.000.000-00"
-                className="w-full px-5 py-3 bg-slate-50 border-none rounded-2xl font-bold"
-              />
-            </div>
+      {loading ? (
+        <div className="fp-subscriptions__loading">
+          <Loader2 className="spin" size={22} /> Consultando seu plano…
+        </div>
+      ) : null}
+      {!loading && active && !failed && !canceled ? (
+        <section className="fp-subscriptions__state" aria-live="polite">
+          <span className="fp-subscriptions__icon">
+            <Crown size={24} />
+          </span>
+          <h2>Seu plano PRO está ativo</h2>
+          <p>
+            {data?.cancelAtPeriodEnd
+              ? `O plano permanece disponível até ${date(data.currentPeriodEnd) || 'o fim do período atual'}.`
+              : `Próxima renovação${date(data?.currentPeriodEnd || null) ? ` em ${date(data?.currentPeriodEnd || null)}` : ''}.`}
+          </p>
+          {checkout && data?.canCancel && (
+            <button
+              className="fp-subscriptions__button fp-subscriptions__button--secondary"
+              disabled={busy}
+              onClick={() => void go('portal')}
+            >
+              <ExternalLink size={16} /> Gerenciar assinatura
+            </button>
           )}
-
-          {error && <p className="text-sm font-bold text-red-600">{error}</p>}
-
+        </section>
+      ) : null}
+      {!loading && (pending || returningFromCheckout) ? (
+        <section className="fp-subscriptions__state">
+          <h2>Estamos confirmando sua assinatura</h2>
+          <p>Seu plano será atualizado assim que a confirmação chegar.</p>
           <button
-            onClick={handleSubscribe}
-            disabled={isSubscribing}
-            className="w-full flex items-center justify-center gap-2 bg-indigo-600 text-white py-4 rounded-2xl font-black text-base shadow-lg shadow-indigo-100 hover:bg-indigo-700 transition-all active:scale-95 disabled:opacity-50"
+            className="fp-subscriptions__button fp-subscriptions__button--secondary"
+            onClick={() => void refresh()}
           >
-            {isSubscribing ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Crown className="w-4 h-4" />
-            )}
-            Assinar PRO
+            <RefreshCw size={16} /> Conferir novamente
           </button>
-        </>
+        </section>
+      ) : null}
+      {!loading && failed ? (
+        <section className="fp-subscriptions__state fp-subscriptions__state--warning">
+          <h2>Precisamos atualizar seu pagamento</h2>
+          <p>
+            Seus benefícios permanecem durante o período já pago. Atualize a forma de pagamento para
+            manter o plano.
+          </p>
+          {checkout && (
+            <button
+              className="fp-subscriptions__button"
+              disabled={busy}
+              onClick={() => void go('portal')}
+            >
+              Atualizar pagamento
+            </button>
+          )}
+        </section>
+      ) : null}
+      {!loading && data && (
+        <section className="fp-subscriptions__usage" aria-label="Uso de clientes">
+          <p className="fp-subscriptions__usage-count">
+            {data.maxCustomers === null
+              ? `${data.activeCustomerCount} clientes ativos`
+              : `${data.activeCustomerCount} de ${data.maxCustomers} clientes`}
+          </p>
+          {data.maxCustomers !== null && (
+            <>
+              <div
+                className="fp-subscriptions__usage-track"
+                role="progressbar"
+                aria-label="Clientes ativos usados"
+                aria-valuemin={0}
+                aria-valuemax={data.maxCustomers}
+                aria-valuenow={Math.min(data.activeCustomerCount, data.maxCustomers)}
+              >
+                <span style={{ width: `${Math.min(100, (data.activeCustomerCount / data.maxCustomers) * 100)}%` }} />
+              </div>
+              {data.activeCustomerCount >= data.maxCustomers ? (
+                <p className="fp-subscriptions__usage-warning" role="status">Você chegou ao limite de clientes do seu plano.</p>
+              ) : data.activeCustomerCount >= Math.max(0, data.maxCustomers - 2) || data.activeCustomerCount / data.maxCustomers >= 0.8 ? (
+                <p className="fp-subscriptions__usage-warning" role="status">Você está perto do limite de clientes do seu plano.</p>
+              ) : null}
+            </>
+          )}
+        </section>
       )}
-
-      {isPro && statusData?.canceledAt && (
-        <p className="text-sm font-bold text-amber-600 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4" />
-          Assinatura cancelada — você ainda pode usar o PRO até{' '}
-          {formatDate(statusData.currentPeriodEnd)}.
+      {!loading && canceled ? (
+        <section className="fp-subscriptions__state">
+          <h2>Seu plano foi cancelado</h2>
+          <p>
+            {data?.currentPeriodEnd
+              ? `Você mantém acesso até ${date(data.currentPeriodEnd)}.`
+              : 'Você pode voltar ao plano PRO quando quiser.'}
+          </p>
+        </section>
+      ) : null}
+      {!loading &&
+      !pending &&
+      !returningFromCheckout &&
+      ((!active && !canceled) || (failed && periodEnded) || (canceled && periodEnded)) &&
+      checkout ? (
+        <section className="fp-subscriptions__plans" aria-label="Planos disponíveis">
+          <article className="fp-subscriptions__plan">
+            <h2>Grátis</h2>
+            <p className="fp-subscriptions__price">{brl(0)}</p>
+            <p>Para começar e organizar seus clientes.</p>
+            <ul>
+              <li>
+                <Check size={16} /> Até 20 clientes
+              </li>
+              <li>
+                <Check size={16} /> 15 eventos
+              </li>
+              <li>
+                <Check size={16} /> Com anúncios
+              </li>
+            </ul>
+            <span className="fp-subscriptions__current">Plano atual</span>
+          </article>
+          <article className="fp-subscriptions__plan fp-subscriptions__plan--featured">
+            <span className="fp-subscriptions__badge">RECOMENDADO</span>
+            <h2>PRO mensal</h2>
+            <p className="fp-subscriptions__price">
+              {data?.prices ? brl(data.prices.monthly) : '—'}
+              <small> / mês</small>
+            </p>
+            <p>Flexibilidade mês a mês.</p>
+            <ul>
+              <li>
+                <Check size={16} /> Até 500 clientes
+              </li>
+              <li>
+                <Check size={16} /> Eventos ilimitados
+              </li>
+              <li>
+                <Check size={16} /> Sem anúncios
+              </li>
+            </ul>
+            <p className="fp-subscriptions__trial">
+              10 dias grátis, depois{' '}
+              {data?.prices ? `${brl(data.prices.monthly)}/mês` : 'cobrança mensal'}.
+            </p>
+            <button
+              className="fp-subscriptions__button"
+              disabled={busy || !data?.prices}
+              onClick={() => void go('checkout', 'monthly')}
+            >
+              Começar 10 dias grátis
+            </button>
+          </article>
+          <article className="fp-subscriptions__plan">
+            <span className="fp-subscriptions__badge fp-subscriptions__badge--quiet">
+              {data?.prices ? `ECONOMIZE ${data.prices.annualSavingsPercent}%` : 'PLANO ANUAL'}
+            </span>
+            <h2>PRO anual</h2>
+            <p className="fp-subscriptions__price">
+              {data?.prices ? brl(data.prices.annual) : '—'}
+              <small> / ano</small>
+            </p>
+            <p>
+              {data?.prices
+                ? `Equivale a ${brl(data.prices.annual / 12)} por mês.`
+                : 'Cobrança anual.'}
+            </p>
+            <ul>
+              <li>
+                <Check size={16} /> Até 500 clientes
+              </li>
+              <li>
+                <Check size={16} /> Eventos ilimitados
+              </li>
+              <li>
+                <Check size={16} /> Sem anúncios
+              </li>
+            </ul>
+            <p className="fp-subscriptions__trial">
+              10 dias grátis, depois{' '}
+              {data?.prices ? `${brl(data.prices.annual)}/ano` : 'cobrança anual'}.
+            </p>
+            <button
+              className="fp-subscriptions__button fp-subscriptions__button--secondary"
+              disabled={busy || !data?.prices}
+              onClick={() => void go('checkout', 'annual')}
+            >
+              Começar 10 dias grátis
+            </button>
+          </article>
+        </section>
+      ) : null}
+      {!checkout && !loading && (
+        <p className="fp-subscriptions__mobile-note">
+          A compra e a gestão do plano estão disponíveis no site.
         </p>
       )}
-
-      {isPro && !statusData?.canceledAt && (
-        <p className="text-sm font-bold text-emerald-600 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4" /> Sua assinatura está ativa.
+      {busy && (
+        <p className="fp-subscriptions__loading" role="status">
+          <Loader2 className="spin" size={18} /> Abrindo com segurança…
         </p>
       )}
-
-      {isPro && statusData?.canCancel && !statusData.canceledAt && (
-        <button
-          onClick={handleCancelSubscription}
-          disabled={isCanceling}
-          className="w-full flex items-center justify-center gap-2 bg-white border-2 border-red-200 text-red-600 py-3 rounded-2xl font-black text-sm hover:bg-red-50 transition-all active:scale-95 disabled:opacity-50"
-        >
-          {isCanceling ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-          Cancelar assinatura
-        </button>
-      )}
-
-      <button
-        onClick={loadStatus}
-        disabled={isLoadingStatus}
-        className="w-full flex items-center justify-center gap-2 text-slate-400 text-xs font-black uppercase tracking-widest hover:text-slate-600 transition-colors"
-      >
-        <RefreshCcw className="w-3 h-3" /> Já paguei, verificar novamente
-      </button>
-    </div>
+      <p className="fp-subscriptions__footnote">
+        {checkout
+          ? 'O teste dura 10 dias. Você pode cancelar a qualquer momento pelo portal de cobrança.'
+          : 'Para comprar ou gerenciar seu plano, acesse o site.'}
+      </p>
+    </section>
   );
 };
 

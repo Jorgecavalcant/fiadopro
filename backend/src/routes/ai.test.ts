@@ -1,10 +1,143 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest';
+import type { AddressInfo } from 'net';
 import {
   ReadDocumentSchema,
   AnalyzeCustomerSchema,
   estimateBase64Bytes,
   MAX_IMAGE_BYTES,
 } from './ai.js';
+
+const { queryMock } = vi.hoisted(() => ({ queryMock: vi.fn() }));
+vi.mock('../config/database.js', () => ({ query: queryMock }));
+
+import express from 'express';
+import cookieParser from 'cookie-parser';
+import { createServer, type Server } from 'http';
+import { errorHandler, notFoundHandler } from '../middleware/errorHandler.js';
+import { signToken } from '../utils/jwt.js';
+import { adminAiConfigRouter } from './ai.js';
+
+const app = express();
+app.use(express.json());
+app.use(cookieParser());
+app.use('/api/admin', adminAiConfigRouter);
+app.use(notFoundHandler);
+app.use(errorHandler);
+
+let server: Server;
+let baseUrl: string;
+const ADMIN_ID = '11111111-1111-1111-1111-111111111111';
+const adminToken = signToken({ sub: ADMIN_ID, email: 'admin@example.test' });
+const config = {
+  chat_model: 'vendor/chat-model',
+  vision_model: 'vendor/vision-model',
+  enabled: true,
+  chat_fallbacks: ['vendor/chat-backup'],
+  vision_fallbacks: ['vendor/vision-backup'],
+};
+
+beforeAll(async () => {
+  server = createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+afterAll(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+});
+
+beforeEach(() => queryMock.mockReset());
+
+const adminHeaders = { Cookie: `fiado_token=${adminToken}` };
+
+describe('GET/PUT /api/admin/ai-config', () => {
+  it('salva o modelo e o devolve em um novo GET', async () => {
+    let stored = { ...config };
+    queryMock.mockImplementation(async (sql: string | undefined, params: unknown[] = []) => {
+      if (sql?.includes('FROM users WHERE id = $1')) return { rows: [{ role: 'admin' }] };
+      if (sql?.includes('FROM ai_config')) return { rows: [stored] };
+      if (sql?.includes('INSERT INTO ai_config')) {
+        stored = {
+          chat_model: params[5] ? (params[0] as string) : stored.chat_model,
+          vision_model: params[6] ? (params[1] as string) : stored.vision_model,
+          enabled: params[7] ? (params[2] as boolean) : stored.enabled,
+          chat_fallbacks: params[8] ? (params[3] as string[]) : stored.chat_fallbacks,
+          vision_fallbacks: params[9] ? (params[4] as string[]) : stored.vision_fallbacks,
+        };
+        return { rows: [stored] };
+      }
+      return { rows: [] };
+    });
+
+    const save = await fetch(`${baseUrl}/api/admin/ai-config`, {
+      method: 'PUT',
+      headers: { ...adminHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chatModel: 'custom/updated-chat' }),
+    });
+    expect(save.status).toBe(200);
+    expect(((await save.json()) as { config: typeof config }).config.chat_model).toBe(
+      'custom/updated-chat',
+    );
+    expect(stored).toEqual({ ...config, chat_model: 'custom/updated-chat' });
+
+    const read = await fetch(`${baseUrl}/api/admin/ai-config`, { headers: adminHeaders });
+    expect(read.status).toBe(200);
+    expect(((await read.json()) as { config: typeof config }).config.chat_model).toBe(
+      'custom/updated-chat',
+    );
+  });
+
+  it('cria a configuração quando ainda não existe uma linha', async () => {
+    let stored: typeof config | null = null;
+    queryMock.mockImplementation(async (sql: string | undefined, params: unknown[] = []) => {
+      if (sql?.includes('FROM users WHERE id = $1')) return { rows: [{ role: 'admin' }] };
+      if (sql?.includes('FROM ai_config')) return { rows: stored ? [stored] : [] };
+      if (sql?.includes('INSERT INTO ai_config')) {
+        stored = {
+          chat_model: params[0] as string,
+          vision_model: params[1] as string,
+          enabled: params[2] as boolean,
+          chat_fallbacks: params[3] as string[],
+          vision_fallbacks: params[4] as string[],
+        };
+        return { rows: [stored] };
+      }
+      return { rows: [] };
+    });
+
+    const save = await fetch(`${baseUrl}/api/admin/ai-config`, {
+      method: 'PUT',
+      headers: { ...adminHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chatModel: 'custom/first-model' }),
+    });
+    expect(save.status).toBe(200);
+    expect(((await save.json()) as { config: typeof config }).config).toMatchObject({
+      chat_model: 'custom/first-model',
+      vision_model: 'google/gemma-4-31b-it:free',
+    });
+
+    const read = await fetch(`${baseUrl}/api/admin/ai-config`, { headers: adminHeaders });
+    expect(read.status).toBe(200);
+    expect(((await read.json()) as { config: typeof config }).config.chat_model).toBe(
+      'custom/first-model',
+    );
+  });
+
+  it('recusa ID vazio e devolve erro de validação visível', async () => {
+    queryMock.mockImplementation(async (sql: string | undefined) =>
+      sql?.includes('FROM users WHERE id = $1') ? { rows: [{ role: 'admin' }] } : { rows: [] },
+    );
+    const response = await fetch(`${baseUrl}/api/admin/ai-config`, {
+      method: 'PUT',
+      headers: { ...adminHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chatModel: '' }),
+    });
+    const body = (await response.json()) as { error: { message: string; code: string } };
+    expect(response.status).toBe(400);
+    expect(body.error.message).toBeTruthy();
+    expect(body.error.code).toBe('VALIDATION_ERROR');
+  });
+});
 
 describe('estimateBase64Bytes', () => {
   it('estima o tamanho real de um base64 sem padding', () => {

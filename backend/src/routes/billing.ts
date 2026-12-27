@@ -1,71 +1,29 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import crypto from 'crypto';
 import { z } from 'zod';
-import { query } from '../config/database.js';
+import { query, getClient } from '../config/database.js';
 import { requireAuth, AuthRequest } from '../middleware/auth.js';
 import { ApiError } from '../middleware/errorHandler.js';
-import {
-  createCustomer,
-  createSubscription,
-  getSubscription,
-  cancelSubscription,
-  AsaasNotConfiguredError,
-  AsaasRequestError,
-} from '../services/asaas.js';
-import { getUserPlan, maxReportMonths } from '../services/plans.js';
+import { getBillingProvider, type BillingPlan } from '../services/paymentProvider.js';
+import { expireCheckoutSession, verifyStripeEvent } from '../services/stripe.js';
+import { adPolicyFor, getUserPlan, maxReportMonths, publicPlanPrices } from '../services/plans.js';
+import { countActiveCustomers, maxFor } from '../services/planLimits.js';
 
 const router = Router();
 
-const PRO_EVENTS = new Set(['PAYMENT_CONFIRMED', 'PAYMENT_RECEIVED']);
-const FREE_EVENTS = new Set(['PAYMENT_OVERDUE', 'PAYMENT_REFUNDED', 'SUBSCRIPTION_DELETED']);
-const PRO_PERIOD_DAYS = 32;
-
-const SubscribeSchema = z.object({
-  cpf: z.string().min(11).max(18).optional(),
-});
-
-export function onlyDigits(value: string): string {
-  return value.replace(/\D/g, '');
-}
-
-export function isValidCpfCnpj(value: string): boolean {
-  const digits = onlyDigits(value);
-  return digits.length === 11 || digits.length === 14;
-}
-
-/**
- * Classifica um evento de webhook do Asaas em uma transicao de plano.
- * Retorna null para eventos que nao afetam o plano (ignorados com 200 rapido).
- */
-export function classifyBillingEvent(event: string): 'ACTIVATE' | 'DEACTIVATE' | null {
-  if (PRO_EVENTS.has(event)) return 'ACTIVATE';
-  if (FREE_EVENTS.has(event)) return 'DEACTIVATE';
-  return null;
-}
-
-/** Compara em tempo constante, mesmo com tamanhos diferentes (nao vaza tamanho via timing). */
-export function timingSafeEqualString(
-  provided: string | undefined,
-  expected: string | undefined,
-): boolean {
-  if (!provided || !expected) return false;
-  const providedBuf = Buffer.from(provided);
-  const expectedBuf = Buffer.from(expected);
-  if (providedBuf.length !== expectedBuf.length) {
-    // Ainda assim gasta o tempo de uma comparacao, para nao vazar tamanho via timing.
-    crypto.timingSafeEqual(expectedBuf, expectedBuf);
-    return false;
-  }
-  return crypto.timingSafeEqual(providedBuf, expectedBuf);
-}
+const TRIAL_DAYS = 10;
+export const CHECKOUT_TRIAL_DAYS = TRIAL_DAYS;
 
 // GET /api/billing/status
 export async function getStatusHandler(req: AuthRequest, res: Response, next: NextFunction) {
   try {
     const userId = req.user!.sub;
     const plan = await getUserPlan(userId);
+    const [activeCustomerCount, maxCustomers] = await Promise.all([
+      countActiveCustomers(userId),
+      Promise.resolve(maxFor(plan, 'customers')),
+    ]);
     const result = await query(
-      'SELECT plan, status, current_period_end, canceled_at, asaas_subscription_id FROM subscriptions WHERE user_id = $1',
+      'SELECT plan, status, current_period_end, canceled_at, provider, stripe_customer_id, stripe_subscription_id, cancel_at_period_end FROM subscriptions WHERE user_id = $1',
       [userId],
     );
     const sub = result.rows[0] || null;
@@ -73,186 +31,400 @@ export async function getStatusHandler(req: AuthRequest, res: Response, next: Ne
     res.json({
       success: true,
       plan,
+      activeCustomerCount,
+      maxCustomers,
       status: sub?.status ?? null,
       currentPeriodEnd: sub?.current_period_end ?? null,
       canceledAt: sub?.canceled_at ?? null,
-      canCancel: Boolean(sub?.asaas_subscription_id) && !sub?.canceled_at,
+      canCancel: Boolean(sub?.stripe_subscription_id),
+      billingProvider: sub?.provider ?? null,
+      subscriptionState: sub?.status ?? null,
+      cancelAtPeriodEnd: Boolean(sub?.cancel_at_period_end),
       maxReportMonths: maxReportMonths(plan),
+      ...(req.headers['x-fiado-platform'] === 'android' ? {} : { prices: publicPlanPrices() }),
+      adPolicy: adPolicyFor(plan),
     });
   } catch (err) {
     next(err);
   }
 }
 
-// POST /api/billing/subscribe
-export async function subscribeHandler(req: AuthRequest, res: Response, next: NextFunction) {
+export async function checkoutHandler(req: AuthRequest, res: Response, next: NextFunction) {
   try {
-    const userId = req.user!.sub;
-    const body = SubscribeSchema.parse(req.body ?? {});
-
-    const userResult = await query(
-      'SELECT id, full_name, email, cpf FROM users WHERE id = $1 AND deleted_at IS NULL',
-      [userId],
-    );
-    const user = userResult.rows[0];
-    if (!user) return next(new ApiError(404, 'Usuario nao encontrado', 'USER_NOT_FOUND'));
-
-    const rawCpf = user.cpf || body.cpf || '';
-    if (!rawCpf) {
-      return next(new ApiError(400, 'Informe seu CPF para assinar o plano PRO', 'CPF_REQUIRED'));
-    }
-    if (!isValidCpfCnpj(rawCpf)) {
-      return next(new ApiError(400, 'CPF/CNPJ invalido', 'INVALID_CPF'));
-    }
-    const cpfCnpj = onlyDigits(rawCpf);
-
-    if (!user.cpf) {
-      await query('UPDATE users SET cpf = $1, updated_at = NOW() WHERE id = $2', [cpfCnpj, userId]);
-    }
-
-    const customer = await createCustomer({
-      name: user.full_name || user.email,
-      email: user.email,
-      cpfCnpj,
-    });
-
-    const price = Number(process.env.ASAAS_PRO_PRICE || '19.90');
-    const nextDueDate = new Date().toISOString().slice(0, 10);
-
-    const subscription = await createSubscription({
-      customer: customer.id,
-      value: price,
-      nextDueDate,
-    });
-
-    const detail = await getSubscription(subscription.id);
-    const invoiceUrl = detail.invoiceUrl || subscription.invoiceUrl || null;
-    const status = detail.status || subscription.status || 'PENDING';
-
-    const existing = await query('SELECT id FROM subscriptions WHERE user_id = $1', [userId]);
-    if (existing.rows.length > 0) {
-      await query(
-        `UPDATE subscriptions
-            SET asaas_customer_id = $1, asaas_subscription_id = $2, status = $3, updated_at = NOW()
-          WHERE user_id = $4`,
-        [customer.id, subscription.id, status, userId],
+    const schema = z.object({ plan: z.enum(['monthly', 'annual']) });
+    const { plan } = schema.parse(req.body) as { plan: BillingPlan };
+    const user = await query('SELECT id, email FROM users WHERE id = $1 AND deleted_at IS NULL', [
+      req.user!.sub,
+    ]);
+    const account = user.rows[0] as { id: string; email: string } | undefined;
+    if (!account) return next(new ApiError(404, 'Conta não encontrada', 'USER_NOT_FOUND'));
+    const client = await getClient();
+    let attempt: { error: ApiError | null };
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [account.id]);
+      const active = await client.query(
+        `SELECT stripe_subscription_id FROM subscriptions WHERE user_id = $1
+         AND (status IN ('active', 'trialing', 'past_due') OR current_period_end > NOW()) LIMIT 1`,
+        [account.id],
       );
-    } else {
-      await query(
-        `INSERT INTO subscriptions (user_id, plan, asaas_customer_id, asaas_subscription_id, status)
-         VALUES ($1, 'FREE', $2, $3, $4)`,
-        [userId, customer.id, subscription.id, status],
-      );
+      if (active.rows.length) {
+        attempt = {
+          error: new ApiError(
+            409,
+            'Já existe uma assinatura para esta conta',
+            'SUBSCRIPTION_EXISTS',
+          ),
+        };
+      } else {
+        const pending = await client.query(
+          'SELECT plan, stripe_session_id, created_at FROM billing_checkout_attempts WHERE user_id = $1 FOR UPDATE',
+          [account.id],
+        );
+        let canCreate = true;
+        if (pending.rows[0]) {
+          const pendingAttempt = pending.rows[0] as {
+            stripe_session_id?: string | null;
+            created_at?: Date | string;
+          };
+          const pendingSessionId = pendingAttempt.stripe_session_id;
+          if (!pendingSessionId) {
+            canCreate =
+              !pendingAttempt.created_at ||
+              new Date(pendingAttempt.created_at).getTime() <= Date.now() - 35 * 60 * 1000;
+          } else {
+            try {
+              await expireCheckoutSession(pendingSessionId);
+            } catch {
+              canCreate = false;
+            }
+          }
+        }
+        if (!canCreate) {
+          attempt = {
+            error: new ApiError(
+              409,
+              'Já existe uma tentativa de assinatura em andamento',
+              'CHECKOUT_IN_PROGRESS',
+            ),
+          };
+        } else {
+          if (pending.rows[0])
+            await client.query('DELETE FROM billing_checkout_attempts WHERE user_id = $1', [
+              account.id,
+            ]);
+          await client.query(
+            `INSERT INTO billing_checkout_attempts (user_id, plan, created_at) VALUES ($1, $2, NOW())
+             ON CONFLICT (user_id) DO UPDATE SET plan = EXCLUDED.plan, stripe_session_id = NULL, created_at = NOW()`,
+            [account.id, plan],
+          );
+          attempt = { error: null };
+        }
+      }
+      await client.query('COMMIT');
+    } catch (err) {
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        /* transaction ended */
+      }
+      throw err;
+    } finally {
+      client.release();
     }
-
-    res.json({ success: true, invoiceUrl, status });
+    if (attempt.error) return next(attempt.error);
+    try {
+      const checkout = await getBillingProvider().createCheckout({
+        userId: account.id,
+        email: account.email,
+        plan,
+      });
+      await query(
+        'UPDATE billing_checkout_attempts SET stripe_session_id = $1 WHERE user_id = $2',
+        [checkout.sessionId, account.id],
+      );
+      return res.json({ success: true, url: checkout.url });
+    } catch (err) {
+      await query('DELETE FROM billing_checkout_attempts WHERE user_id = $1', [account.id]);
+      throw err;
+    }
   } catch (err) {
     if (err instanceof z.ZodError)
-      return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
-    if (err instanceof AsaasNotConfiguredError) {
-      return next(new ApiError(503, 'Pagamentos nao configurados', 'BILLING_NOT_CONFIGURED'));
+      return next(new ApiError(400, 'Escolha um plano disponível', 'INVALID_PLAN'));
+    if (err instanceof Error && err.message.includes('indisponível')) {
+      return next(
+        new ApiError(
+          503,
+          'Assinaturas ainda não estão disponíveis neste ambiente',
+          'BILLING_NOT_CONFIGURED',
+        ),
+      );
     }
-    if (err instanceof AsaasRequestError)
-      return next(new ApiError(502, err.message, 'ASAAS_ERROR'));
+    return next(err);
+  }
+}
+
+export async function portalHandler(req: AuthRequest, res: Response, next: NextFunction) {
+  try {
+    const result = await query('SELECT stripe_customer_id FROM subscriptions WHERE user_id = $1', [
+      req.user!.sub,
+    ]);
+    const customerId = result.rows[0]?.stripe_customer_id;
+    if (!customerId)
+      return next(new ApiError(404, 'Não há assinatura para gerenciar', 'NO_SUBSCRIPTION'));
+    const url = await getBillingProvider().createPortal({ customerId });
+    return res.json({ success: true, url });
+  } catch (err) {
     next(err);
   }
 }
 
-// POST /api/billing/cancel — cancela a assinatura (mantém acesso PRO até
-// current_period_end; não é o mesmo que downgrade imediato)
-export async function cancelHandler(req: AuthRequest, res: Response, next: NextFunction) {
+type SqlRunner = (text: string, params?: unknown[]) => Promise<{ rows: unknown[] }>;
+
+type StripeSubscriptionLike = {
+  id: string;
+  customer: string | { id: string };
+  status: string;
+  current_period_start?: number;
+  current_period_end?: number;
+  cancel_at_period_end?: boolean;
+  canceled_at?: number | null;
+  metadata?: Record<string, string>;
+  items?: { data?: Array<{ price?: { id?: string } }> };
+};
+
+function unixDate(value?: number | null): Date | null {
+  return value ? new Date(value * 1000) : null;
+}
+
+async function saveStripeSubscription(
+  sql: SqlRunner,
+  sub: StripeSubscriptionLike,
+  fallbackUserId?: string,
+  eventTime?: Date,
+) {
+  const customerId = typeof sub.customer === 'string' ? sub.customer : sub.customer.id;
+  const existing = await sql(
+    'SELECT user_id, stripe_subscription_id, current_period_end FROM subscriptions WHERE stripe_subscription_id = $1 OR stripe_customer_id = $2 LIMIT 1',
+    [sub.id, customerId],
+  );
+  const stored = existing.rows[0] as
+    | {
+        user_id?: string;
+        stripe_subscription_id?: string;
+        current_period_end?: Date | string | null;
+      }
+    | undefined;
+  const userId = stored?.user_id || fallbackUserId || sub.metadata?.internal_user_id;
+  if (!userId || !/^[0-9a-f-]{36}$/i.test(userId)) return;
+  const active = ['active', 'trialing'].includes(sub.status);
+  const sameSubscription = stored?.stripe_subscription_id === sub.id;
+  const storedPeriodEnd =
+    sameSubscription && stored?.current_period_end
+      ? new Date(stored.current_period_end).getTime()
+      : null;
+  const effectivePeriodEnd = sub.current_period_end
+    ? sub.current_period_end * 1000
+    : storedPeriodEnd;
+  const periodExpired = effectivePeriodEnd !== null && effectivePeriodEnd <= Date.now();
+  const retainedPaidPeriod =
+    ['past_due', 'canceled'].includes(sub.status) && effectivePeriodEnd !== null && !periodExpired;
+  const plan = (active || retainedPaidPeriod) && !periodExpired ? 'PRO' : 'FREE';
+  const priceId = sub.items?.data?.[0]?.price?.id;
+  const allowedPriceIds = [
+    process.env.STRIPE_PRO_MONTHLY_PRICE_ID,
+    process.env.STRIPE_PRO_ANNUAL_PRICE_ID,
+  ].filter(Boolean);
+  if (!priceId || !allowedPriceIds.includes(priceId)) return;
+  if (!(existing.rows[0] as { user_id?: string } | undefined)?.user_id) {
+    const validUser = await sql('SELECT id FROM users WHERE id = $1 AND deleted_at IS NULL', [
+      userId,
+    ]);
+    if (!validUser.rows.length) return;
+  }
+  await sql(
+    `INSERT INTO subscriptions (user_id, plan, status, provider, stripe_customer_id, stripe_subscription_id,
+       stripe_price_id, current_period_start, current_period_end, canceled_at, cancel_at_period_end, stripe_sync_at)
+     VALUES ($1, $2, $3, 'stripe', $4, $5, $6, $7, $8, $9, $10, NOW())
+     ON CONFLICT (user_id) DO UPDATE SET plan = EXCLUDED.plan, status = EXCLUDED.status, provider = 'stripe',
+       stripe_customer_id = EXCLUDED.stripe_customer_id, stripe_subscription_id = EXCLUDED.stripe_subscription_id,
+       stripe_price_id = EXCLUDED.stripe_price_id,
+      current_period_start = CASE WHEN subscriptions.stripe_subscription_id = EXCLUDED.stripe_subscription_id THEN COALESCE(EXCLUDED.current_period_start, subscriptions.current_period_start) ELSE EXCLUDED.current_period_start END,
+      current_period_end = CASE WHEN subscriptions.stripe_subscription_id = EXCLUDED.stripe_subscription_id THEN COALESCE(EXCLUDED.current_period_end, subscriptions.current_period_end) ELSE EXCLUDED.current_period_end END,
+       canceled_at = EXCLUDED.canceled_at, cancel_at_period_end = EXCLUDED.cancel_at_period_end, stripe_sync_at = COALESCE($11, NOW()), updated_at = NOW()`,
+    [
+      userId,
+      plan,
+      sub.status,
+      customerId,
+      sub.id,
+      priceId,
+      unixDate(sub.current_period_start),
+      unixDate(sub.current_period_end),
+      unixDate(sub.canceled_at),
+      Boolean(sub.cancel_at_period_end),
+      eventTime ?? null,
+    ],
+  );
+}
+
+export async function stripeWebhookHandler(req: Request, res: Response) {
+  let event: ReturnType<typeof verifyStripeEvent>;
   try {
-    const userId = req.user!.sub;
-    const result = await query(
-      'SELECT asaas_subscription_id, current_period_end, canceled_at FROM subscriptions WHERE user_id = $1',
-      [userId],
+    event = verifyStripeEvent(
+      req.body as Buffer,
+      req.headers['stripe-signature'] as string | undefined,
     );
-    const sub = result.rows[0];
-    if (!sub || !sub.asaas_subscription_id) {
-      return next(new ApiError(404, 'Nenhuma assinatura ativa para cancelar', 'NO_SUBSCRIPTION'));
+  } catch {
+    return res
+      .status(400)
+      .json({ success: false, message: 'Não foi possível validar a notificação' });
+  }
+  try {
+    const client = await getClient();
+    try {
+      await client.query('BEGIN');
+      const inserted = await client.query(
+        `INSERT INTO billing_webhook_events (provider, event_id, event_name) VALUES ('stripe', $1, $2)
+         ON CONFLICT (provider, event_id) DO NOTHING RETURNING event_id`,
+        [event.id, event.type],
+      );
+      if (!inserted.rows.length) {
+        await client.query('COMMIT');
+        return res.status(200).json({ success: true, duplicate: true });
+      }
+      const object = event.data.object as unknown as Record<string, unknown>;
+      if (event.type === 'checkout.session.expired' && typeof object.id === 'string') {
+        await client.query('DELETE FROM billing_checkout_attempts WHERE stripe_session_id = $1', [
+          object.id,
+        ]);
+      } else if (event.type.startsWith('customer.subscription.') && typeof object.id === 'string') {
+        const maybeStored = await client.query(
+          'SELECT status, stripe_sync_at FROM subscriptions WHERE stripe_subscription_id = $1',
+          [object.id],
+        );
+        const stored = maybeStored.rows[0] as
+          { status?: string; stripe_sync_at?: Date | string | null } | undefined;
+        const eventTime = new Date((event.created || Math.floor(Date.now() / 1000)) * 1000);
+        const currentSync = stored?.stripe_sync_at ? new Date(stored.stripe_sync_at) : null;
+        if (currentSync && currentSync > eventTime) {
+          // Ignora eventos antigos entregues depois de um snapshot mais novo.
+        } else if (event.type === 'customer.subscription.deleted') {
+          await saveStripeSubscription(
+            client.query.bind(client),
+            object as unknown as StripeSubscriptionLike,
+            undefined,
+            eventTime,
+          );
+        } else if (stored?.status !== 'canceled') {
+          await saveStripeSubscription(
+            client.query.bind(client),
+            object as unknown as StripeSubscriptionLike,
+            undefined,
+            eventTime,
+          );
+        }
+      } else if (
+        event.type.startsWith('checkout.session.') &&
+        ['paid', 'no_payment_required'].includes(String(object.payment_status)) &&
+        object.subscription
+      ) {
+        const subscriptionId =
+          typeof object.subscription === 'string'
+            ? object.subscription
+            : (object.subscription as { id: string }).id;
+        const userId =
+          typeof object.client_reference_id === 'string' ? object.client_reference_id : undefined;
+        const sessionId = typeof object.id === 'string' ? object.id : undefined;
+        if (sessionId)
+          await client.query('DELETE FROM billing_checkout_attempts WHERE stripe_session_id = $1', [
+            sessionId,
+          ]);
+        const stripe = (await import('../services/stripe.js')).stripeClient();
+        const sub = (await stripe.subscriptions.retrieve(
+          subscriptionId,
+        )) as unknown as StripeSubscriptionLike;
+        await saveStripeSubscription(
+          client.query.bind(client),
+          sub,
+          userId,
+          new Date((event.created || Math.floor(Date.now() / 1000)) * 1000),
+        );
+        if (userId)
+          await client.query('DELETE FROM billing_checkout_attempts WHERE user_id = $1', [userId]);
+      } else if (event.type === 'invoice.paid' || event.type === 'invoice.payment_failed') {
+        const invoice = object as {
+          subscription?: string | { id: string };
+          parent?: { subscription_details?: { subscription?: string | { id: string } } };
+          customer?: string | { id: string };
+        };
+        const invoiceSubscription =
+          invoice.subscription ?? invoice.parent?.subscription_details?.subscription;
+        const customerId =
+          typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id;
+        if (customerId) {
+          const eventTime = new Date((event.created || Math.floor(Date.now() / 1000)) * 1000);
+          const subscriptionId =
+            typeof invoiceSubscription === 'string' ? invoiceSubscription : invoiceSubscription?.id;
+          const current = await client.query(
+            `SELECT stripe_subscription_id, stripe_sync_at FROM subscriptions
+             WHERE stripe_customer_id = $1 FOR UPDATE`,
+            [customerId],
+          );
+          const currentSubscription = current.rows[0] as
+            { stripe_subscription_id?: string; stripe_sync_at?: Date | string | null } | undefined;
+          const currentSync = currentSubscription?.stripe_sync_at
+            ? new Date(currentSubscription.stripe_sync_at)
+            : null;
+          const invoiceMatchesSubscription =
+            Boolean(subscriptionId) &&
+            currentSubscription?.stripe_subscription_id === subscriptionId;
+          if (
+            current.rows.length &&
+            invoiceMatchesSubscription &&
+            (!currentSync || currentSync <= eventTime)
+          ) {
+            if (event.type === 'invoice.payment_failed') {
+              await client.query(
+                `UPDATE subscriptions SET status = 'past_due',
+              plan = CASE WHEN current_period_end IS NULL OR current_period_end <= NOW() THEN 'FREE' ELSE plan END,
+              stripe_sync_at = $2, updated_at = NOW() WHERE stripe_customer_id = $1`,
+                [customerId, eventTime],
+              );
+            } else if (invoiceSubscription) {
+              const stripe = (await import('../services/stripe.js')).stripeClient();
+              const sub = (await stripe.subscriptions.retrieve(
+                subscriptionId!,
+              )) as unknown as StripeSubscriptionLike;
+              await saveStripeSubscription(client.query.bind(client), sub, undefined, eventTime);
+            }
+          }
+        }
+      }
+      await client.query('COMMIT');
+      return res.status(200).json({ success: true, duplicate: false });
+    } catch (err) {
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        /* transaction ended */
+      }
+      throw err;
+    } finally {
+      client.release();
     }
-    if (sub.canceled_at) {
-      // Idempotente: já cancelada, apenas devolve o estado atual.
-      return res.json({ success: true, currentPeriodEnd: sub.current_period_end });
-    }
-
-    await cancelSubscription(sub.asaas_subscription_id);
-
-    await query(
-      `UPDATE subscriptions SET canceled_at = NOW(), updated_at = NOW() WHERE user_id = $1`,
-      [userId],
-    );
-
-    res.json({ success: true, currentPeriodEnd: sub.current_period_end });
-  } catch (err) {
-    if (err instanceof AsaasNotConfiguredError) {
-      return next(new ApiError(503, 'Pagamentos nao configurados', 'BILLING_NOT_CONFIGURED'));
-    }
-    if (err instanceof AsaasRequestError)
-      return next(new ApiError(502, err.message, 'ASAAS_ERROR'));
-    next(err);
+  } catch {
+    return res.status(500).json({ success: false });
   }
 }
 
-// POST /api/billing/webhook/asaas — sem auth (validado por token proprio do Asaas)
-export async function webhookHandler(req: Request, res: Response) {
-  try {
-    const expected = process.env.ASAAS_WEBHOOK_TOKEN;
-    if (!expected) {
-      console.error('[Billing] ASAAS_WEBHOOK_TOKEN nao configurado — webhook recusado');
-      return res.status(503).json({ success: false, message: 'Webhook nao configurado' });
-    }
+// Assinaturas legadas permanecem somente como histórico; novas compras são Stripe.
 
-    const headerValue = req.headers['asaas-access-token'];
-    const provided = Array.isArray(headerValue) ? headerValue[0] : headerValue;
-
-    if (!timingSafeEqualString(provided, expected)) {
-      return res.status(401).json({ success: false, message: 'Token invalido' });
-    }
-
-    const event = req.body?.event as string | undefined;
-    const subscriptionId: string | undefined = req.body?.payment?.subscription;
-    const transition = event ? classifyBillingEvent(event) : null;
-
-    if (!transition || !subscriptionId) {
-      // Evento que nao afeta plano (ou sem assinatura vinculada) — 200 rapido, sem processar.
-      return res.status(200).json({ success: true });
-    }
-
-    if (transition === 'ACTIVATE') {
-      const periodEnd = new Date(Date.now() + PRO_PERIOD_DAYS * 24 * 60 * 60 * 1000);
-      await query(
-        `UPDATE subscriptions
-            SET plan = 'PRO', status = 'active', current_period_end = $1, updated_at = NOW()
-          WHERE asaas_subscription_id = $2`,
-        [periodEnd, subscriptionId],
-      );
-    } else {
-      const status =
-        event === 'PAYMENT_OVERDUE'
-          ? 'overdue'
-          : event === 'SUBSCRIPTION_DELETED'
-            ? 'canceled'
-            : 'refunded';
-      await query(
-        `UPDATE subscriptions
-            SET plan = 'FREE', status = $1, updated_at = NOW()
-          WHERE asaas_subscription_id = $2`,
-        [status, subscriptionId],
-      );
-    }
-
-    res.status(200).json({ success: true });
-  } catch (err) {
-    // Nunca deixar o Asaas re-tentar em loop por falha nossa: loga e responde 200.
-    console.error('[Billing] Erro ao processar webhook Asaas:', err);
-    res.status(200).json({ success: true });
-  }
-}
-
+// Only the deliberately public sellable price catalogue; no account or provider data.
+router.get('/prices', (_req, res) => res.json({ success: true, prices: publicPlanPrices() }));
 router.get('/status', requireAuth, getStatusHandler);
-router.post('/subscribe', requireAuth, subscribeHandler);
-router.post('/cancel', requireAuth, cancelHandler);
-router.post('/webhook/asaas', webhookHandler);
+router.post('/checkout', requireAuth, checkoutHandler);
+router.post('/portal', requireAuth, portalHandler);
+router.post('/webhook/stripe', stripeWebhookHandler);
 
 export default router;

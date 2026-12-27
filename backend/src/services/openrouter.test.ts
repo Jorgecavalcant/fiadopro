@@ -32,6 +32,8 @@ describe('openrouter service', () => {
         chatModel: DEFAULT_CHAT_MODEL,
         visionModel: DEFAULT_VISION_MODEL,
         enabled: true,
+        chatFallbacks: ['google/gemma-4-31b-it:free'],
+        visionFallbacks: ['nvidia/nemotron-3.5-super-vl:free'],
       });
     });
 
@@ -45,13 +47,18 @@ describe('openrouter service', () => {
         chatModel: DEFAULT_CHAT_MODEL,
         visionModel: DEFAULT_VISION_MODEL,
         enabled: true,
+        chatFallbacks: ['google/gemma-4-31b-it:free'],
+        visionFallbacks: ['nvidia/nemotron-3.5-super-vl:free'],
       });
     });
 
     it('usa os valores configurados quando a linha existe', async () => {
       queryMock.mockResolvedValueOnce({
         rows: [
-          { chat_model: 'custom/chat-model', vision_model: 'custom/vision-model', enabled: false },
+          {
+            chat_model: 'custom/chat-model', vision_model: 'custom/vision-model', enabled: false,
+            chat_fallbacks: ['custom/chat-backup'], vision_fallbacks: ['custom/vision-backup'],
+          },
         ],
       });
       const { getAiConfig } = await import('./openrouter.js');
@@ -61,8 +68,24 @@ describe('openrouter service', () => {
         chatModel: 'custom/chat-model',
         visionModel: 'custom/vision-model',
         enabled: false,
+        chatFallbacks: ['custom/chat-backup'],
+        visionFallbacks: ['custom/vision-backup'],
       });
     });
+  });
+
+
+  it('usa o próximo modelo quando o primário retorna indisponível', async () => {
+    process.env.OPENROUTER_API_KEY = 'test-key';
+    queryMock.mockResolvedValueOnce({ rows: [{ chat_model: 'primary', vision_model: 'vision', enabled: true, chat_fallbacks: ['backup'], vision_fallbacks: [] }] });
+    const fetchSpy = vi.fn()
+      .mockResolvedValueOnce(new Response('{}', { status: 404 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), { status: 200 }));
+    global.fetch = fetchSpy as unknown as typeof fetch;
+    const { chatCompletion } = await import('./openrouter.js');
+    const result = await chatCompletion([{ role: 'user', content: 'oi' }]);
+    expect(result).toMatchObject({ content: 'ok', model: 'backup' });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
   describe('chatCompletion / visionCompletion — erro sem chave', () => {

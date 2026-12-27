@@ -1,11 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Download, Search, Paperclip, X, Send } from 'lucide-react';
+import { ArrowLeft, Download, Search, Paperclip, X } from 'lucide-react';
 import {
   Counterpart,
   CounterpartTransaction,
   fetchCounterpartTransactions,
   createCounterpartPayment,
+  cancelTransaction,
 } from '../services/syncService';
+import { amountFieldMessage, formatBrDate } from '../utils/formatBr';
+import CurrencyInput from './CurrencyInput';
+import SaveButton from './SaveButton';
 import FullScreenModal from './FullScreenModal';
 
 interface CounterpartDetailProps {
@@ -19,17 +23,36 @@ const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
 const STATUS_LABEL: Record<CounterpartTransaction['status'], { label: string; className: string }> =
   {
-    CONFIRMED: { label: 'Confirmado', className: 'bg-emerald-100 text-emerald-700' },
-    PENDING: { label: 'Aguardando aprovação', className: 'bg-amber-100 text-amber-700' },
-    REJECTED: { label: 'Recusado', className: 'bg-red-100 text-red-700' },
+    CONFIRMED: { label: 'Confirmado', className: 'ok' },
+    PENDING: { label: 'Aguardando aprovação', className: 'pending' },
+    REJECTED: { label: 'Recusado', className: 'danger' },
+    CANCELLED: { label: 'Cancelado', className: 'neutral' },
   };
 
 const TYPE_LABEL: Record<CounterpartTransaction['type'], string> = {
-  DEBT: 'Dívida',
-  PAYMENT: 'Pagamento',
+  DEBT: 'Me devem',
+  PAYMENT: 'Recebi',
   REFUND: 'Devolução',
-  ABATIMENTO: 'Abatimento',
+  ABATIMENTO: 'Dinheiro a devolver',
 };
+
+export function counterpartTypeLabel(type: CounterpartTransaction['type'], debtorView: boolean): string {
+  if (!debtorView) return TYPE_LABEL[type];
+  if (type === 'DEBT') return 'Você deve';
+  if (type === 'PAYMENT') return 'Paguei';
+  if (type === 'REFUND') return 'Devolvido para você';
+  return 'Abatimento';
+}
+
+export function visibleCounterpartTransactions(transactions: CounterpartTransaction[]): CounterpartTransaction[] {
+  return transactions.filter((transaction) => transaction.status === 'CONFIRMED' || transaction.status === 'PENDING');
+}
+
+export function openCounterpartDebts(transactions: CounterpartTransaction[]): CounterpartTransaction[] {
+  return transactions.filter((transaction) => transaction.type === 'DEBT'
+    && (transaction.status === 'CONFIRMED' || transaction.status === 'PENDING')
+    && !transaction.deleted_at);
+}
 
 export default function CounterpartDetail({
   counterpart,
@@ -55,11 +78,15 @@ export default function CounterpartDetail({
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
-    if (!term) return transactions;
-    return transactions.filter((t) => t.description.toLowerCase().includes(term));
+    const visibleTransactions = visibleCounterpartTransactions(transactions);
+    if (!term) return visibleTransactions;
+    return visibleTransactions.filter((t) => t.description.toLowerCase().includes(term));
   }, [transactions, search]);
 
-  const openDebts = transactions.filter((t) => t.type === 'DEBT' && t.status !== 'REJECTED');
+  const openDebts = openCounterpartDebts(transactions);
+  const rawBalance = Number(counterpart.balance);
+  // Esta tela só aparece em Minhas dívidas. O histórico mantém a direção da
+  // transação mesmo quando o saldo agregado chega a zero ou muda de sinal.
 
   const handleExport = () => {
     const blob = new Blob([JSON.stringify(transactions, null, 2)], { type: 'application/json' });
@@ -80,7 +107,7 @@ export default function CounterpartDetail({
         <div className="flex-1">
           <h2 className="text-lg font-bold text-slate-800">{counterpart.owner_name}</h2>
           <p className="text-sm text-slate-500">
-            Saldo: <span className="font-bold">{formatCurrency(Number(counterpart.balance))}</span>
+            {rawBalance > 0 ? 'Você deve' : rawBalance < 0 ? 'Me devem' : 'Saldo'}: <span className="font-bold">{formatCurrency(Math.abs(rawBalance))}</span>
           </p>
         </div>
         <button
@@ -102,12 +129,16 @@ export default function CounterpartDetail({
             className="w-full pl-9 pr-4 py-2.5 bg-slate-50 border-none rounded-xl text-sm font-medium outline-none"
           />
         </div>
-        <button
-          onClick={() => setIsPayModalOpen(true)}
-          className="bg-emerald-600 text-white px-4 py-2.5 rounded-xl font-black text-sm shadow-lg hover:bg-emerald-700 transition-all active:scale-95"
-        >
-          Realizar Pagamento
-        </button>
+        {counterpart.owner_closed ? (
+          <p className="text-sm font-bold text-amber-700 self-center">conta encerrada</p>
+        ) : (
+          <button
+            onClick={() => setIsPayModalOpen(true)}
+            className="bg-emerald-600 text-white px-4 py-2.5 rounded-xl font-bold text-sm shadow-lg hover:bg-emerald-700 transition-all active:scale-95"
+          >
+            Realizar Pagamento
+          </button>
+        )}
       </div>
 
       {loading && <p className="text-slate-500 text-sm">Carregando…</p>}
@@ -124,23 +155,34 @@ export default function CounterpartDetail({
               <div className="flex justify-between items-start gap-3">
                 <div>
                   <p className="font-semibold text-slate-800 text-sm">
-                    {t.description || TYPE_LABEL[t.type]}
+                    {counterpartTypeLabel(t.type, true)}{t.description ? ` · ${t.description}` : ''}
                   </p>
-                  <p className="text-xs text-slate-400 mt-1">
-                    {TYPE_LABEL[t.type]} · {new Date(t.occurred_at).toLocaleDateString('pt-BR')}
+                  <p className="text-xs text-slate-600 mt-1">
+                    {counterpartTypeLabel(t.type, true)} · {formatBrDate(t.occurred_at)}
                   </p>
                 </div>
                 <div className="text-right">
-                  <p className="font-black text-slate-700">{formatCurrency(Number(t.amount))}</p>
-                  <span
-                    className={`inline-block mt-1 text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${status.className}`}
-                  >
+                  <p className="font-bold text-slate-700">{formatCurrency(Number(t.amount))}</p>
+                  <span className={`fp-status-pill ${status.className}`}>
                     {status.label}
                   </span>
                 </div>
               </div>
+              {counterpart.owner_closed && t.status === 'PENDING' && (
+                <button
+                  type="button"
+                  className="mt-2 text-xs font-bold text-slate-600 underline"
+                  onClick={() => {
+                    void cancelTransaction(t.id).then((ok) => {
+                      if (ok) void reload();
+                    });
+                  }}
+                >
+                  Cancelar pendente
+                </button>
+              )}
               {t.attachment && (
-                <p className="text-xs text-indigo-500 mt-2 flex items-center gap-1">
+                <p className="text-xs text-slate-600 mt-2 flex items-center gap-1">
                   <Paperclip size={12} /> Comprovante anexado
                 </p>
               )}
@@ -153,6 +195,7 @@ export default function CounterpartDetail({
         <PaymentModal
           openDebts={openDebts}
           onClose={() => setIsPayModalOpen(false)}
+          ownerName={counterpart.owner_name}
           onSubmit={async (payload) => {
             const ok = await createCounterpartPayment(counterpart.customer_id, payload);
             if (ok) {
@@ -170,6 +213,7 @@ export default function CounterpartDetail({
 
 interface PaymentModalProps {
   openDebts: CounterpartTransaction[];
+  ownerName: string;
   onClose: () => void;
   onSubmit: (payload: {
     amount: number;
@@ -180,8 +224,9 @@ interface PaymentModalProps {
   }) => Promise<boolean>;
 }
 
-function PaymentModal({ openDebts, onClose, onSubmit }: PaymentModalProps) {
-  const [amount, setAmount] = useState('');
+function PaymentModal({ openDebts, ownerName, onClose, onSubmit }: PaymentModalProps) {
+  const [amount, setAmount] = useState<number | null>(null);
+  const [amountError, setAmountError] = useState('');
   const [description, setDescription] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<
     'PIX' | 'CREDIT_CARD' | 'DEBIT_CARD' | 'COMPENSATION'
@@ -211,15 +256,16 @@ function PaymentModal({ openDebts, onClose, onSubmit }: PaymentModalProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const value = parseFloat(amount);
-    if (!value || value <= 0) {
-      setError('Informe um valor válido.');
+    const nextAmountError = amountFieldMessage(amount);
+    if (nextAmountError || amount == null) {
+      setAmountError(nextAmountError || 'Informe um valor maior que zero');
       return;
     }
+    setAmountError('');
     setError('');
     setSubmitting(true);
     const ok = await onSubmit({
-      amount: value,
+      amount,
       description: description || 'Pagamento',
       payment_method: paymentMethod,
       attachment,
@@ -230,7 +276,7 @@ function PaymentModal({ openDebts, onClose, onSubmit }: PaymentModalProps) {
   };
 
   return (
-    <FullScreenModal>
+    <FullScreenModal onClose={onClose}>
       <div
         className="fp-page-slide"
         style={{
@@ -282,58 +328,63 @@ function PaymentModal({ openDebts, onClose, onSubmit }: PaymentModalProps) {
 
         <div style={{ flex: 1, overflowY: 'auto' }}>
           <div style={{ maxWidth: 520, margin: '0 auto', padding: '24px 16px' }}>
-            <form onSubmit={handleSubmit} className="space-y-6">
+            <form noValidate onSubmit={handleSubmit} className="space-y-6">
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase mb-2">
+                <label className="block text-xs font-semibold text-slate-600 mb-2">
                   Valor (R$)
                 </label>
-                <input
-                  required
-                  type="number"
-                  step="0.01"
+                <CurrencyInput
+                  aria-label="Valor"
                   value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  className="w-full px-5 py-4 bg-white border-2 border-[#CCD2E9] rounded-t42md text-4xl font-black focus:outline-none focus:border-[#2E9D6F]"
                   autoFocus
+                  onChange={(next) => {
+                    setAmount(next);
+                    if (amountError) setAmountError('');
+                  }}
+                  className="w-full px-5 py-4 bg-white border-2 border-[var(--fp-divider)] rounded-t42md text-4xl font-bold focus:border-[var(--fp-brand)]"
                 />
+                {amountError ? (
+                  <p role="alert" className="text-sm font-bold text-red-600 mt-2">
+                    {amountError}
+                  </p>
+                ) : null}
               </div>
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase mb-2">
+                <label className="block text-xs font-semibold text-slate-600 mb-2">
                   Descrição
                 </label>
                 <input
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Ex: Pagamento via Pix"
-                  className="w-full px-5 py-4 bg-white border-2 border-[#CCD2E9] rounded-t42md font-bold focus:outline-none focus:border-[#2E9D6F]"
+                  className="w-full px-5 py-4 bg-white border-2 border-[var(--fp-divider)] rounded-t42md font-bold focus:border-[var(--fp-brand)]"
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase mb-2">
+                <label className="block text-xs font-semibold text-slate-600 mb-2">
                   Referente a
                 </label>
                 <select
                   value={reference}
                   onChange={(e) => setReference(e.target.value)}
-                  className="w-full px-5 py-3 bg-white border-2 border-[#CCD2E9] rounded-t42md font-bold focus:outline-none focus:border-[#2E9D6F]"
+                  className="w-full px-5 py-3 bg-white border-2 border-[var(--fp-divider)] rounded-t42md font-bold focus:border-[var(--fp-brand)]"
                 >
                   <option value="">Pagamento avulso (contra o saldo total)</option>
                   {openDebts.map((d) => (
                     <option key={d.id} value={d.id}>
-                      {d.description || 'Dívida'} —{' '}
-                      {new Date(d.occurred_at).toLocaleDateString('pt-BR')}
+                      {d.description || 'Dívida'} — {formatBrDate(d.occurred_at)}
                     </option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase mb-2">
+                <label className="block text-xs font-semibold text-slate-600 mb-2">
                   Forma de Pagamento
                 </label>
                 <select
                   value={paymentMethod}
                   onChange={(e) => setPaymentMethod(e.target.value as typeof paymentMethod)}
-                  className="w-full px-5 py-3 bg-white border-2 border-[#CCD2E9] rounded-t42md font-bold focus:outline-none focus:border-[#2E9D6F]"
+                  className="w-full px-5 py-3 bg-white border-2 border-[var(--fp-divider)] rounded-t42md font-bold focus:border-[var(--fp-brand)]"
                 >
                   <option value="PIX">Pix</option>
                   <option value="CREDIT_CARD">Cartão Crédito</option>
@@ -342,10 +393,10 @@ function PaymentModal({ openDebts, onClose, onSubmit }: PaymentModalProps) {
                 </select>
               </div>
               <div>
-                <label className="block text-[10px] font-black text-slate-400 uppercase mb-2">
+                <label className="block text-xs font-semibold text-slate-600 mb-2">
                   Comprovante (opcional)
                 </label>
-                <label className="flex items-center gap-2 bg-white border-2 border-dashed border-[#CCD2E9] text-slate-600 px-5 py-3 rounded-t42md font-bold text-sm cursor-pointer hover:border-[#2E9D6F] hover:text-[#2E9D6F] transition-all w-fit">
+                <label className="flex items-center gap-2 bg-white border-2 border-dashed border-[var(--fp-divider)] text-slate-600 px-5 py-3 rounded-t42md font-bold text-sm cursor-pointer hover:border-[var(--fp-brand)] hover:text-[var(--fp-brand)] transition-all w-fit">
                   <Paperclip size={16} /> {attachment ? attachment.name : 'Anexar comprovante'}
                   <input
                     type="file"
@@ -358,15 +409,15 @@ function PaymentModal({ openDebts, onClose, onSubmit }: PaymentModalProps) {
 
               {error && <p className="text-sm font-bold text-red-600">{error}</p>}
 
-              <button
-                type="submit"
-                disabled={submitting}
+              <SaveButton
+                saving={submitting}
+                label="Enviar Pagamento"
                 style={{
                   width: '100%',
                   padding: '16px',
                   borderRadius: 14,
                   border: 'none',
-                  cursor: 'pointer',
+                  cursor: submitting ? 'not-allowed' : 'pointer',
                   fontWeight: 800,
                   fontSize: 16,
                   color: 'white',
@@ -378,11 +429,9 @@ function PaymentModal({ openDebts, onClose, onSubmit }: PaymentModalProps) {
                   gap: 8,
                   opacity: submitting ? 0.6 : 1,
                 }}
-              >
-                <Send size={18} /> {submitting ? 'Enviando...' : 'Enviar Pagamento'}
-              </button>
-              <p className="text-xs text-slate-400 text-center">
-                O comerciante será notificado e precisa aprovar este pagamento.
+              />
+              <p className="text-xs text-fp-small text-center">
+                {ownerName} será notificado e precisa aprovar este pagamento.
               </p>
             </form>
           </div>

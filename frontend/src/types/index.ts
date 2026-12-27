@@ -1,5 +1,9 @@
+export type RegistrationData =
+  | { personType: 'PF'; cpf: string }
+  | { personType: 'PJ'; cnpj: string; razaoSocial: string; nomeFantasia: string; cnae: string; atividade: string; endereco: { cep: string; rua: string; numero: string; complemento: string; bairro: string; cidade: string; uf: string }; socio: { nome: string; cpf: string; email?: string }; outrosSocios?: string[] };
+
 export type TransactionType = 'DEBT' | 'PAYMENT' | 'REFUND' | 'ABATIMENTO';
-export type TransactionStatus = 'CONFIRMED' | 'PENDING' | 'REJECTED';
+export type TransactionStatus = 'CONFIRMED' | 'PENDING' | 'REJECTED' | 'CANCELLED';
 export type Language = 'en' | 'pt-BR';
 export type OverpaymentStrategy = 'PROFIT' | 'RETURN';
 export type PaymentMethod = 'PIX' | 'CREDIT_CARD' | 'DEBIT_CARD' | 'COMPENSATION';
@@ -12,7 +16,8 @@ export interface SubscriptionPlan {
   maxParticipantsPerEvent: number;
   hasAI: boolean;
   hasAds: boolean;
-  monthlyPrice: number;
+  /** null = sem preço (Enterprise e Android). O Pro no site recebe o número da API. */
+  monthlyPrice: number | null;
   expiresAt?: number;
 }
 
@@ -43,6 +48,7 @@ export interface UserCredentials {
 }
 
 export interface User {
+  registrationData?: RegistrationData;
   id: string;
   name: string;
   email: string;
@@ -53,6 +59,8 @@ export interface User {
   defaultInterestRate?: number;
   /** Preenchido pelo backend (/api/auth/me). Nunca decidir autorização só com isto no frontend. */
   role?: 'user' | 'admin';
+  /** False só quando o backend confirma que a conta não tem senha. */
+  hasPassword?: boolean;
 }
 
 export interface CustomerNote {
@@ -79,15 +87,32 @@ export interface Transaction {
   eventId?: string;
   attachment?: TransactionAttachment;
   status: TransactionStatus;
+  deletedAt?: number | null;
   fromUserId?: string;
   installmentNumber?: number;
   totalInstallments?: number;
   installmentGroupId?: string;
+  appliesToTransactionId?: string;
+  selectedDebtIds?: string[];
+  allocations?: Array<{ debtId: string; amount: number }>;
+  allocationPendingSync?: boolean;
+  /** Metadado local/de sync que identifica quitação integral de um grupo. */
+  isInstallmentSettlement?: boolean;
   interestRate?: number;
+  /** O lojista confirmou que este pagamento a maior vira crédito. Não vai para o banco. */
+  creditConfirmed?: boolean;
+  /** Pagamento Pix local aguardando aceite do servidor. */
+  pixPendingSync?: boolean;
+  createdByUserId?: string;
+  ownerUserId?: string;
 }
 
 export interface Customer {
+  registrationData?: RegistrationData;
   id: string;
+  /** Cliente pausado pelo lojista; é diferente da exclusão lógica. */
+  isActive?: boolean;
+  linkedUserId?: string | null;
   name: string;
   phone: string;
   email?: string;
@@ -98,6 +123,12 @@ export interface Customer {
   score?: number;
   trusted?: boolean;
   donations?: Donation[];
+  /** Vínculo com conta encerrada: consulta segue, lançamento novo não. */
+  counterpartClosed?: boolean;
+  /** Relação compartilhada em que o usuário atual é a contraparte. */
+  isCounterpart?: boolean;
+  /** Saldo confirmado + pendente agregado no servidor; ausente em dados offline antigos. */
+  serverBalance?: number;
 }
 
 export interface CustomerWithBalance extends Customer {
@@ -184,6 +215,7 @@ export enum AppView {
   DASHBOARD = 'DASHBOARD',
   CUSTOMERS = 'CUSTOMERS',
   CUSTOMER_DETAIL = 'CUSTOMER_DETAIL',
+  TRANSACTION_DETAIL = 'TRANSACTION_DETAIL',
   INSIGHTS = 'INSIGHTS',
   SPLIT_BILL = 'SPLIT_BILL',
   EVENT_DETAIL = 'EVENT_DETAIL',
@@ -191,6 +223,8 @@ export enum AppView {
   TO_PAY = 'TO_PAY',
   DEBTORS_LIST = 'DEBTORS_LIST',
   RECEIVABLES_LIST = 'RECEIVABLES_LIST',
+  RECEIVED_LIST = 'RECEIVED_LIST',
+  OVERDUE_LIST = 'OVERDUE_LIST',
   PROFILE = 'PROFILE',
   AUDIT_LOG = 'AUDIT_LOG',
   MY_EXPENSES = 'MY_EXPENSES',
@@ -200,4 +234,7 @@ export enum AppView {
   INBOX = 'INBOX',
   MY_DEBTS = 'MY_DEBTS',
   ADMIN = 'ADMIN',
+  STATEMENT = 'STATEMENT',
+  MENU = 'MENU',
+  SUBSCRIPTIONS = 'SUBSCRIPTIONS',
 }

@@ -1,15 +1,15 @@
 ﻿# STATE — Fiado Pro
 **Produto:** Fiado Pro — Smart Credit Tracker para pequenos comerciantes
-**Ultima atualizacao:** 2026-04-17
-**Atualizado por:** jc-agent-manager (Sprint 4 — parte tecnica concluida)
+**Ultima atualizacao:** 2026-10-29
+**Atualizado por:** agent-manager (emoji do WhatsApp, sem merge)
 
 ---
 
 ## ONDE ESTAMOS AGORA
 - **Sprint atual:** Sprint 5 — Publicacao na Google Play (FOCO). Apple/App Store adiada a pedido do CEO (nao pagar Apple Developer agora).
 - **Fase RPI:** Implement — config tecnica Android CONCLUIDA e mergeada na `main` (PR #1, commit 32a67a7). Aguardando passos manuais do Jorge (alguns LOCAIS na maquina dele).
-- **Status geral:** Android nos padroes da Play (targetSdk 35, AGP 8.7.2/Gradle 8.9, signingConfig via keystore.properties); CI Codemagic (workflow android-release); 20 testes unitarios verdes; ficha das lojas pronta (`docs/STORE-LISTING.md`); guia de build (`docs/ANDROID-BUILD.md`); specs de assets (`docs/ASSETS-SPEC.md`). Backend usa bcrypt cost 12 (OWASP). Conta Google Play ja paga.
-- **Responsavel atual:** Jorge (passos manuais/locais)
+- **Status geral:** PR #37 já está na `main`. A migration 010 está em produção. O teste de exclusão de 27/10/2026 não chamou `DELETE /api/users/me`: a janela de confirmação cobria o modal da senha. A correção está na branch `claude/fix-excluir-conta`, sem merge.
+- **Responsavel atual:** Jorge (revisar a PR da correção, fazer o deploy e repetir o teste com a conta de teste)
 
 ---
 
@@ -42,6 +42,7 @@
 | Dominio antigo desativado | `fiadopro.jcplanejamento.com.br` removido do Caddyfile e OAuth | 05/04/2026 | Dominio antigo nao funciona mais |
 | `dist/` na raiz e obrigatoria | Volume montado pelo nginx — nunca remover | 13/04/2026 | Sempre rodar `npm run build` antes de subir containers |
 | LGPD obrigatoria | Dados de credito de clientes do comerciante sao sensiveis | [verificar] | Arquitetura de dados |
+| Pro custa R$ 30,00. Enterprise existe sem venda nesta fase. | Uma fonte de preço no servidor. A tela já mostrava 30. O padrão antigo de 19,90 deixa de mandar na cobrança nova. | 29/10/2026 | Assinatura já criada no Asaas não é alterada. Checkout de Enterprise não abre. |
 
 ---
 
@@ -52,7 +53,7 @@
 - **Banco de dados:** PostgreSQL 16 — Docker `fiado-pro-db` — banco `fiado_pro` — porta 5434
 - **Docker Compose:** `/srv/projetos/clientes/fiado-pro/docker-compose.yml`
 - **Proxy reverso:** Caddy — `https://www.fiadopro.com.br`
-- **Auth Google:** OAuth 2.0 ID token flow — Google Client ID `372313466474-69v2logj3hkl6afj7l68q045rbbmbid7.apps.googleusercontent.com`
+- **Auth Google:** OAuth 2.0 ID token flow — Google Client ID `488168583801-r8pvtmis98qq12bonh2h1pkrp0rmt2v5.apps.googleusercontent.com` (projeto FiadoPro, conta Tech 42). Causa em 28/10/2026: o site ainda pedia token do projeto antigo `372313466474` e a API, já no ID novo, recusava. Correção: o site passa a usar o mesmo ID da API. O botão só funciona depois do deploy do frontend.
 - **Auth Email:** JWT + Resend API — recuperacao de senha via tabela `password_reset_tokens`
 - **Email remetente atual:** `onboarding@resend.dev` (dominio Resend padrao — PENDENTE verificacao do dominio proprio)
 - **API_URL frontend:** `https://www.fiadopro.com.br/api`
@@ -69,7 +70,11 @@
 
 **Objetivo:** colocar o Fiado Pro ONLINE na **Google Play** (Apple adiada). Guia detalhado: `docs/ANDROID-BUILD.md`.
 
-**Fase RPI atual:** Implement — config tecnica concluida (PR #1 mergeada). Faltam passos manuais/locais do Jorge + 1 retorno tecnico dos agentes (assetlinks).
+**Onde paramos:** a exclusão de conta foi testada em produção e a conta continuou ativa, porque a tela travava antes de chamar a API. A correção fecha a confirmação, pede a senha ou CANCELAR uma vez só e mostra o erro em português. Ainda não foi mergeada nem publicada.
+
+**Próximo passo:** o Jorge revisa a PR da branch `claude/fix-excluir-conta`, faz o deploy e repete o teste com a conta de teste. A URL `/excluir-conta` só entra na ficha da Play depois do deploy. O SHA-256 do `assetlinks.json` é o certificado de assinatura da Play Console, não o da chave de upload.
+
+**Fase RPI atual:** Implement — correção do fluxo de exclusão pronta para review. Falta o merge do CEO, o deploy e um novo teste da conta.
 
 ### CHECKLIST DE PUBLICACAO — GOOGLE PLAY (ordem)
 | # | Passo | Quem | Local? | Ref |
@@ -78,7 +83,7 @@
 | 1 | Instalar Android Studio (JDK 17 + SDK 35). Validar 1o Gradle Sync (se erro, mandar log p/ agentes) | Jorge | **LOCAL** | ANDROID-BUILD.md |
 | 2 | Gerar keystore `fiado-pro-release.jks` (senha no 1Password) | Jorge | **LOCAL** | SESSAO-SPRINT4 Etapa 4 |
 | 3 | Criar `frontend/android/keystore.properties` (de .example) | Jorge | **LOCAL** | keystore.properties.example |
-| 4 | Enviar SHA-256 do keystore → agentes atualizam `assetlinks.json` (NAO bloqueia 1o publish; habilita App Links) | Jorge → agentes | repo+VPS | ANDROID-BUILD.md Passo 4 |
+| 4 | Enviar o SHA-256 do certificado de assinatura da Play Console (não o da chave de upload) → agentes atualizam `assetlinks.json` | Jorge → agentes | repo+VPS | GUIA-KEYSTORE.md seção 7 |
 | 5 | Gerar assets: icone 512/1024, splash, 4 screenshots, feature graphic 1024x500 | Jorge | **LOCAL** | ASSETS-SPEC.md |
 | 6 | `npm run build && npx cap sync android && ./gradlew bundleRelease` → app-release.aab | Jorge | **LOCAL** | ANDROID-BUILD.md Passo 3 |
 | 7 | (Opcional) Build na nuvem via Codemagic (config das env vars no UI) | Jorge | nuvem | ANDROID-BUILD.md (Codemagic) |
@@ -130,6 +135,10 @@
 | 6 | assetlinks.json — atualizar SHA-256 apos gerar keystore | jc-agent-manager | ALTO | 17/04/2026 |
 | 7 | apple-app-site-association — atualizar TEAMID apos criar conta Apple Developer | jc-agent-manager | MEDIO | 17/04/2026 |
 | 8 | Conta de teste revisor Apple — criar em www.fiadopro.com.br com dados ficticios | Jorge | ALTO | 17/04/2026 |
+| 9 | Login nativo do Google no app Android. O botão web não funciona no WebView do Capacitor (origem `https://localhost`). | Jorge + agentes | MEDIO | 28/10/2026 |
+| 10 | Revisar o CORS da API para o app Android. Hoje a API aceita `https://www.fiadopro.com.br` e `http://localhost:3000`. O app usa `https://localhost`. | agentes | MEDIO | 28/10/2026 |
+| 11 | ~~Último administrador podia se bloquear ou encerrar a própria conta~~ **RESOLVIDO (29/10/2026):** a API recusa encerrar ou bloquear quando isso deixaria a plataforma sem administrador ativo. A tela desabilita o bloqueio na própria linha. | jc-agent-manager | RESOLVIDO | 29/10/2026 |
+| 12 | Bloqueio com motivo e registro das ações do admin. A migration 011 ainda não rodou em produção. Só entra depois do merge, com backup do Postgres e um "pode" do Jorge. | Jorge | ALTO | 29/10/2026 |
 
 ---
 
@@ -149,6 +158,41 @@
 | 17/04/2026 | Implement | Sprint 4 (parte tecnica): capacitor.config.ts (#553C9A + StatusBar), .env.production, codemagic.yaml, .well-known publicados (JSON valido), build + cap sync android OK | Site 200, assets android sincronizados, endpoints .well-known retornando JSON | Sprint 4 — parte manual (Jorge) |
 | 02/06/2026 | Implement | Sprint 5 — Prep de publicacao (agentes): auditoria de seguranca (bcrypt cost 12 confirmado, falso bloqueio Argon2 removido); pacote de conteudo das lojas (`docs/STORE-LISTING.md`); spec de assets (`docs/ASSETS-SPEC.md`); Vitest + 20 testes em `utils/credit.ts`; refator App.tsx para usar o modulo | 20/20 testes verdes; conteudo pronto para colar nos consoles | Jorge: contas/builds (Etapas 1-12 de SESSAO-SPRINT4) |
 | 03/06/2026 | Implement | Sprint 5 — Foco Play Store (Google ja pago, Apple adiada): subir targetSdk/compileSdk 34→35 (exigencia Play), toolchain AGP 8.2.1→8.7.2 + Gradle 8.2.1→8.9 + google-services 4.4.2; signingConfig via `keystore.properties` (gitignored) + `keystore.properties.example`; versionName 1.0.0; guia `docs/ANDROID-BUILD.md` | Projeto Android nos padroes atuais da Play; AAB assinavel via `./gradlew bundleRelease` | Jorge: instalar Android Studio, gerar keystore, rodar build, enviar SHA-256 |
+| 28/10/2026 | Implement | Login Google do site: `GOOGLE_CLIENT_ID` em `frontend/src/App.tsx` alinhado ao Client ID que a API já usa (projeto FiadoPro). VPS, .env, API e backend não foram alterados. | PR aberta, sem merge. O botão passa a funcionar só depois do deploy do frontend. | Jorge: merge, deploy, testar "Entrar com Google" em www.fiadopro.com.br |
+| 29/10/2026 | Implement | Trava do último administrador: encerrar a própria conta e bloquear no painel são recusados quando sobraria zero administrador ativo. Teste de integração em banco local. VPS e banco de produção não foram alterados. | PR aberta, sem merge. | Jorge: revisar a PR |
+| 29/10/2026 | Implement | Correção da PR #40. O GitHub recusou o envio porque a senha falsa do teste estava fixa no arquivo e o `pnpm-lock.yaml` não listava o banco de teste. A senha e o JWT de teste passam a ser gerados na hora. A trava e os testes continuam. | PR #40 atualizada, sem merge. | Jorge: revisar quando as verificações ficarem verdes |
+| 29/10/2026 | Implement | Cards do Dashboard: o título e o valor em R$ passam a caber no card no celular, no tablet e no computador. O card PRO fica do mesmo tamanho dos outros. Só o visual. Sem migration e sem mudar dados. | PR aberta, sem merge. | Jorge: revisar a PR |
+| 29/10/2026 | Implement | Bloqueio com motivo e registro das ações do admin. Só o bloqueio judicial segura a conta fora da exclusão de 30 dias. A migration foi testada no banco local. Produção não foi alterada. | PR aberta, sem merge. | Jorge: revisar a PR. A migration em produção só depois do merge, com backup e um "pode". |
+| 29/10/2026 | Implement | Encerrar a conta guarda e-mail, nome, telefone e senha por 30 dias, apaga CPF e Pix na hora, e a mesma pessoa ou o admin pode voltar na mesma conta. Ordem judicial não é cancelada. Migration 012 só no banco local. | PR aberta, sem merge. A reativação pelo Google só aceita a conta cujo e-mail é o mesmo do token. | Jorge: revisar e decidir o merge. A migration em produção só depois disso, com backup e um "pode". |
+| 29/10/2026 | Implement | Visão geral no lugar da aba Métricas. Os seis números saem do servidor, com período e tipo. A exportação em PDF e planilha leva só esses números e fica registrada. Configurações e Relatórios saíram da tela; a tabela app_settings continua no banco. Produção não foi alterada. | PR aberta, sem merge. A biblioteca da planilha ficou na versão sem falha conhecida, e a dependência interna brace-expansion foi travada em 1.1.20. | Jorge: mergear a PR das contas encerradas antes desta. |
+| 29/10/2026 | Implement | O deploy da visão geral quebrou porque o `package.json` do backend ganhou pdfkit, exceljs e @types/pdfkit e o `backend/package-lock.json` não acompanhou. O Docker usa `npm ci`. Regra: toda dependência nova no backend exige atualizar `backend/package-lock.json` com Node 20. O CI agora roda o mesmo `npm ci` do Docker. Produção não foi alterada nesta correção. | PR aberta, sem merge. | Jorge: revisar e mergear. O próximo deploy passa a instalar essas bibliotecas. |
+| 29/10/2026 | Implement | A cobrança via WhatsApp mostrava � no lugar dos emojis porque o atalho wa.me redireciona e troca emoji de 4 bytes por U+FFFD. O link passou a usar api.whatsapp.com/send com encodeURIComponent do texto inteiro. Mesmos emojis e mesmo texto. Produção não foi alterada. | PR aberta, sem merge. | Jorge: revisar a PR |
+| 29/10/2026 | Implement | Modelo de planos Free, Pro e Enterprise. O servidor cobra R$ 30 no Pro e não publica o preço do Enterprise. Concessão e promoção vencidas voltam sozinhas ao plano devido. Migration 013 só no banco local. Produção não foi alterada. | PR aberta, sem merge. | Jorge: revisar a PR. A migration em produção só depois do merge, com backup. |
+| 29/10/2026 | Implement | O servidor recusa o cliente acima do teto do plano e o relatório mais longo do que o plano permite. Free para em 20 clientes e 6 meses. Produção não foi alterada. | PR aberta, sem merge. | Jorge: revisar a PR. |
+| 29/10/2026 | Implement | O webhook do pagamento grava o id do evento. A repetição não muda a validade. O atraso não corta o período já pago. Erro na gravação não responde sucesso. Migration 014 só no banco local. Produção não foi alterada. | PR aberta, sem merge. | Jorge: revisar a PR. A migration em produção só depois do merge, com backup. |
+| 29/10/2026 | Implement | O pagamento passa por uma interface única. Hoje só o Asaas implementa. A regra de plano não chama o Asaas direto. Nenhum outro provedor foi ligado. Produção não foi alterada. | PR aberta, sem merge. | Jorge: revisar a PR. |
+| 29/10/2026 | Implement | O site mostra o preço do Pro que vem do servidor. Enterprise aparece sem preço e sem checkout. O aplicativo Android não leva preço, botão nem link de assinatura. Produção não foi alterada. | PR aberta, sem merge. | Jorge: revisar a PR. |
+| 29/10/2026 | Implement | O admin concede cortesia, teste de 14 dias (uma vez), cupom e promoção com prazo. Vencida, a pessoa volta ao plano pago ou ao Free. O registro guarda plano e validade, sem CPF, e-mail ou Pix. Produção não foi alterada. | PR aberta, sem merge. | Jorge: revisar a PR. |
+| 29/10/2026 | Implement | O cadastro pode pedir confirmação de e-mail por link, mas a opção nasce desligada. Conta antiga e login com Google continuam iguais. A migration 015 só adiciona coluna e tabela. Produção não foi alterada. | PR aberta, sem merge. | Jorge: revisar a PR. A migration em produção só depois do merge, com backup. |
+| 29/10/2026 | Implement | O pagamento mostra se o cliente deve ou se a loja deve. Quitar preenche a dívida. Valor a maior só entra com confirmação, no site e no servidor. Atraso conta só dívida com vencimento passado. Produção não foi alterada. | PR aberta, sem merge. | Jorge: revisar a PR. |
+| 29/10/2026 | Implement | A devolução aumenta o saldo e aproxima o crédito de zero. Abatimento diminui, como o pagamento. O acerto de lucro grava uma dívida no valor do crédito, ou só esconde o negativo na tela quando a estratégia é lucro. A sincronização pede a confirmação e segue para o próximo item. Produção não foi alterada. | PR aberta, sem merge. | Jorge: revisar a PR. |
+| 29/10/2026 | Implement | O mesmo celular não entra duas vezes na mesma loja. O servidor responde 409 e a tela abre o cadastro que já existe. Nome repetido só avisa. Não há índice único, para o deploy não quebrar se a produção já tiver número repetido. Produção não foi alterada. | PR aberta, sem merge. | Jorge: revisar a PR. |
+| 29/10/2026 | Implement | O log do celular repetido guarda só o código DUPLICATE_PHONE. A importação offline também recusa o número repetido. A resposta para o lojista continua mostrando o nome. Produção não foi alterada. | PR aberta, sem merge. | Jorge: revisar a PR. |
+| 29/10/2026 | Implement | Datas e horas aparecem em dd/mm/aaaa, no fuso de São Paulo. A ajuda usa o nome real dos botões. Dividir Conta ganha vencimento opcional e o botão de dividir igualmente. Produção não foi alterada. | PR aberta, sem merge. | Jorge: revisar a PR. |
+| 29/10/2026 | Implement | Salvar cliente no teste local levou 21, 4 e 4 ms antes e 38, 6 e 9 ms depois, com 20 clientes. O clique faz uma chamada. A sincronização não reenvia o que não mudou. Produção não foi alterada. | PR aberta, sem merge. | Jorge: revisar a PR. |
+| 29/10/2026 | Implement | Valor vazio ou zero e descrição vazia avisam em português junto ao campo. A data aparece em dd/mm/aaaa. O botão mostra Salvando... com o spinner. A máscara de moeda é só visual; o servidor continua recebendo número. Produção não foi alterada. | PR aberta, sem merge. | Jorge: revisar a PR. |
+| 29/10/2026 | Implement | Devolução e Abatimento mostram o saldo atual. Devolver tudo e Abater tudo preenchem o valor que zera. Valor além disso pede confirmação. O aviso de saldo credor não tem botão. Acerto de lucro saiu da tela; o que já foi gravado continua. Pendência: corrigir o acerto de lucro numa PR própria, sem apagar o que já existe. Produção não foi alterada. | PR aberta, sem merge. | Jorge: revisar a PR. |
+| 29/10/2026 | Proposta | Visual único e simulação da Fase 3 em docs/design-proposta. Nenhum arquivo de produção foi alterado. | PR aberta, sem merge. | Jorge: aprovar ou ajustar a proposta antes de qualquer tela nova. |
+| 29/10/2026 | Proposta | A proposta do PR #60 foi refeita no padrão sóbrio aprovado: azul-marinho #2B2F77, fundo claro, ícone de linha, sem gradiente e sem emoji. A interface fala em Minha conta e Pessoas. No Free o patrocínio é um cartão com o rótulo Patrocinado. No Pro não há anúncio. Continua só documentação. Produção não foi alterada. | PR #60 atualizada, sem merge. | Jorge: revisar os protótipos em 360px e 1280px. |
+| 29/10/2026 | Implement | Base visual: cores, componentes e navegação de Início, Pessoas, Extrato e Menu. A tela passa a dizer Minha conta e Pessoas. Rotas, saldo e lançamentos continuam iguais. Produção não foi alterada. | PR aberta, sem merge. | Jorge: revisar a PR. As telas inteiras ficam para os próximos PRs. |
+| 30/10/2026 | Implement | Início no estilo de app de banco, extrato geral do período e a volta do termo Clientes. Dividir conta fica na lateral do computador e como atalho no Início do celular. Os números não mudaram. Produção não foi alterada. | PR aberta, sem merge. | Jorge: revisar a PR. |
+| 30/10/2026 | Implement | Início no padrão aprovado, com a pergunta à IA só na tela e o visual novo nas telas de lançamento, do cliente e de Dividir conta. A pergunta livre da IA fica Em breve no Pro porque o servidor ainda não tem essa rota com checagem de plano. Produção não foi alterada. | PR aberta, sem merge. | Jorge: revisar a PR. |
+| 30/10/2026 | Implement | Acabamento visual: cabeçalho claro, Início sem o botão flutuante, patrocínio em uma linha no Free, e os formulários, o detalhe do cliente e Dividir conta no mesmo padrão do Início. Produção não foi alterada. | PR aberta, sem merge. | Jorge: revisar a PR. |
+| 30/10/2026 | Implement | Teste da planilha do admin lê o texto das células, e o detalhe do cliente, o cadastro e Dividir conta fecham os detalhes visuais. A exportação da planilha não mudou. | PR aberta, sem merge. | Jorge: revisar a PR. |
+| 30/10/2026 | Implement | Servidor de patrocinadores locais: contrato com data, criativo por link https e contagem do dia, sem tela. Free vê faixa e tela cheia; Pro só a faixa; Enterprise não vê. Produção não foi alterada. | PR aberta, sem merge. | Jorge: revisar a PR. |
+| 30/10/2026 | Implement | Aba Marketing no painel, com prévia da faixa e da tela cheia e PDF só de contagens. O app do usuário ainda não mostra anúncio. Contrato vencido não volta sozinho. | PR aberta, sem merge. | Jorge: revisar a PR. |
+| 30/10/2026 | Implement | Fluxo de patrocínio em 4 passos, com envio da arte, prévia ao vivo e contrato em PDF. O app do usuário ainda não mostra anúncio. Contrato vencido não volta sozinho. | PR aberta, sem merge. | Jorge: revisar a PR. |
+| 30/10/2026 | Implement | O Início mostra o patrocínio: faixa no Free e no Pro, tela cheia só no Free, Enterprise e admin sem anúncio. A arte é regravada sem EXIF. Contrato vencido não volta sozinho. | PR aberta, sem merge. | Jorge: revisar a PR. |
 
 ---
 

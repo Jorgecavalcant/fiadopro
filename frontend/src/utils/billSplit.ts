@@ -4,6 +4,57 @@ import type { BillItem } from '../types';
 
 export const round2 = (n: number): number => Math.round(n * 100) / 100;
 
+const normalizeParticipantName = (name: string): string =>
+  name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
+
+/** Participantes podem ter nome livre, mas não podem se repetir no rateio. */
+export function canSelectSplitParticipant(name: string, otherNames: string[]): boolean {
+  const normalized = normalizeParticipantName(name);
+  return Boolean(normalized) && !otherNames.some((other) => normalizeParticipantName(other) === normalized);
+}
+
+export function hasValidSplitParticipants(
+  participants: Array<{ name: string; isOwner?: boolean }>,
+): boolean {
+  const names = participants.filter((participant) => !participant.isOwner).map((participant) => participant.name);
+  return names.every((name, index) =>
+    canSelectSplitParticipant(name, names.filter((_, otherIndex) => otherIndex !== index)),
+  );
+}
+
+/** Nomes únicos do rateio que ainda precisam virar clientes (sem CPF). */
+export function getNewSplitCustomerNames(
+  participants: Array<{ name: string; isOwner?: boolean }>,
+  customerNames: string[],
+): string[] {
+  const known = new Set(customerNames.map(normalizeParticipantName));
+  const added = new Set<string>();
+  const result: string[] = [];
+  participants.filter((participant) => !participant.isOwner).forEach(({ name }) => {
+    const clean = name.trim().replace(/\s+/g, ' ');
+    const normalized = normalizeParticipantName(clean);
+    if (normalized && !known.has(normalized) && !added.has(normalized)) {
+      added.add(normalized);
+      result.push(clean);
+    }
+  });
+  return result;
+}
+
+export function findSplitCustomerId(name: string, customers: Array<{ id: string; name: string; isActive?: boolean }>): string | undefined {
+  const normalized = normalizeParticipantName(name);
+  return customers.find((customer) => customer.isActive !== false && normalizeParticipantName(customer.name) === normalized)?.id;
+}
+
+/** Divide o total dos itens em centavos entre quem participa, sem perder centavos. */
+export function splitItemsEvenly(totalCents: number, participantCount: number): number[] {
+  if (!Number.isInteger(totalCents) || totalCents < 0) throw new Error('O total deve estar em centavos inteiros.');
+  if (!Number.isInteger(participantCount) || participantCount <= 0) return [];
+  const base = Math.floor(totalCents / participantCount);
+  const remainder = totalCents % participantCount;
+  return Array.from({ length: participantCount }, (_, index) => base + (index < remainder ? 1 : 0));
+}
+
 /** Quantidade do item. Itens legados (criados antes de quantity existir) caem no fallback = 1. */
 export const getItemQuantity = (item: Pick<BillItem, 'quantity'>): number => item.quantity ?? 1;
 

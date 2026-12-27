@@ -1,0 +1,2 @@
+# App.tsx is a legacy monolith; formatting the whole file creates unrelated churn.
+src/App.tsx

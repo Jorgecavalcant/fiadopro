@@ -13,13 +13,21 @@ import healthRoutes from './routes/health.js';
 import debtsRoutes from './routes/debts.js';
 import usersRoutes from './routes/users.js';
 import customersRoutes from './routes/customers.js';
+import cnpjLookup from './routes/cnpjLookup.js';
 import transactionsRoutes from './routes/transactions.js';
 import syncRoutes from './routes/sync.js';
+import eventsRoutes from './routes/events.js';
 import inboxRoutes from './routes/inbox.js';
 import adminRoutes from './routes/admin.js';
 import billingRoutes from './routes/billing.js';
 import aiRoutes, { adminAiConfigRouter } from './routes/ai.js';
+import sponsorRoutes from './routes/sponsors.js';
+import adminSponsorRoutes from './routes/adminSponsors.js';
+import customerInvitesRouter, { publicCustomerInvitesRouter } from './routes/customerInvites.js';
 import { ensureAdminRole } from './services/linking.js';
+import { startAccountPurgeScheduler } from './services/accountPurge.js';
+import { redactInvitePath } from './utils/redactInvitePath.js';
+import { configureTrustedProxy } from './utils/trustedProxy.js';
 
 // Import middleware
 import cookieParser from 'cookie-parser';
@@ -30,6 +38,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const app = express();
+configureTrustedProxy(app);
 const PORT = process.env.PORT || 4000;
 
 // ===== MIDDLEWARE =====
@@ -41,6 +50,9 @@ app.use(
     credentials: true,
   }),
 );
+
+// Stripe exige o corpo bruto para validar Stripe-Signature.
+app.use('/api/billing/webhook/stripe', express.raw({ type: 'application/json', limit: '1mb' }));
 
 // Body parsing
 // Limite maior só para /api/ai/read-document: imagem/documento em base64 (até
@@ -55,7 +67,7 @@ app.use(cookieParser());
 
 // Request logging
 app.use((req: Request, _res: Response, next: NextFunction) => {
-  console.log(`[${new Date().toISOString()}] ${req.method} ${req.path}`);
+  console.log(`[${new Date().toISOString()}] ${req.method} ${redactInvitePath(req.path)}`);
   next();
 });
 
@@ -71,10 +83,16 @@ app.use('/api/auth', authRoutes);
 app.use('/api/debts', debtsRoutes);
 app.use('/api/users', usersRoutes);
 app.use('/api/customers', customersRoutes);
+app.use('/api/cnpj-lookup', cnpjLookup);
+app.use('/api/customer-invites', customerInvitesRouter);
+app.use('/api/public/invites', publicCustomerInvitesRouter);
 app.use('/api/transactions', transactionsRoutes);
 app.use('/api/sync', syncRoutes);
+app.use('/api/events', eventsRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/admin', adminAiConfigRouter);
+app.use('/api/admin/sponsors', adminSponsorRoutes);
+app.use('/api/sponsors', sponsorRoutes);
 app.use('/api/billing', billingRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api', inboxRoutes);
@@ -90,6 +108,7 @@ app.use(errorHandler);
 const server = app.listen(PORT, () => {
   // Bootstrap idempotente: promove o ADMIN_EMAIL a admin se a conta já existir
   void ensureAdminRole();
+  startAccountPurgeScheduler();
   console.log(`🚀 Fiado Pro Backend running on port ${PORT}`);
   console.log(`📡 Environment: ${process.env.NODE_ENV}`);
   console.log(`🔐 CORS enabled for: ${process.env.CORS_ORIGIN || 'http://localhost:3000'}`);

@@ -1,102 +1,113 @@
 import React from 'react';
+import { SearchField } from './ui/SearchField';
+import { isAndroidApp } from '../utils/androidStore';
 
 const HelpView = () => {
   const [activeSection, setActiveSection] = React.useState<'manual' | 'faq' | 'support'>('manual');
+  const [helpSearch, setHelpSearch] = React.useState('');
+  const [helpTopic, setHelpTopic] = React.useState('Todos');
 
   const manualItems = [
     {
-      title: 'Cadastro de Clientes',
+      title: 'Menu',
       content:
-        'Como adicionar e gerenciar clientes no FiadoPro. Vá em "Clientes" → clique em "Adicionar Cliente" → preencha nome, telefone e outras informações. O cadastro é salvo automaticamente.',
+        'No celular, a barra de baixo mostra Início, Clientes, Extrato e Menu. No computador, a lateral também tem Dividir conta. No Menu, encontre as opções nos grupos Conta, Movimento, Análises e Ajuda. Dinheiro a devolver mostra os saldos que você precisa devolver.',
     },
     {
-      title: 'Registrar Dívida (Fiado)',
+      title: 'Cadastrar cliente',
       content:
-        'Para registrar que você passou mercadoria fiado para um cliente: vá no perfil do cliente → clique em "Nova Compra" → informe o valor e descrição → confirme. O saldo devedor do cliente é atualizado automaticamente.',
+        'Abra Clientes e toque em Novo cliente. Preencha nome e telefone. O cadastro é enviado ao servidor e fica disponível na sua conta.',
     },
     {
-      title: 'Registrar Pagamento',
+      title: 'Me devem',
       content:
-        'Quando o cliente pagar: perfil do cliente → "Registrar Pagamento" → informe o valor e método (Pix, Dinheiro, Cartão) → confirme.',
+        'No perfil do cliente, toque em Me devem. Informe o valor e a descrição. A dívida desse cliente aumenta.',
     },
     {
-      title: 'Devoluções (A Pagar)',
+      title: 'Recebi',
       content:
-        'Se um cliente devolveu mercadoria ou pagou a mais: perfil do cliente → "Devolução" → informe o valor. O cliente aparecerá automaticamente na aba "A Pagar". Lá você pode "Devolver" (registrar pagamento ao cliente) ou "Abater" (incorporar como lucro).',
-    },
-    {
-      title: 'Score de Crédito',
-      content:
-        'Cada cliente recebe uma pontuação de 0 a 1000 calculada automaticamente com base no histórico de pagamentos, pontualidade e frequência. Score ≥ 800 = Excelente, 600-799 = Bom, 400-599 = Regular, < 400 = Ruim.',
-    },
-    {
-      title: 'Parcelamento',
-      content:
-        'Ao registrar uma nova compra/dívida, marque "Compra parcelada", escolha o número de parcelas (2-24x) e opcionalmente adicione juros compostos mensais.',
-    },
-    {
-      title: 'Eventos (Racha/Divisão)',
-      content:
-        'Para dividir contas entre grupos: vá em "Eventos" → "Novo Evento" → adicione participantes e os itens consumidos → o sistema calcula quanto cada um deve.',
+        'Quando o cliente pagar, abra o perfil e toque em Recebi. Informe o valor e a forma: Pix, cartão de crédito, cartão de débito ou compensação.',
     },
     {
       title: 'Abatimento',
       content:
-        'Registre quando o cliente pagar com serviço, troca ou produto: perfil do cliente → "Abatimento" → descreva a forma de pagamento.',
+        'Toque em Abatimento quando o pagamento for serviço, troca ou produto. Descreva o que entrou. O valor sai da dívida.',
     },
     {
-      title: 'Notificações',
+      title: 'Devolução',
       content:
-        'Quando um cliente registra pagamento pendente pelo sistema (funcionalidade futura), aparece em "Notificações" aguardando sua aprovação ou rejeição.',
+        'No perfil, toque em Devolução e informe o valor. Se você deve a este cliente, o aviso pede para usar Devolução ou Abatimento. Devolver tudo e Abater tudo preenchem o valor que zera o saldo. Esse cliente aparece em Dinheiro a devolver.',
     },
     {
-      title: 'Insights IA (PRO)',
+      title: 'Pontualidade do cliente',
       content:
-        'No perfil do cliente, clique em "Análise IA" para obter um relatório inteligente sobre o comportamento de pagamento deste cliente. Disponível apenas no Plano PRO.',
+        'A pontualidade desta conta sai do histórico de pagamento. Quem paga em dia aparece melhor.',
+    },
+    {
+      title: 'Compra parcelada',
+      content:
+        'Em Me deve, marque Compra parcelada. Escolha de 2 a 24 parcelas. Se quiser, marque Cobrar juros compostos.',
+    },
+    {
+      title: 'Dividir Conta',
+      content:
+        'Abra Dividir conta e toque em Novo evento. Use Adicionar Item e Adicionar cliente. Toque no nome do item, embaixo de cada cliente, para marcar o que ele consumiu. Dividir igualmente entre todos marca todos os itens para todos os clientes. O vencimento é opcional. Se ficar em branco, a dívida fica sem vencimento. Toque em Confirmar Divisão para lançar.',
     },
     {
       title: 'Minhas Despesas',
       content:
-        'Registre suas despesas operacionais (aluguel, fornecedores, etc.) para controle financeiro pessoal.',
+        'No menu Minhas despesas ficam os gastos da conta, como aluguel e fornecedor. A sua parte num rateio também pode aparecer aqui.',
     },
     {
       title: 'Extrato',
       content:
-        'No perfil do cliente, clique no ícone de impressora para gerar um extrato completo em formato imprimível com todos os lançamentos.',
+        'No perfil, em Extrato de Transações, toque no ícone de impressora. O extrato abre para imprimir, com data e hora no formato brasileiro.',
     },
     {
-      title: 'Botão de Atalho (FAB)',
+      title: 'Acesso Rápido',
       content:
-        'O botão flutuante (ícone de +) no canto inferior direito abre o menu de acesso rápido para lançar dívidas ou registrar pagamentos sem precisar entrar no perfil do cliente.',
+        'O botão com + abre o Acesso Rápido. Lá estão Me devem e Recebi, sem abrir o perfil antes.',
     },
     {
-      title: 'Exportar via WhatsApp',
+      title: 'Enviar via WhatsApp',
       content:
-        'No perfil do cliente, clique no ícone do WhatsApp para enviar um resumo do saldo e transações diretamente pelo WhatsApp.',
+        'No perfil do cliente, toque em Enviar via WhatsApp. A mensagem leva o resumo do saldo.',
     },
     {
-      title: 'Backup dos Dados',
+      title: 'Análise IA',
       content:
-        'Os dados são salvos localmente no seu dispositivo. Nas configurações do perfil, você pode exportar todos os dados em formato JSON para fazer backup.',
+        'No perfil, toque em Análise IA para ver um resumo do histórico de pagamento. Esse recurso faz parte do Plano Pro. Em Insights IA, o botão é Gerar Novas Dicas.',
+    },
+    {
+      title: 'Notificações e Aprovações',
+      content:
+        'Notificações mostra o que ainda precisa da sua decisão. Os botões são Aprovar e Recusar. Aprovações mostra o que outra conta lançou e espera confirmação.',
+    },
+    {
+      title: 'Meu Perfil',
+      content:
+        'Toque no seu nome, no fim do menu, para abrir Meu Perfil. Lá estão Exportar Dados, Importar Dados e Histórico de Alterações.',
     },
   ];
 
   const faqItems = [
     {
       q: 'Os dados ficam salvos se eu fechar o app?',
-      a: 'Sim! Todos os dados são salvos automaticamente no armazenamento local do seu dispositivo (localStorage). Não é necessária conexão com internet para usar o FiadoPro.',
+      a: 'Sim. Quando você entra na conta, os eventos do Dividir conta são salvos no servidor e ficam disponíveis em outros aparelhos. O app também mantém um cache neste dispositivo para uso offline.',
     },
     {
       q: 'Posso usar em mais de um dispositivo?',
-      a: 'Na versão atual, os dados são salvos localmente em cada dispositivo. Para usar em múltiplos dispositivos, utilize a função de Exportar/Importar dados nas configurações do perfil.',
+      a: 'Os eventos do Dividir conta acompanham sua conta entre dispositivos quando há conexão com a internet. Os demais dados continuam sincronizados conforme os recursos disponíveis no app.',
     },
     {
       q: 'O que é o Plano PRO?',
-      a: 'O Plano PRO desbloqueia: até 500 clientes (vs. 20 no gratuito), eventos ilimitados, Insights de IA por cliente, e sem propagandas. Consulte os planos disponíveis em "Upgrade para PRO" na barra lateral.',
+      a: isAndroidApp()
+        ? 'Se a sua conta já é PRO, você usa até 500 clientes, eventos ilimitados, Insights de IA e sem anúncios.'
+        : 'O Plano Pro libera até 500 clientes, eventos ilimitados, Análise IA e a tela sem anúncio. No menu, escolha Conhecer o PRO para ver os detalhes.',
     },
     {
-      q: 'Como funciona o Score de Crédito?',
-      a: 'O score (0-1000) é calculado automaticamente com base em: histórico de pagamentos, pontualidade, quantidade de transações, e tempo como cliente. Quanto mais o cliente paga em dia, maior o score.',
+      q: 'Como funciona a pontualidade do cliente?',
+      a: 'A pontualidade nesta conta é baseada no histórico de pagamento em dia. Quanto mais o cliente paga em dia, melhor aparece.',
     },
     {
       q: 'O que é "Abatimento"?',
@@ -104,7 +115,7 @@ const HelpView = () => {
     },
     {
       q: 'Como registrar uma devolução de mercadoria?',
-      a: 'No perfil do cliente, clique no botão azul "Devolução", informe o valor da mercadoria devolvida. Se o cliente não tiver saldo devedor, ele aparecerá na aba "A Pagar" indicando que você deve devolver dinheiro a ele.',
+      a: 'No perfil do cliente, toque em Devolução e informe o valor. Se ficar saldo a favor, o cliente aparece em Dinheiro a devolver. Lá os botões são Devolver e Abater.',
     },
     {
       q: 'Consigo imprimir o extrato do cliente?',
@@ -112,36 +123,55 @@ const HelpView = () => {
     },
     {
       q: 'Como funciona o parcelamento?',
-      a: 'Ao registrar uma nova compra, ative "Compra parcelada", escolha de 2 a 24 parcelas e opcionalmente adicione juros compostos. O sistema cria automaticamente as parcelas individuais e rastreia os pagamentos.',
+      a: 'Em Me deve, marque Compra parcelada. Escolha de 2 a 24 parcelas. Se quiser, marque Cobrar juros compostos. Cada parcela aparece no extrato do cliente.',
     },
   ];
 
-  const sectionStyle = (id: 'manual' | 'faq' | 'support') => ({
-    padding: '9px 20px',
-    borderRadius: 12,
-    border: 'none',
-    cursor: 'pointer',
-    fontWeight: 700,
-    fontSize: 13,
-    background: activeSection === id ? '#6366F1' : 'transparent',
-    color: activeSection === id ? 'white' : 'var(--fp-muted)',
-    transition: 'background 150ms, color 150ms',
+  const taggedItems = manualItems.map((item) => ({
+    ...item,
+    topic: /Dividir|rateio|evento|item/i.test(`${item.title} ${item.content}`)
+      ? 'Dividir'
+      : /Plano|PRO|Pro|IA|Insights/i.test(`${item.title} ${item.content}`)
+        ? 'Plano'
+        : /Recebi|pagamento|devolução|abatimento/i.test(`${item.title} ${item.content}`)
+          ? 'Receber'
+          : 'Lançar',
+  }));
+  const filteredManualItems = taggedItems.filter((item) => {
+    const matchesTopic = helpTopic === 'Todos' || item.topic === helpTopic;
+    const term = helpSearch.trim().toLocaleLowerCase('pt-BR');
+    return (
+      matchesTopic &&
+      (!term || `${item.title} ${item.content}`.toLocaleLowerCase('pt-BR').includes(term))
+    );
   });
 
   return (
-    <div className="fp-view-enter" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {/* Section switcher */}
-      <div
-        className="fp-card"
-        style={{ padding: '10px 12px', display: 'flex', gap: 6, flexWrap: 'wrap' }}
-      >
-        <button style={sectionStyle('manual')} onClick={() => setActiveSection('manual')}>
+    <section className="fp-balance-list">
+      <header>
+        <h1 className="fp-view-title">Ajuda</h1>
+        <p className="fp-view-lead">Encontre uma resposta ou fale com o suporte.</p>
+      </header>
+      <div className="fp-filter-tabs" role="tablist" aria-label="Seções da ajuda">
+        <button
+          role="tab"
+          aria-selected={activeSection === 'manual'}
+          onClick={() => setActiveSection('manual')}
+        >
           Manual de Uso
         </button>
-        <button style={sectionStyle('faq')} onClick={() => setActiveSection('faq')}>
+        <button
+          role="tab"
+          aria-selected={activeSection === 'faq'}
+          onClick={() => setActiveSection('faq')}
+        >
           Perguntas Frequentes
         </button>
-        <button style={sectionStyle('support')} onClick={() => setActiveSection('support')}>
+        <button
+          role="tab"
+          aria-selected={activeSection === 'support'}
+          onClick={() => setActiveSection('support')}
+        >
           Suporte
         </button>
       </div>
@@ -155,8 +185,27 @@ const HelpView = () => {
           <p style={{ fontSize: 13, color: 'var(--fp-muted)', marginBottom: 24 }}>
             Guia completo de todas as funcionalidades do FiadoPro.
           </p>
+          <SearchField label="Digite uma dúvida" value={helpSearch} onChange={setHelpSearch} />
+          <div role="tablist" aria-label="Temas da ajuda" className="fp-filter-tabs">
+            {['Todos', 'Lançar', 'Receber', 'Dividir', 'Plano'].map((topic) => (
+              <button
+                key={topic}
+                type="button"
+                role="tab"
+                aria-selected={helpTopic === topic}
+                onClick={() => setHelpTopic(topic)}
+              >
+                {topic}
+              </button>
+            ))}
+          </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
-            {manualItems.map((item, i) => (
+            {filteredManualItems.length === 0 && (
+              <p role="status" style={{ padding: '18px 0', color: 'var(--fp-muted)' }}>
+                Nada encontrado.
+              </p>
+            )}
+            {filteredManualItems.map((item, i) => (
               <div
                 key={i}
                 style={{
@@ -170,8 +219,8 @@ const HelpView = () => {
                       width: 28,
                       height: 28,
                       borderRadius: 8,
-                      background: '#EEF2FF',
-                      color: '#6366F1',
+                      background: 'var(--fp-navy-soft)',
+                      color: 'var(--fp-navy)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -207,47 +256,14 @@ const HelpView = () => {
 
       {/* FAQ */}
       {activeSection === 'faq' && (
-        <div className="fp-card" style={{ padding: 28 }}>
-          <h3 style={{ fontSize: 18, fontWeight: 900, color: 'var(--fp-text)', marginBottom: 6 }}>
-            Perguntas Frequentes
-          </h3>
-          <p style={{ fontSize: 13, color: 'var(--fp-muted)', marginBottom: 24 }}>
-            Dúvidas mais comuns sobre o FiadoPro.
-          </p>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
-            {faqItems.map((item, i) => (
-              <div
-                key={i}
-                style={{
-                  padding: '18px 0',
-                  borderBottom: i < faqItems.length - 1 ? '1px solid var(--fp-border)' : 'none',
-                }}
-              >
-                <p
-                  style={{
-                    fontWeight: 800,
-                    fontSize: 14,
-                    color: 'var(--fp-text)',
-                    marginBottom: 6,
-                  }}
-                >
-                  <span style={{ color: '#6366F1', marginRight: 8 }}>P:</span>
-                  {item.q}
-                </p>
-                <p
-                  style={{
-                    fontSize: 13,
-                    color: 'var(--fp-muted)',
-                    lineHeight: 1.6,
-                    paddingLeft: 20,
-                  }}
-                >
-                  <span style={{ color: '#10B981', fontWeight: 800, marginRight: 8 }}>R:</span>
-                  {item.a}
-                </p>
-              </div>
-            ))}
-          </div>
+        <div className="fp-help-questions">
+          <h2 className="fp-view-section-title">Perguntas frequentes</h2>
+          {faqItems.map((item) => (
+            <details key={item.q} className="fp-card">
+              <summary>{item.q}</summary>
+              <p>{item.a}</p>
+            </details>
+          ))}
         </div>
       )}
 
@@ -263,7 +279,7 @@ const HelpView = () => {
 
           <div
             style={{
-              background: '#EEF2FF',
+              background: 'var(--fp-navy-soft)',
               borderRadius: 20,
               padding: 28,
               marginBottom: 20,
@@ -275,7 +291,7 @@ const HelpView = () => {
                 width: 56,
                 height: 56,
                 borderRadius: 16,
-                background: '#6366F1',
+                background: 'var(--fp-navy)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -299,7 +315,7 @@ const HelpView = () => {
             <p style={{ fontWeight: 900, fontSize: 16, color: '#4338CA', marginBottom: 8 }}>
               Suporte por E-mail
             </p>
-            <p style={{ fontSize: 13, color: '#6366F1', marginBottom: 20 }}>
+            <p style={{ fontSize: 13, color: 'var(--fp-navy)', marginBottom: 20 }}>
               suportejc.planejamento@gmail.com
             </p>
             <a
@@ -308,14 +324,14 @@ const HelpView = () => {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 8,
-                background: '#6366F1',
+                background: 'var(--fp-navy)',
                 color: 'white',
                 padding: '12px 28px',
                 borderRadius: 12,
                 fontWeight: 800,
                 fontSize: 14,
                 textDecoration: 'none',
-                boxShadow: '0 4px 14px rgba(99,102,241,0.35)',
+                boxShadow: '0 4px 14px rgba(43,47,119,0.2)',
                 transition: 'opacity 150ms',
               }}
             >
@@ -338,22 +354,22 @@ const HelpView = () => {
               }}
             >
               <li style={{ fontSize: 13, color: 'var(--fp-muted)', display: 'flex', gap: 8 }}>
-                <span style={{ color: '#6366F1', fontWeight: 800, flexShrink: 0 }}>•</span>
+                <span style={{ color: 'var(--fp-navy)', fontWeight: 800, flexShrink: 0 }}>•</span>
                 Atendimento via e-mail, de segunda a sexta, das 9h às 18h.
               </li>
               <li style={{ fontSize: 13, color: 'var(--fp-muted)', display: 'flex', gap: 8 }}>
-                <span style={{ color: '#6366F1', fontWeight: 800, flexShrink: 0 }}>•</span>
+                <span style={{ color: 'var(--fp-navy)', fontWeight: 800, flexShrink: 0 }}>•</span>
                 Prazo de resposta: até 1 dia útil.
               </li>
               <li style={{ fontSize: 13, color: 'var(--fp-muted)', display: 'flex', gap: 8 }}>
-                <span style={{ color: '#6366F1', fontWeight: 800, flexShrink: 0 }}>•</span>
+                <span style={{ color: 'var(--fp-navy)', fontWeight: 800, flexShrink: 0 }}>•</span>
                 Descreva detalhadamente seu problema ou dúvida para agilizar o atendimento.
               </li>
             </ul>
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 };
 

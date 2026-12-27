@@ -3,8 +3,10 @@ import { query } from '../config/database.js';
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const TIMEOUT_MS = 60_000;
 
-export const DEFAULT_CHAT_MODEL = 'meta-llama/llama-3.3-70b-instruct:free';
-export const DEFAULT_VISION_MODEL = 'qwen/qwen-2.5-vl-72b-instruct:free';
+export const DEFAULT_CHAT_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b:free';
+export const DEFAULT_VISION_MODEL = 'google/gemma-4-31b-it:free';
+export const DEFAULT_CHAT_FALLBACKS = ['google/gemma-4-31b-it:free'];
+export const DEFAULT_VISION_FALLBACKS = ['nvidia/nemotron-3.5-super-vl:free'];
 
 export class OpenRouterError extends Error {
   constructor(
@@ -21,6 +23,8 @@ export interface AiConfig {
   chatModel: string;
   visionModel: string;
   enabled: boolean;
+  chatFallbacks: string[];
+  visionFallbacks: string[];
 }
 
 // Lê a configuração ativa (tabela `ai_config`, migration 005). Nunca lança —
@@ -29,23 +33,25 @@ export interface AiConfig {
 export const getAiConfig = async (): Promise<AiConfig> => {
   try {
     const result = await query(
-      'SELECT chat_model, vision_model, enabled FROM ai_config WHERE id = 1',
+      'SELECT chat_model, vision_model, enabled, chat_fallbacks, vision_fallbacks FROM ai_config WHERE id = 1',
     );
     const row = result.rows[0];
     if (!row) {
-      return { chatModel: DEFAULT_CHAT_MODEL, visionModel: DEFAULT_VISION_MODEL, enabled: true };
+      return { chatModel: DEFAULT_CHAT_MODEL, visionModel: DEFAULT_VISION_MODEL, enabled: true, chatFallbacks: DEFAULT_CHAT_FALLBACKS, visionFallbacks: DEFAULT_VISION_FALLBACKS };
     }
     return {
       chatModel: row.chat_model || DEFAULT_CHAT_MODEL,
       visionModel: row.vision_model || DEFAULT_VISION_MODEL,
       enabled: row.enabled !== false,
+      chatFallbacks: Array.isArray(row.chat_fallbacks) ? row.chat_fallbacks : DEFAULT_CHAT_FALLBACKS,
+      visionFallbacks: Array.isArray(row.vision_fallbacks) ? row.vision_fallbacks : DEFAULT_VISION_FALLBACKS,
     };
   } catch (err) {
     console.error(
       '[AI] Falha ao ler ai_config, usando defaults:',
       err instanceof Error ? err.message : err,
     );
-    return { chatModel: DEFAULT_CHAT_MODEL, visionModel: DEFAULT_VISION_MODEL, enabled: true };
+    return { chatModel: DEFAULT_CHAT_MODEL, visionModel: DEFAULT_VISION_MODEL, enabled: true, chatFallbacks: DEFAULT_CHAT_FALLBACKS, visionFallbacks: DEFAULT_VISION_FALLBACKS };
   }
 };
 
@@ -63,7 +69,7 @@ export interface OpenRouterResult {
   model: string;
 }
 
-const callOpenRouter = async (
+export const callOpenRouter = async (
   model: string,
   messages: ChatMessage[],
   jsonMode: boolean,
@@ -112,6 +118,9 @@ const callOpenRouter = async (
   }
 
   if (!response.ok) {
+    if (response.status === 404 || response.status === 503) {
+      throw new OpenRouterError(response.status, 'Modelo de IA indisponível.', 'AI_MODEL_UNAVAILABLE');
+    }
     if (response.status === 429) {
       throw new OpenRouterError(
         429,
@@ -152,7 +161,7 @@ export const chatCompletion = async (messages: ChatMessage[]): Promise<OpenRoute
   if (!config.enabled) {
     throw new OpenRouterError(503, 'IA está desativada no momento.', 'AI_DISABLED');
   }
-  return callOpenRouter(config.chatModel, messages, false);
+  return completeWithFallback(config.chatModel, config.chatFallbacks, messages, false);
 };
 
 export const visionCompletion = async (messages: ChatMessage[]): Promise<OpenRouterResult> => {
@@ -160,5 +169,17 @@ export const visionCompletion = async (messages: ChatMessage[]): Promise<OpenRou
   if (!config.enabled) {
     throw new OpenRouterError(503, 'IA está desativada no momento.', 'AI_DISABLED');
   }
-  return callOpenRouter(config.visionModel, messages, true);
+  return completeWithFallback(config.visionModel, config.visionFallbacks, messages, true);
+};
+
+const completeWithFallback = async (primary: string, fallbacks: string[], messages: ChatMessage[], jsonMode: boolean) => {
+  const models = [...new Set([primary, ...fallbacks])];
+  for (let i = 0; i < models.length; i++) {
+    try {
+      return await callOpenRouter(models[i], messages, jsonMode);
+    } catch (err) {
+      if (!(err instanceof OpenRouterError) || !['AI_MODEL_UNAVAILABLE', 'AI_UPSTREAM_ERROR'].includes(err.code) || i === models.length - 1) throw err;
+    }
+  }
+  throw new OpenRouterError(502, 'Serviço de IA indisponível no momento.', 'AI_UPSTREAM_ERROR');
 };
