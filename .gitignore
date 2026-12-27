@@ -38,3 +38,7 @@ Thumbs.db
 # Playwright output
 frontend/test-results/
 frontend/playwright-report/
+
+# Security audit tooling
+docs/security-audit/.venv/
+docs/security-audit/_chart_*.png

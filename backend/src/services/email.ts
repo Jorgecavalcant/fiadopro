@@ -3,6 +3,10 @@ import { Resend } from 'resend';
 const resend = new Resend(process.env.RESEND_API_KEY);
 const FROM = process.env.RESEND_FROM || 'Fiado Pro <onboarding@resend.dev>';
 
+export const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, (char) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+}[char] ?? char));
+
 export async function sendPasswordResetEmail(to: string, token: string): Promise<void> {
   const link = `${process.env.APP_URL || 'https://www.fiadopro.com.br'}?reset_token=${token}`;
   await resend.emails.send({
@@ -67,7 +71,7 @@ export async function sendAccountDeletionEmail(to: string, name: string): Promis
     html: `
       <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px">
         <h2 style="color:#4f46e5">Fiado Pro</h2>
-        <p>Ola, ${name}.</p>
+        <p>Ola, ${escapeHtml(name)}.</p>
         <p>Sua conta no Fiado Pro foi <strong>excluida com sucesso</strong>.</p>
         <p>Todos os seus dados pessoais foram removidos do nosso sistema, conforme exigido pela LGPD (Lei 13.709/2018).</p>
         <p style="color:#6b7280;font-size:13px">Se voce nao solicitou essa exclusao, entre em contato conosco imediatamente respondendo este e-mail.</p>
