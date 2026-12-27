@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-process.env.RESEND_API_KEY = 're_test_only';
-const { escapeHtml } = await import('./email.js');
+vi.mock('resend', () => ({ Resend: class { emails = { send: vi.fn() }; } }));
+import { escapeHtml } from './email.js';
 
 describe('escapeHtml', () => {
   it('escapa caracteres que podem alterar markup HTML', () => {
