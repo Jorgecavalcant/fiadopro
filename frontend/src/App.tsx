@@ -3399,6 +3399,7 @@ const App: React.FC = () => {
   const invalidNewEventIdsRef = useRef(new Set<string>());
   const eventsUserRef = useRef<string | null>(null);
   const sessionVersionRef = useRef(0);
+  const requireCleanSyncRef = useRef(false);
   const suppressEventWritesRef = useRef(false);
   const sessionVersionForCallbacks = sessionVersionRef.current;
   const setEvents = useCallback<React.Dispatch<React.SetStateAction<BillEvent[]>>>((action) => {
@@ -3535,13 +3536,13 @@ const App: React.FC = () => {
         return;
       }
       sessionVersionRef.current += 1;
-      if (isStoredUserMismatch({ id: next.id, email: next.email })) {
-        const previousUserId = readStoredUserIdentity()?.id;
-        if (previousUserId && eventsRef.current.length) {
-          const pending = new Map(readPendingEvents(previousUserId).map((event) => [event.id, event]));
-          eventsRef.current.forEach((event) => pending.set(event.id, event));
-          savePendingEvents(previousUserId, [...pending.values()]);
-        }
+      const storedIdentity = readStoredUserIdentity();
+      const needsCleanSync = isStoredUserMismatch({ id: next.id, email: next.email }) || eventsUserRef.current !== null || !storedIdentity?.id;
+      if (needsCleanSync) {
+        requireCleanSyncRef.current = true;
+        // A session boundary invalidates all local queues; never carry unsent
+        // data across a login or account switch.
+        clearPendingEvents();
         eventsUserRef.current = next.id;
         suppressEventWritesRef.current = true;
         clearBusinessState({ clearEpoch: true });
@@ -3557,6 +3558,7 @@ const App: React.FC = () => {
   const handleLogout = useCallback(async () => {
     sessionVersionRef.current += 1;
     eventsUserRef.current = null;
+    requireCleanSyncRef.current = true;
     markLogoutIntent();
     clearPendingEvents();
     resetSyncState();
@@ -3640,14 +3642,18 @@ const App: React.FC = () => {
     if (syncBootstrapped.current) return;
     syncBootstrapped.current = true;
     setSyncReady(false);
+    const allowLegacyImport = !requireCleanSyncRef.current;
+    requireCleanSyncRef.current = false;
     void bootstrapSync(
       customers,
       transactions,
       () => sessionVersion === sessionVersionRef.current,
+      { allowLegacyImport },
     ).then(async (result) => {
       if (sessionVersion !== sessionVersionRef.current) return;
       if (result.cacheReset) {
         // Epoch novo já está no localStorage — não apagar de novo.
+        clearPendingEvents();
         suppressEventWritesRef.current = true;
         clearBusinessState({ clearEpoch: false });
         suppressEventWritesRef.current = false;
@@ -3837,7 +3843,7 @@ const App: React.FC = () => {
   );
 
   useEffect(() => {
-    const stored = localStorage.getItem(STORAGE_KEY);
+    const stored = hasLogoutIntent() ? null : localStorage.getItem(STORAGE_KEY);
     if (stored) {
       try {
         const data = JSON.parse(stored);
@@ -3882,6 +3888,14 @@ const App: React.FC = () => {
       .then((sessionUser) => {
         if (sessionUser && !hasLogoutIntent()) {
           applySessionUser(mapAuthUser(sessionUser));
+        } else {
+          sessionVersionRef.current += 1;
+          eventsUserRef.current = null;
+          clearPendingEvents();
+          resetSyncState();
+          suppressEventWritesRef.current = true;
+          clearBusinessState({ clearEpoch: true });
+          suppressEventWritesRef.current = false;
         }
       })
       .finally(() => setIsAuthLoading(false));
@@ -3936,9 +3950,10 @@ const App: React.FC = () => {
       } catch {}
     };
     initCapacitor().catch(() => {});
-  }, []);
+  }, [applySessionUser, clearBusinessState]);
 
   useEffect(() => {
+    if (!user && !isAuthLoading) return;
     persistCache(STORAGE_KEY, {
         customers,
         transactions,
@@ -3959,6 +3974,7 @@ const App: React.FC = () => {
     language,
     isPro,
     user,
+    isAuthLoading,
     debts,
     auditLog,
     plan,

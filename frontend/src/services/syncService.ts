@@ -297,6 +297,7 @@ export async function bootstrapSync(
   localCustomers: Customer[],
   localTransactions: Transaction[],
   mayContinue: () => boolean = () => true,
+  options: { allowLegacyImport?: boolean } = {},
 ): Promise<BootstrapResult> {
   const cancelledResult = (): BootstrapResult => ({
     customers: localCustomers,
@@ -316,6 +317,14 @@ export async function bootstrapSync(
   let workingTransactions = localTransactions;
   let cacheReset = false;
 
+  if (options.allowLegacyImport === false) {
+    cacheReset = localCustomers.length > 0 || localTransactions.length > 0;
+    workingCustomers = [];
+    workingTransactions = [];
+    localStorage.setItem(MIGRATED_FLAG, '1');
+    if (serverEpoch) localStorage.setItem(DATA_EPOCH_KEY, serverEpoch);
+  }
+
   if (epochMismatch && serverEpoch) {
     cacheReset = true;
     workingCustomers = [];
@@ -323,12 +332,13 @@ export async function bootstrapSync(
     // Marca migrado para não reenviar lixo via /sync/import se o STORAGE_KEY
     // ainda tiver resíduos até o App limpar o estado React.
     localStorage.setItem(MIGRATED_FLAG, '1');
-    localStorage.setItem(DATA_EPOCH_KEY, serverEpoch);
+    if (serverEpoch) localStorage.setItem(DATA_EPOCH_KEY, serverEpoch);
   }
 
   // 1. Migração única do estado local pré-servidor
   let heldForCredit: string[] = [];
   if (
+    options.allowLegacyImport !== false &&
     !localStorage.getItem(MIGRATED_FLAG) &&
     (workingCustomers.length > 0 || workingTransactions.length > 0)
   ) {
