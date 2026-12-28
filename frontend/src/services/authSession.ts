@@ -1,3 +1,5 @@
+import { clearAllUserLocalData } from './localBusinessCache';
+
 const API_URL = import.meta.env.VITE_API_URL || 'https://www.fiadopro.com.br/api';
 export const LOGOUT_INTENT_KEY = 'fiado_logout_pending';
 
@@ -32,6 +34,7 @@ export function clearStoredAuthArtifacts(): void {
     // Storage can be unavailable in restricted browser contexts.
   }
   try { window.sessionStorage.clear(); } catch { /* unavailable */ }
+  clearAllUserLocalData();
 }
 
 /** Calls the server to expire the httpOnly cookie, then removes legacy storage credentials. */

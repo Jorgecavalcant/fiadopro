@@ -4,12 +4,15 @@ import {
   MIGRATED_FLAG,
   DATA_EPOCH_KEY,
   clearBusinessLocalCache,
+  clearAllUserLocalData,
   isStoredUserMismatch,
   readStoredUserIdentity,
 } from './localBusinessCache';
 
 const store = new Map<string, string>();
 vi.stubGlobal('localStorage', {
+  get length() { return store.size; },
+  key: (index: number) => [...store.keys()][index] ?? null,
   getItem: (k: string) => store.get(k) ?? null,
   setItem: (k: string, v: string) => void store.set(k, v),
   removeItem: (k: string) => void store.delete(k),
@@ -55,6 +58,27 @@ describe('clearBusinessLocalCache', () => {
     expect(store.get(DATA_EPOCH_KEY)).toBe('2026-11-17T09:12:00Z');
     expect(store.get(MIGRATED_FLAG)).toBe('1');
     expect(store.get(STORAGE_KEY)).toBe(JSON.stringify({ language: 'pt-BR' }));
+  });
+});
+
+describe('clearAllUserLocalData', () => {
+  it('limpa dados, filas offline e estado de sessão preservando apenas idioma', () => {
+    store.set(STORAGE_KEY, JSON.stringify({ language: 'en', customers: [{ id: 'c1' }] }));
+    store.set(MIGRATED_FLAG, '1');
+    store.set(DATA_EPOCH_KEY, 'epoch');
+    store.set('fiado_pro_events_pending_u1', '[{"id":"old"}]');
+    store.set('fiado_pro_events_deletes_u1', '["old"]');
+    store.set('fiado_pro_events_migrated_u1', '1');
+    store.set('fiado_pro_hide_values', '1');
+    const session = new Map([['offline-queue', 'old']]);
+    vi.stubGlobal('window', { sessionStorage: { clear: () => session.clear() } });
+
+    clearAllUserLocalData();
+
+    expect(store.get(STORAGE_KEY)).toBe(JSON.stringify({ language: 'en' }));
+    expect(store.get('fiado_pro_hide_values')).toBe('1');
+    expect([...store.keys()].sort()).toEqual([STORAGE_KEY, 'fiado_pro_hide_values'].sort());
+    expect(session.size).toBe(0);
   });
 });
 

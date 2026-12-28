@@ -6,6 +6,7 @@
 export const STORAGE_KEY = 'fiado_pro_data_v14';
 export const MIGRATED_FLAG = 'fiado_pro_migrated_v1';
 export const DATA_EPOCH_KEY = 'fiado_pro_data_epoch';
+const USER_DATA_KEY_PREFIXES = ['fiado_pro_events_'];
 
 export type StoredUserIdentity = { id?: string; email?: string };
 
@@ -77,4 +78,31 @@ export function clearBusinessLocalCache(options?: { clearEpoch?: boolean }): voi
   } else {
     localStorage.removeItem(STORAGE_KEY);
   }
+}
+
+/** Removes all account data and offline queues while preserving harmless UI preferences. */
+export function clearAllUserLocalData(options?: { preserveLanguage?: boolean }): void {
+  let language: string | undefined;
+  if (options?.preserveLanguage !== false) {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const value = raw ? (JSON.parse(raw) as { language?: unknown }).language : undefined;
+      if (typeof value === 'string') language = value;
+    } catch { /* ignore malformed cache */ }
+  }
+
+  try {
+    for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+      const key = localStorage.key(index);
+      if (key && USER_DATA_KEY_PREFIXES.some((prefix) => key.startsWith(prefix))) {
+        localStorage.removeItem(key);
+      }
+    }
+    localStorage.removeItem(MIGRATED_FLAG);
+    localStorage.removeItem(DATA_EPOCH_KEY);
+    if (language) localStorage.setItem(STORAGE_KEY, JSON.stringify({ language }));
+    else localStorage.removeItem(STORAGE_KEY);
+  } catch { /* storage can be unavailable */ }
+
+  try { window.sessionStorage.clear(); } catch { /* storage can be unavailable */ }
 }

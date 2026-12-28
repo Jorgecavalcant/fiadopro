@@ -242,6 +242,17 @@ describe('bootstrapSync', () => {
     expect(result.customers).toEqual([]);
     expect(store.get(DATA_EPOCH_KEY)).toBe('2026-11-17T09:12:00Z');
   });
+
+  it('sessão nova pode proibir importação e descarta qualquer dado local antes do pull', async () => {
+    mockPull({ customers: [], transactions: [] });
+
+    const result = await bootstrapSync([localCustomer], [localTx], () => true, { allowLegacyImport: false });
+
+    expect(result.cacheReset).toBe(true);
+    expect(result.customers).toEqual([]);
+    expect(result.transactions).toEqual([]);
+    expect(mockFetch.mock.calls.some(([url]) => String(url).includes('/sync/import'))).toBe(false);
+  });
 });
 
 describe('fetchInbox', () => {
