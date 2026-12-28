@@ -78,8 +78,3 @@ CREATE OR REPLACE TRIGGER trg_users_updated_at
 CREATE OR REPLACE TRIGGER trg_debts_updated_at
     BEFORE UPDATE ON debts
     FOR EACH ROW EXECUTE FUNCTION update_timestamp();
-
--- ===== SEED (teste) =====
-INSERT INTO users (email, password_hash, full_name)
-VALUES ('teste@fiadopro.com', '$2b$12$M5N9Y7p0X1V4Q3R8T6U2OexampleHashForTest123456789012', 'Usuário Teste')
-ON CONFLICT (email) DO NOTHING;
