@@ -88,6 +88,18 @@ describe('openrouter service', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
+  it('tenta o fallback quando o modelo principal gratuito retorna 429', async () => {
+    process.env.OPENROUTER_API_KEY = 'test-key';
+    queryMock.mockResolvedValueOnce({ rows: [{ chat_model: 'primary', vision_model: 'vision', enabled: true, chat_fallbacks: ['backup'], vision_fallbacks: [] }] });
+    const fetchSpy = vi.fn()
+      .mockResolvedValueOnce(new Response('{}', { status: 429 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), { status: 200 }));
+    global.fetch = fetchSpy as unknown as typeof fetch;
+    const { chatCompletion } = await import('./openrouter.js');
+    await expect(chatCompletion([{ role: 'user', content: 'oi' }])).resolves.toMatchObject({ content: 'ok', model: 'backup' });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
   describe('chatCompletion / visionCompletion — erro sem chave', () => {
     it('lança 503 AI_NOT_CONFIGURED quando OPENROUTER_API_KEY não está definida', async () => {
       delete process.env.OPENROUTER_API_KEY;

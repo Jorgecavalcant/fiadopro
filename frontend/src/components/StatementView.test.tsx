@@ -71,4 +71,10 @@ describe('extrato', () => {
     expect(text).not.toContain('Lançado');
     expect(text).not.toContain('A receber no período');
   });
+
+  it('identifica o tipo das movimentações na lista do extrato', async () => {
+    const now = Date.now();
+    await render(<StatementView transactions={[{ id: 'd', customerId: 'c1', type: 'DEBT', amount: 25, status: 'CONFIRMED', timestamp: now, description: 'Compra' }]} customers={customers} formatCurrency={(value) => `R$ ${value.toFixed(2)}`} />);
+    expect(document.body.textContent).toContain('Dívida');
+  });
 });

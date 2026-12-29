@@ -2670,7 +2670,7 @@ const CustomerDetailView = ({
     if (Capacitor.isNativePlatform()) {
       void exportPdf(`Extrato de ${selectedCustomer.name}`, [{
         lines: [`Telefone: ${selectedCustomer.phone || '—'}`, `Saldo atual: ${formatCurrency(Math.abs(selectedCustomer.rawBalance))}`, balanceSummary.text, filterInfo.replace(/<[^>]*>/g, '')],
-        table: { headers: ['Data', 'Descrição', 'Tipo', 'Valor'], rows: filteredTransactions.map((tx) => [formatBrDateTime(tx.timestamp), tx.description || 'Lançamento', tx.type, formatCurrency(tx.amount)]) },
+        table: { headers: ['Data', 'Descrição', 'Tipo', 'Valor'], rows: filteredTransactions.map((tx) => [formatBrDateTime(tx.timestamp), tx.description || 'Lançamento', ({ DEBT: 'Dívida', PAYMENT: 'Pagamento', REFUND: 'Devolução', ABATIMENTO: 'Abatimento' } as Record<string, string>)[tx.type] ?? tx.type, formatCurrency(tx.amount)]) },
       }]).catch(() => showToast('Não foi possível preparar ou compartilhar o PDF neste aparelho.'));
       return;
     }
