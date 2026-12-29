@@ -73,7 +73,7 @@ router.patch('/me', requireAuth, async (req: AuthRequest, res: Response, next: N
     res.json({ success: true, user: result.rows[0] });
   } catch (err) {
     if (err instanceof z.ZodError)
-      return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+      return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
     next(err);
   }
 });
@@ -204,7 +204,7 @@ router.delete('/me', requireAuth, async (req: AuthRequest, res: Response, next: 
     });
   } catch (err) {
     if (err instanceof z.ZodError)
-      return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+      return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
     next(err);
   }
 });

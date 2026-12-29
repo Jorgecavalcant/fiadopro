@@ -52,7 +52,7 @@ export const OverviewQuerySchema = z
 export const OverviewExportQuerySchema = OverviewQuerySchema.and(
   z.object({
     format: z.enum(['pdf', 'xlsx'], {
-      errorMap: () => ({ message: 'Formato inválido. Use pdf ou xlsx.' }),
+      error: 'Formato inválido. Use pdf ou xlsx.',
     }),
   }),
 );

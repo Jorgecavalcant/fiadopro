@@ -165,7 +165,7 @@ router.get('/users', async (req: AuthRequest, res: Response, next: NextFunction)
     });
   } catch (err) {
     if (err instanceof z.ZodError)
-      return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+      return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
     next(err);
   }
 });
@@ -227,7 +227,7 @@ router.get('/users/closed', async (req: AuthRequest, res: Response, next: NextFu
     });
   } catch (err) {
     if (err instanceof z.ZodError)
-      return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+      return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
     next(err);
   }
 });
@@ -299,7 +299,7 @@ router.post(
       res.json({ success: true, user: outcome, message });
     } catch (err) {
       if (err instanceof z.ZodError)
-        return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+        return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
       next(err);
     }
   },
@@ -342,7 +342,7 @@ router.patch('/users/:id', async (req: AuthRequest, res: Response, next: NextFun
     res.json({ success: true, user: result.user });
   } catch (err) {
     if (err instanceof z.ZodError)
-      return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+      return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
     next(err);
   }
 });
@@ -485,7 +485,7 @@ router.get('/overview', async (req: AuthRequest, res: Response, next: NextFuncti
     res.json({ success: true, ...report });
   } catch (err) {
     if (err instanceof z.ZodError)
-      return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+      return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
     console.error('[admin.overview] Falha inesperada ao carregar visão geral', err);
     next(new ApiError(500, 'Não foi possível carregar a visão geral. Tente novamente.', 'OVERVIEW_LOAD_FAILED'));
   }
@@ -520,7 +520,7 @@ async function sendOverviewExport(req: AuthRequest, res: Response, next: NextFun
     res.send(file);
   } catch (err) {
     if (err instanceof z.ZodError)
-      return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+      return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
     console.error('[admin.overview.export] Falha inesperada ao exportar visão geral', err);
     next(new ApiError(500, 'Não foi possível exportar a visão geral. Tente novamente.', 'OVERVIEW_EXPORT_FAILED'));
   }
@@ -530,15 +530,15 @@ router.get('/overview/export', sendOverviewExport);
 router.post('/overview/export', sendOverviewExport);
 
 const GrantBody = z.object({
-  userId: z.string().uuid('Informe o identificador da pessoa.'),
+  userId: z.guid('Informe o identificador da pessoa.'),
   kind: z.enum(['cortesia', 'trial', 'cupom'], {
-    errorMap: () => ({ message: 'Informe cortesia, teste ou cupom.' }),
+    error: 'Informe cortesia, teste ou cupom.',
   }),
   plan: z.enum(['PRO', 'ENTERPRISE']).optional(),
   expiresAt: z.union([z.string().max(80), z.null()]).optional(),
   note: z
     .string({
-      required_error:
+      error:
         'Escreva uma observação com pelo menos 8 caracteres. Não cole CPF, senha ou Pix.',
     })
     .max(500, 'A observação pode ter no máximo 500 caracteres.'),
@@ -546,20 +546,18 @@ const GrantBody = z.object({
 
 const PromotionBody = z.object({
   plan: z.enum(['PRO', 'ENTERPRISE'], {
-    errorMap: () => ({ message: 'Informe o plano Pro ou Enterprise.' }),
+    error: 'Informe o plano Pro ou Enterprise.',
   }),
   expiresAt: z.string({
-    required_error: 'Informe um prazo futuro.',
+    error: 'Informe um prazo futuro.',
   }),
   audience: z.enum(['all', 'selected'], {
-    errorMap: () => ({
-      message: 'Informe se a promoção vale para a base inteira ou para uma lista.',
-    }),
+    error: 'Informe se a promoção vale para a base inteira ou para uma lista.',
   }),
-  userIds: z.array(z.string().uuid('Informe o identificador da pessoa.')).optional(),
+  userIds: z.array(z.guid('Informe o identificador da pessoa.')).optional(),
   note: z
     .string({
-      required_error:
+      error:
         'Escreva uma observação com pelo menos 8 caracteres. Não cole CPF, senha ou Pix.',
     })
     .max(500, 'A observação pode ter no máximo 500 caracteres.'),
@@ -582,7 +580,7 @@ router.post('/grants', async (req: AuthRequest, res: Response, next: NextFunctio
     res.json({ success: true, grant });
   } catch (err) {
     if (err instanceof z.ZodError)
-      return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+      return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
     next(err);
   }
 });
@@ -594,7 +592,7 @@ router.post('/promotions', async (req: AuthRequest, res: Response, next: NextFun
     res.json({ success: true, promotion });
   } catch (err) {
     if (err instanceof z.ZodError)
-      return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+      return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
     next(err);
   }
 });
@@ -602,7 +600,7 @@ router.post('/promotions', async (req: AuthRequest, res: Response, next: NextFun
 const ListTransactionsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
-  ownerId: z.string().uuid().optional(),
+  ownerId: z.guid().optional(),
   from: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -728,7 +726,7 @@ router.get('/transactions', async (req: AuthRequest, res: Response, next: NextFu
     });
   } catch (err) {
     if (err instanceof z.ZodError)
-      return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+      return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
     next(err);
   }
 });

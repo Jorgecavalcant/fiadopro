@@ -24,7 +24,7 @@ const Participant = z.object({
   isOwner: z.boolean().optional(),
 }).strict();
 export const EventSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   name: z.string().min(1).max(255),
   date: z.number().finite(),
   items: z.array(Item).max(500),
@@ -97,7 +97,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
     const result = await save(event, req.user!.sub);
     if (!result.rows[0]) return next(new ApiError(404, 'Evento não encontrado', 'NOT_FOUND'));
     res.status(201).json({ success: true, event: toClient(result.rows[0]) });
-  } catch (err) { if (err instanceof z.ZodError) return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR')); next(err); }
+  } catch (err) { if (err instanceof z.ZodError) return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR')); next(err); }
 });
 router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
@@ -106,7 +106,7 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
     const result = await save(event, req.user!.sub);
     if (!result.rows[0]) return next(new ApiError(404, 'Evento não encontrado', 'NOT_FOUND'));
     res.json({ success: true, event: toClient(result.rows[0]) });
-  } catch (err) { if (err instanceof z.ZodError) return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR')); next(err); }
+  } catch (err) { if (err instanceof z.ZodError) return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR')); next(err); }
 });
 router.delete('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
@@ -126,7 +126,7 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
       imported += result.rowCount ?? 0;
     }
     res.json({ success: true, imported });
-  } catch (err) { if (err instanceof z.ZodError) return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR')); next(err); }
+  } catch (err) { if (err instanceof z.ZodError) return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR')); next(err); }
 });
 
 export default router;

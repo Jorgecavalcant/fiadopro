@@ -22,7 +22,7 @@ const SlotQuery = z.object({
 });
 
 const EventBody = z.object({
-  creative_id: z.string().uuid('Informe o anúncio.'),
+  creative_id: z.guid('Informe o anúncio.'),
   tipo: z.enum(['exibicao', 'clique'], { message: 'O tipo deve ser exibição ou clique.' }),
 });
 

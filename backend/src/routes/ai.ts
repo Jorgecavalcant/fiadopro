@@ -46,7 +46,7 @@ const logInteraction = async (
 const mapError = (err: unknown, next: NextFunction) => {
   if (err instanceof z.ZodError) {
     return next(
-      new ApiError(400, err.errors[0]?.message || 'Requisição inválida', 'VALIDATION_ERROR'),
+      new ApiError(400, err.issues[0]?.message || 'Requisição inválida', 'VALIDATION_ERROR'),
     );
   }
   if (err instanceof OpenRouterError) {
@@ -366,7 +366,7 @@ adminAiConfigRouter.put('/ai-config', async (req, res, next) => {
   } catch (err) {
     if (err instanceof z.ZodError) {
       return next(
-        new ApiError(400, err.errors[0]?.message || 'Requisição inválida', 'VALIDATION_ERROR'),
+        new ApiError(400, err.issues[0]?.message || 'Requisição inválida', 'VALIDATION_ERROR'),
       );
     }
     next(err);
