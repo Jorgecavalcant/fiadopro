@@ -4376,7 +4376,6 @@ const App: React.FC = () => {
       );
       if (!confirmed) return;
     }
-      let creditConfirmed = false;
       if (transactionType === 'PAYMENT') {
         const customer = customersWithBalance.find((c) => c.id === selectedCustomerId);
         if (customer) {
@@ -4389,15 +4388,9 @@ const App: React.FC = () => {
             setAmountError(`O pagamento excede em ${formatCurrency(selectedSurplus / 100)} o saldo aberto dos fiados selecionados. Ajuste o valor ou selecione outros fiados.`);
             return;
           }
-          if (owedCents - amountCents < 0) {
-            const extra = (selectedSurplus > 0 ? selectedSurplus : amountCents - owedCents) / 100;
-            const owed = selectedSurplus > 0 ? selectedCents / 100 : owedCents / 100;
-            const confirmed = await confirmDialog(
-              `${customer.name} devia ${formatCurrency(owed)}. Os ${formatCurrency(extra)} a mais vão ficar como crédito dele (você vai dever a ele). Confirmar?`,
-              'Confirmar crédito',
-            );
-            if (!confirmed) return;
-            creditConfirmed = true;
+          if (amountCents > owedCents) {
+            setAmountError(`O pagamento excede em ${formatCurrency((amountCents - owedCents) / 100)} o saldo a receber. Ajuste o valor.`);
+            return;
           }
         }
       }
@@ -4460,7 +4453,6 @@ const App: React.FC = () => {
                   dueDate: brDateInputToTimestamp(dueDate),
                   eventId: eventId || undefined,
                   ...(attachment ? { attachment } : {}),
-                  ...(creditConfirmed ? { creditConfirmed: true } : {}),
                 }
               : tx,
           ),
@@ -4534,7 +4526,6 @@ const App: React.FC = () => {
               status: 'CONFIRMED',
               eventId: eventId || undefined,
               ...(selectedDebtIds.length ? { selectedDebtIds, allocations, allocationPendingSync: true } : {}),
-              ...(creditConfirmed ? { creditConfirmed: true } : {}),
               ...(attachment ? { attachment } : {}),
               ...(installmentPreFill
                 ? {
