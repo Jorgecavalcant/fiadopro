@@ -36,6 +36,13 @@ export function reconcileDebtBalances(debts: DebtBalanceEntry[], entries: Ledger
   const activeDebts = debts.filter((d) => isActiveBalanceEntry(d)).sort((a, b) => (a.timestamp ?? 0) - (b.timestamp ?? 0) || a.id.localeCompare(b.id));
   const balances = new Map(activeDebts.map((d) => [d.id, Math.max(0, Math.round(d.amount * 100))]));
   const payments = entries.filter((e) => (e.type === 'PAYMENT' || e.type === 'ABATIMENTO') && isActiveBalanceEntry(e)).sort((a, b) => (a.timestamp ?? 0) - (b.timestamp ?? 0) || (a.id ?? '').localeCompare(b.id ?? ''));
+  const refunded = entries.reduce((total, entry) => {
+    if (entry.type !== 'REFUND' || !isActiveBalanceEntry(entry)) return total;
+    return total + Math.max(0, Math.round(entry.amount * 100));
+  }, 0);
+  const paid = payments.reduce((total, payment) => total + Math.max(0, Math.round(payment.amount * 100)), 0);
+  // Refunded credit cannot settle an open debt.
+  let allocatable = Math.max(0, paid - refunded);
   const unallocated: Array<{ cents: number; debtIds: string[] }> = [];
   const allDebtIds = activeDebts.map((debt) => debt.id);
   const queue = (cents: number, debtIds: string[]) => {
@@ -44,7 +51,8 @@ export function reconcileDebtBalances(debts: DebtBalanceEntry[], entries: Ledger
   const apply = (id: string, cents: number) => {
     const open = balances.get(id);
     if (open === undefined) return cents;
-    const used = Math.min(open, Math.max(0, cents));
+    const used = Math.min(open, Math.max(0, cents), allocatable);
+    allocatable -= used;
     balances.set(id, open - used);
     return Math.max(0, cents - used);
   };
@@ -72,17 +80,13 @@ export function reconcileDebtBalances(debts: DebtBalanceEntry[], entries: Ledger
     } else if (payment.selectedDebtIds?.length) {
       for (const id of payment.selectedDebtIds) {
         if (available <= 0) break;
-        const used = Math.min(balances.get(id) ?? 0, available);
-        balances.set(id, (balances.get(id) ?? 0) - used);
-        available -= used;
+        available = apply(id, available);
       }
       queue(available, allDebtIds);
     } else if (!payment.appliesToTransactionId && payment.installmentGroupId) {
       for (const debt of activeDebts.filter((d) => d.installmentGroupId === payment.installmentGroupId)) {
         if (available <= 0) break;
-        const used = Math.min(balances.get(debt.id) ?? 0, available);
-        balances.set(debt.id, (balances.get(debt.id) ?? 0) - used);
-        available -= used;
+        available = apply(debt.id, available);
       }
       queue(available, allDebtIds);
     } else queue(available, allDebtIds);
@@ -90,9 +94,7 @@ export function reconcileDebtBalances(debts: DebtBalanceEntry[], entries: Ledger
   for (const pool of unallocated) {
     for (const debtId of pool.debtIds) {
       if (pool.cents <= 0) break;
-      const used = Math.min(balances.get(debtId) ?? 0, pool.cents);
-      balances.set(debtId, (balances.get(debtId) ?? 0) - used);
-      pool.cents -= used;
+      pool.cents = apply(debtId, pool.cents);
     }
   }
   return balances;
