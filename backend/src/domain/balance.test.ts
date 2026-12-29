@@ -64,6 +64,18 @@ describe('saldo compartilhado', () => {
     expect(paymentLeavesCredit(saldoDaNovaDivida, 100)).toBe(false);
   });
 
+  it('não usa crédito devolvido para quitar um fiado novo', () => {
+    const debts = [
+      { id: 'A', type: 'DEBT', amount: 75, timestamp: 1 },
+      { id: 'B', type: 'DEBT', amount: 100, timestamp: 4 },
+    ];
+    const entries = [
+      { type: 'PAYMENT', amount: 500, timestamp: 2, appliesToTransactionId: 'A' },
+      { type: 'REFUND', amount: 425, timestamp: 3 },
+    ];
+    expect([...reconcileDebtBalances(debts, entries)]).toEqual([['A', 0], ['B', 10000]]);
+  });
+
   it('abatimento diminui o saldo, como o pagamento', () => {
     expect(
       computeRawBalance([
