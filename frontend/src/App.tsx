@@ -4622,17 +4622,17 @@ const App: React.FC = () => {
       }
       if (data?.error?.code === 'LEGAL_HOLD') {
         setRecoverAccount(null);
-        setLoginError(data.error.message);
+        setLoginError('Não foi possível entrar com o Google. Entre em contato com o suporte para continuar.');
         return;
       }
-      if (!res.ok || !data.success)
-        throw new Error(data.error?.message || data.message || 'Falha no login com Google');
+      if (!res.ok || !data.success) throw new Error('Falha no login com Google');
       setRecoverAccount(null);
       skipFullscreenThisSession();
       applySessionUser(mapAuthUser(data.user));
       setActiveView(AppView.DASHBOARD);
-    } catch (err: any) {
-      setLoginError(err.message || 'Erro ao entrar com Google. Tente novamente.');
+    } catch (error) {
+      console.error('Falha ao concluir o login com Google:', error);
+      setLoginError('Não foi possível entrar com o Google. Tente novamente ou entre com e-mail e senha.');
     }
   };
 
@@ -4640,13 +4640,19 @@ const App: React.FC = () => {
     setLoginError('');
     try {
       const SocialLogin = await initializeNativeGoogleLogin();
-      const response = await SocialLogin.login({ provider: 'google', options: { scopes: ['email', 'profile'] } });
+      const response = await SocialLogin.login({
+        provider: 'google',
+        options: { style: 'standard', filterByAuthorizedAccounts: false, autoSelectEnabled: false },
+      });
       const idToken = response.result.responseType === 'online' ? response.result.idToken : null;
-      if (!idToken) throw new Error('O Google não retornou um token de identificação. Tente novamente.');
+      if (!idToken) throw new Error('O Google não retornou um token de identificação.');
       await handleGoogleCallback(idToken);
     } catch (error) {
       const err = error as { code?: string; message?: string };
-      if (err.code !== 'USER_CANCELLED') setLoginError(err.message || 'Erro ao entrar com Google. Tente novamente.');
+      if (err.code !== 'USER_CANCELLED') {
+        console.error('Falha no login nativo com Google:', error);
+        setLoginError('Não foi possível entrar com o Google. Tente novamente ou entre com e-mail e senha.');
+      }
     }
   };
 
