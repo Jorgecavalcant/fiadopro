@@ -26,8 +26,11 @@ RUN npm ci
 # sharp precisa carregar no Alpine do deploy. Se falhar, a imagem não segue.
 RUN node --input-type=module -e "import sharp from 'sharp'; const b = await sharp({ create: { width: 2, height: 2, channels: 3, background: 'white' } }).png().toBuffer(); if (b.length < 8) process.exit(1);"
 
-# Copy source and build
-COPY . .
+# Copy only the release inputs so files on the deploy host cannot replace
+# the dependencies installed by npm ci.
+COPY tsconfig.json ./
+COPY src/ ./src/
+COPY migrations/ ./migrations/
 RUN npm run build
 
 # Remove dev dependencies
