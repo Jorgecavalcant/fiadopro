@@ -9,6 +9,7 @@ vi.mock('../config/database.js', () => ({
 describe('openrouter service', () => {
   const originalFetch = global.fetch;
   const originalKey = process.env.OPENROUTER_API_KEY;
+  const originalAiEnabled = process.env.AI_ENABLED;
 
   beforeEach(() => {
     vi.resetModules();
@@ -19,6 +20,8 @@ describe('openrouter service', () => {
     global.fetch = originalFetch;
     if (originalKey === undefined) delete process.env.OPENROUTER_API_KEY;
     else process.env.OPENROUTER_API_KEY = originalKey;
+    if (originalAiEnabled === undefined) delete process.env.AI_ENABLED;
+    else process.env.AI_ENABLED = originalAiEnabled;
   });
 
   describe('getAiConfig', () => {
@@ -31,7 +34,7 @@ describe('openrouter service', () => {
       expect(config).toEqual({
         chatModel: DEFAULT_CHAT_MODEL,
         visionModel: DEFAULT_VISION_MODEL,
-        enabled: true,
+        enabled: false,
         chatFallbacks: ['google/gemma-4-31b-it:free'],
         visionFallbacks: ['nvidia/nemotron-3.5-super-vl:free'],
       });
@@ -46,7 +49,7 @@ describe('openrouter service', () => {
       expect(config).toEqual({
         chatModel: DEFAULT_CHAT_MODEL,
         visionModel: DEFAULT_VISION_MODEL,
-        enabled: true,
+        enabled: false,
         chatFallbacks: ['google/gemma-4-31b-it:free'],
         visionFallbacks: ['nvidia/nemotron-3.5-super-vl:free'],
       });
@@ -72,6 +75,14 @@ describe('openrouter service', () => {
         visionFallbacks: ['custom/vision-backup'],
       });
     });
+  });
+
+  it('mantém a IA desligada quando o servidor define AI_ENABLED=false, mesmo com ai_config ativa', async () => {
+    process.env.AI_ENABLED = 'false';
+    queryMock.mockResolvedValueOnce({ rows: [{ enabled: true }] });
+    const { getAiConfig } = await import('./openrouter.js');
+
+    await expect(getAiConfig()).resolves.toMatchObject({ enabled: false });
   });
 
 

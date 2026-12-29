@@ -55,6 +55,14 @@ const baseProps = {
 };
 
 describe('início', () => {
+  it('informa que a pergunta à IA está em breve e não permite iniciar uma chamada', async () => {
+    await render(<HomePanel {...baseProps} />);
+    const aiEntry = document.querySelector('.fp-ask-line') as HTMLButtonElement;
+
+    expect(aiEntry.textContent).toContain('Em breve');
+    expect(aiEntry.disabled).toBe(true);
+  });
+
   it('esconde os valores e guarda a escolha no aparelho', async () => {
     await render(<HomePanel {...baseProps} />);
     expect(document.body.textContent).toContain('R$ 350.00');

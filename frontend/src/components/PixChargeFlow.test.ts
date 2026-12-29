@@ -78,20 +78,20 @@ describe('remainingDebtCents', () => {
     expect(remainingDebtCents(second, [first, second, payment])).toBe(1500);
   });
 
-  it('does not spill an installment group payment into another debt', () => {
+  it('redistributes installment group payment excess into another open debt', () => {
     const groupDebt: Transaction = { ...debt, id: 'group-debt', amount: 10, installmentGroupId: 'group-1' };
     const otherDebt: Transaction = { ...debt, id: 'other-debt', amount: 20, timestamp: 2 };
     const groupPayment: Transaction = { ...debt, id: 'group-payment', type: 'PAYMENT', amount: 30, installmentGroupId: 'group-1' };
     expect(remainingDebtCents(groupDebt, [groupDebt, otherDebt, groupPayment])).toBe(0);
-    expect(remainingDebtCents(otherDebt, [groupDebt, otherDebt, groupPayment])).toBe(2000);
+    expect(remainingDebtCents(otherDebt, [groupDebt, otherDebt, groupPayment])).toBe(0);
   });
 
-  it('does not spill an explicitly linked abatement into another debt', () => {
+  it('redistributes explicitly linked abatement excess into another open debt', () => {
     const first: Transaction = { ...debt, id: 'first', amount: 10 };
     const second: Transaction = { ...debt, id: 'second', amount: 20, timestamp: 2 };
     const abatement: Transaction = { ...debt, id: 'abatement', type: 'ABATIMENTO', amount: 30, appliesToTransactionId: first.id };
     expect(remainingDebtCents(first, [first, second, abatement])).toBe(0);
-    expect(remainingDebtCents(second, [first, second, abatement])).toBe(2000);
+    expect(remainingDebtCents(second, [first, second, abatement])).toBe(0);
   });
 
   it('arredonda cada valor para centavos antes de reconciliar', () => {

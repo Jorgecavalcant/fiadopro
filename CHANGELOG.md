@@ -89,3 +89,9 @@ This is the first public release of FiadoPro, a mobile-first credit management a
 - Data is stored entirely in `localStorage` (no server-side persistence required for client data)
 - Built with React 18, TypeScript, Vite, TailwindCSS, Recharts, Lucide React
 - Deployed via Docker + Nginx on Hetzner VPS
+# 1.0.6
+
+- Unifica reconciliação de saldo e redistribui baixas excedentes entre fiados abertos.
+- Desativa IA até nova configuração e sinaliza as entradas como “Em breve”.
+- Bloqueia alocação acima do saldo aberto e impede apagar fiado com pagamento vinculado.
+- Atualiza versão Android para código 7.

@@ -8,7 +8,6 @@ import { HomeFull, HomeStrip, useHomeAds, type AdPlan } from './HomeAds';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { activeDebtorLabel } from '../utils/ledgerPeriod';
 import type { AttentionItem } from '../utils/attention';
-import { AiAsk } from './AiAsk';
 import { IconCircle } from './ui/IconCircle';
 import { QuickAction } from './ui/QuickAction';
 
@@ -125,8 +124,6 @@ export function HomePanel({
   isPro = false,
   adPlan,
   flowOpen = false,
-  canUpgrade = false,
-  onUpgrade,
   attention = [],
   monthLabel = '',
   launched = 0,
@@ -163,8 +160,6 @@ export function HomePanel({
   isPro?: boolean;
   adPlan?: AdPlan;
   flowOpen?: boolean;
-  canUpgrade?: boolean;
-  onUpgrade?: () => void;
   attention?: AttentionItem[];
   monthLabel?: string;
   launched?: number;
@@ -180,7 +175,6 @@ export function HomePanel({
       return false;
     }
   });
-  const [asking, setAsking] = useState(false);
   const ads = useHomeAds(adPlan ?? (isPro ? 'pro' : 'free'), flowOpen);
   const money = (value: number) => (hidden ? '••••' : formatCurrency(value));
   const first = userName?.trim().split(/\s+/)[0] || 'olá';
@@ -267,15 +261,11 @@ export function HomePanel({
               <QuickAction icon={UserPlus} label="Novo cliente" onClick={onNewCustomer} />
             </div>
           </div>
-          {asking ? (
-            <AiAsk isPro={isPro} canUpgrade={canUpgrade} onUpgrade={onUpgrade ?? (() => undefined)} />
-          ) : (
-            <button type="button" className="fp-ask-line" onClick={() => setAsking(true)}>
-              <Search size={17} strokeWidth={1.5} />
-              <span>Pergunte à IA sobre suas contas</span>
-              <ArrowRight size={16} strokeWidth={1.5} />
-            </button>
-          )}
+          <button type="button" className="fp-ask-line" disabled aria-disabled="true">
+            <Search size={17} strokeWidth={1.5} />
+            <span>Pergunte à IA sobre suas contas · Em breve</span>
+            <ArrowRight size={16} strokeWidth={1.5} />
+          </button>
         </div>
 
         {attention.length > 0 ? (

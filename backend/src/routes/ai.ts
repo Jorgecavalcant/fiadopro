@@ -9,6 +9,7 @@ import {
   chatCompletion,
   visionCompletion,
   getAiConfig,
+  aiDisabledByEnvironment,
   OpenRouterError,
   ChatMessage,
 } from '../services/openrouter.js';
@@ -66,6 +67,12 @@ const aiRateLimiter = createLimiter(
 
 router.use(requireAuth);
 router.use(aiRateLimiter);
+router.use(async (_req, _res, next) => {
+  try {
+    if (!(await getAiConfig()).enabled) return next(new ApiError(503, 'IA indisponível no momento. Em breve.', 'AI_DISABLED'));
+    next();
+  } catch (error) { next(error); }
+});
 
 export const AnalyzeCustomerSchema = z.object({
   customer: z
@@ -351,7 +358,7 @@ adminAiConfigRouter.put('/ai-config', async (req, res, next) => {
       config: {
         chat_model: row.chat_model,
         vision_model: row.vision_model,
-        enabled: row.enabled,
+        enabled: row.enabled !== false && !aiDisabledByEnvironment(),
         chat_fallbacks: row.chat_fallbacks || [],
         vision_fallbacks: row.vision_fallbacks || [],
       },

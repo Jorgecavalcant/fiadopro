@@ -71,7 +71,7 @@ describe('summarizeInstallmentGroup', () => {
     expect([...result.paidTransactionIds]).toEqual([]);
   });
 
-  it('ignora pagamento vinculado a parcela excluída, mesmo que carregue o grupo', () => {
+  it('trata pagamento vinculado a parcela excluída como pagamento sem vínculo', () => {
     const result = summarizeInstallmentGroup(
       [debt('debt-1', 1)],
       [
@@ -82,9 +82,9 @@ describe('summarizeInstallmentGroup', () => {
       ],
     );
 
-    expect(result.totalPaid).toBe(0);
-    expect(result.remaining).toBe(100);
-    expect([...result.paidTransactionIds]).toEqual([]);
+    expect(result.totalPaid).toBe(100);
+    expect(result.remaining).toBe(0);
+    expect([...result.paidTransactionIds]).toEqual(['debt-1']);
   });
 
   it('permite quitar o restante com um único pagamento de grupo e mantém compatibilidade com pagamentos antigos', () => {
