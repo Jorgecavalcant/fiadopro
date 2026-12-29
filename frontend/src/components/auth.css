@@ -124,6 +124,26 @@ body:has(.fp-auth) #root {
   min-height: 48px;
 }
 
+.fp-auth-google-native {
+  display: flex;
+  min-height: 48px;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #747775;
+  border-radius: 4px;
+  background: #fff;
+  color: #1f1f1f;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.fp-auth-google-native:focus-visible {
+  outline: 3px solid var(--fp-brand);
+  outline-offset: 2px;
+}
+
 .fp-auth-divider {
   display: flex;
   align-items: center;

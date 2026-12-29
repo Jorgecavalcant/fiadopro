@@ -117,6 +117,7 @@ import ReceivedPaymentsListView from './components/ReceivedPaymentsListView';
 import CustomersListView from './components/CustomersListView';
 import OverdueCustomersListView from './components/OverdueCustomersListView';
 import { SplashScreen } from '@capacitor/splash-screen';
+import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { Network } from '@capacitor/network';
 import { App as CapacitorApp } from '@capacitor/app';
@@ -203,7 +204,24 @@ function balanceBeforeEdit(rawBalance: number, edited: Transaction | null): numb
 
 const API_URL = import.meta.env.VITE_API_URL || 'https://www.fiadopro.com.br/api';
 // JWT gerenciado via httpOnly cookie
-const GOOGLE_CLIENT_ID = '488168583801-r8pvtmis98qq12bonh2h1pkrp0rmt2v5.apps.googleusercontent.com';
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '488168583801-r8pvtmis98qq12bonh2h1pkrp0rmt2v5.apps.googleusercontent.com';
+const ENABLE_PUSH = import.meta.env.VITE_ENABLE_PUSH === 'true';
+let nativeGoogleLoginInitialization: Promise<import('@capgo/capacitor-social-login').SocialLoginPlugin> | null = null;
+
+function initializeNativeGoogleLogin() {
+  if (!nativeGoogleLoginInitialization) {
+    nativeGoogleLoginInitialization = import('@capgo/capacitor-social-login').then(async ({ SocialLogin }) => {
+      await SocialLogin.initialize({
+        google: { webClientId: GOOGLE_CLIENT_ID, mode: 'online' },
+      });
+      return SocialLogin;
+    }).catch((error: unknown) => {
+      nativeGoogleLoginInitialization = null;
+      throw error;
+    });
+  }
+  return nativeGoogleLoginInitialization;
+}
 
 const generateId = (): string => crypto.randomUUID();
 
@@ -3938,16 +3956,20 @@ const App: React.FC = () => {
           document.body.classList.remove('keyboard-open'),
         );
       } catch {}
-      try {
-        const result = await PushNotifications.requestPermissions();
-        if (result.receive === 'granted') await PushNotifications.register();
-        await PushNotifications.addListener('registration', (_token) => {
-          // TODO Sprint 4: enviar token FCM para o backend
-        });
-        await PushNotifications.addListener('pushNotificationReceived', (_notification) => {
-          // TODO Sprint 4: exibir notificacao em foreground
-        });
-      } catch {}
+      if (ENABLE_PUSH && Capacitor.getPlatform() === 'android') {
+        try {
+          const result = await PushNotifications.requestPermissions();
+          if (result.receive === 'granted') await PushNotifications.register();
+          await PushNotifications.addListener('registration', (_token) => {
+            // TODO Sprint 4: enviar token FCM para o backend
+          });
+          await PushNotifications.addListener('pushNotificationReceived', (_notification) => {
+            // TODO Sprint 4: exibir notificacao em foreground
+          });
+        } catch (error) {
+          console.warn('[push] Não foi possível inicializar notificações:', error);
+        }
+      }
     };
     initCapacitor().catch(() => {});
   }, [applySessionUser, clearBusinessState]);
@@ -4614,6 +4636,20 @@ const App: React.FC = () => {
     }
   };
 
+  const handleNativeGoogleLogin = async () => {
+    setLoginError('');
+    try {
+      const SocialLogin = await initializeNativeGoogleLogin();
+      const response = await SocialLogin.login({ provider: 'google', options: { scopes: ['email', 'profile'] } });
+      const idToken = response.result.responseType === 'online' ? response.result.idToken : null;
+      if (!idToken) throw new Error('O Google não retornou um token de identificação. Tente novamente.');
+      await handleGoogleCallback(idToken);
+    } catch (error) {
+      const err = error as { code?: string; message?: string };
+      if (err.code !== 'USER_CANCELLED') setLoginError(err.message || 'Erro ao entrar com Google. Tente novamente.');
+    }
+  };
+
   const handleEmailLogin = async (email: string, password: string, reactivate = false) => {
     if (!email || !password) {
       setLoginError('Preencha e-mail e senha.');
@@ -4761,7 +4797,7 @@ const App: React.FC = () => {
   // Inicializar Google Identity Services quando login estiver visivel
   useEffect(() => {
     const container = googleBtnRef.current;
-    if (user || isAuthLoading || !container) return;
+    if (user || isAuthLoading || !container || Capacitor.getPlatform() === 'android') return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tryInit = () => {
       const g = (window as any).google;
@@ -4851,7 +4887,13 @@ const App: React.FC = () => {
 
         {loginMode === 'login' && (
           <>
-            <div ref={googleBtnRef} className="fp-auth-google" />
+            {Capacitor.getPlatform() === 'android' ? (
+              <button type="button" className="fp-auth-google-native" onClick={() => void handleNativeGoogleLogin()}>
+                Fazer Login com o Google
+              </button>
+            ) : (
+              <div ref={googleBtnRef} className="fp-auth-google" />
+            )}
             <div className="fp-auth-divider">ou</div>
             <form
               className="fp-auth-form"
