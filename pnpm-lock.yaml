@@ -128,9 +128,15 @@ importers:
       '@capacitor/app':
         specifier: ^8.1.0
         version: 8.1.1(@capacitor/core@8.4.2)
+      '@capacitor/browser':
+        specifier: ^8.0.0
+        version: 8.0.6(@capacitor/core@8.4.2)
       '@capacitor/core':
         specifier: ^8.3.0
         version: 8.4.2
+      '@capacitor/filesystem':
+        specifier: ^8.0.0
+        version: 8.1.7(@capacitor/core@8.4.2)
       '@capacitor/haptics':
         specifier: ^8.0.2
         version: 8.0.2(@capacitor/core@8.4.2)
@@ -146,6 +152,9 @@ importers:
       '@capacitor/push-notifications':
         specifier: ^8.0.3
         version: 8.1.2(@capacitor/core@8.4.2)
+      '@capacitor/share':
+        specifier: ^8.0.0
+        version: 8.0.4(@capacitor/core@8.4.2)
       '@capacitor/splash-screen':
         specifier: ^8.0.1
         version: 8.0.2(@capacitor/core@8.4.2)
@@ -359,6 +368,11 @@ packages:
     peerDependencies:
       '@capacitor/core': '>=8.0.0'
 
+  '@capacitor/browser@8.0.6':
+    resolution: {integrity: sha512-oNFPNRlu9Bw5hXvb0j+bUlOw8eE3NURoIhxGM87UmdMA+eMoPUL19OEKna0qRlELbrQ4hkZO06JIuwT5Aj6Txw==}
+    peerDependencies:
+      '@capacitor/core': '>=8.0.0'
+
   '@capacitor/cli@8.4.2':
     resolution: {integrity: sha512-hE4HmpMdr5T8eQ++kGa1BKkdG2JLEvo1y1cj1kmFK78VB9dBp538oe1EZvzwupNGOl0ZueALotzL5wcXRD9w1Q==}
     engines: {node: '>=22.0.0'}
@@ -366,6 +380,11 @@ packages:
 
   '@capacitor/core@8.4.2':
     resolution: {integrity: sha512-fQPRb3JXRaU2pnufDUvqOjhsrYxDQeFRZyaj/sHydIUxD2NxOGHKMpmKUdI+U4OOmKuGZyvRpi7TSJU+7Bjbmg==}
+
+  '@capacitor/filesystem@8.1.7':
+    resolution: {integrity: sha512-q4rSNp6Y1SarjMhBbDtbVT+HAeOQgJmBoXoA82E6dOaQ9K60yGp61nUy4UlVWm8PJmLUCcMNrzOZIOPR+ebpNg==}
+    peerDependencies:
+      '@capacitor/core': '>=8.0.0'
 
   '@capacitor/haptics@8.0.2':
     resolution: {integrity: sha512-c2hZzRR5Fk1tbTvhG1jhh2XBAf3EhnIerMIb2sl7Mt41Gxx1fhBJFDa0/BI1IbY4loVepyyuqNC9820/GZuoWQ==}
@@ -392,6 +411,11 @@ packages:
     peerDependencies:
       '@capacitor/core': '>=8.0.0'
 
+  '@capacitor/share@8.0.4':
+    resolution: {integrity: sha512-ylDnqKDdCPI/1oOVPDw9kXC513L86GpW14JIx1MZHpM8uQdNWEVL+POSd9CyySgeUuDBPDHO/8tFJVC73rKHDQ==}
+    peerDependencies:
+      '@capacitor/core': '>=8.0.0'
+
   '@capacitor/splash-screen@8.0.2':
     resolution: {integrity: sha512-0C6rYScr13WfAE9nPl4ScOQynmjFv9NT3Th+RZkD4ezYHmER6mcl1/lDYsv7jg3Rj3FOvLrlTlmNkUrr83kZzQ==}
     peerDependencies:
@@ -401,6 +425,9 @@ packages:
     resolution: {integrity: sha512-csSpfNeN49Hx9JaQBSJEIiEbOLtXg3kcc2IpScq2fu5L520h3AWEvsxoH8Srk1jxfRKepaJ4S4sqSC3foI4AgA==}
     peerDependencies:
       '@capacitor/core': '>=8.0.0'
+
+  '@capacitor/synapse@1.0.4':
+    resolution: {integrity: sha512-/C1FUo8/OkKuAT4nCIu/34ny9siNHr9qtFezu4kxm6GY1wNFxrCFWjfYx5C1tUhVGz3fxBABegupkpjXvjCHrw==}
 
   '@capacitor/toast@8.0.1':
     resolution: {integrity: sha512-0uoyftoAeFjtOMiozBo7YXEo+zcpQCAxtBONSvrljJ05SKdlb1A8OFHaV/DZfIpGt+19kzUGaEaUemLdll4wUw==}
@@ -4429,6 +4456,10 @@ snapshots:
     dependencies:
       '@capacitor/core': 8.4.2
 
+  '@capacitor/browser@8.0.6(@capacitor/core@8.4.2)':
+    dependencies:
+      '@capacitor/core': 8.4.2
+
   '@capacitor/cli@8.4.2':
     dependencies:
       '@ionic/cli-framework-output': 2.2.8
@@ -4455,6 +4486,11 @@ snapshots:
     dependencies:
       tslib: 2.8.1
 
+  '@capacitor/filesystem@8.1.7(@capacitor/core@8.4.2)':
+    dependencies:
+      '@capacitor/core': 8.4.2
+      '@capacitor/synapse': 1.0.4
+
   '@capacitor/haptics@8.0.2(@capacitor/core@8.4.2)':
     dependencies:
       '@capacitor/core': 8.4.2
@@ -4475,6 +4511,10 @@ snapshots:
     dependencies:
       '@capacitor/core': 8.4.2
 
+  '@capacitor/share@8.0.4(@capacitor/core@8.4.2)':
+    dependencies:
+      '@capacitor/core': 8.4.2
+
   '@capacitor/splash-screen@8.0.2(@capacitor/core@8.4.2)':
     dependencies:
       '@capacitor/core': 8.4.2
@@ -4482,6 +4522,8 @@ snapshots:
   '@capacitor/status-bar@8.0.3(@capacitor/core@8.4.2)':
     dependencies:
       '@capacitor/core': 8.4.2
+
+  '@capacitor/synapse@1.0.4': {}
 
   '@capacitor/toast@8.0.1(@capacitor/core@8.4.2)':
     dependencies:

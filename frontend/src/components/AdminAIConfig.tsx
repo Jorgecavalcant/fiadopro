@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Bot, Loader2, Save } from 'lucide-react';
 import './admin-ai-config.css';
+import { apiUrl } from '../services/api';
 
 interface AiConfigState {
   chat_model: string;
@@ -14,10 +15,8 @@ interface ApiErrorBody {
   error?: { code?: string; message?: string };
 }
 
-const API_URL = '/api/admin/ai-config';
-
 async function requestJson<T>(method: 'GET' | 'PUT', body?: unknown): Promise<T> {
-  const response = await fetch(API_URL, {
+  const response = await fetch(apiUrl('/admin/ai-config'), {
     method,
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },

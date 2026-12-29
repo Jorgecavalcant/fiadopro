@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
+import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
+import { Share } from '@capacitor/share';
 import { ArrowLeft, Check, Copy, ExternalLink, QrCode, ShieldAlert, X } from 'lucide-react';
 import type { Customer, Transaction, User } from '../types';
 import { getPixSettings } from '../services/pix';
@@ -114,7 +117,7 @@ export default function PixChargeFlow({
         <div className="fp-pix-qr-wrap" aria-label="QR Code Pix"><div className="fp-pix-qr" role="img" aria-label={`QR Code Pix para ${amount}`} style={{ gridTemplateColumns: `repeat(${matrix.length}, 1fr)`, padding: `${pixQrQuietZonePx(matrix.length, 144)}px` }}>{matrix.flatMap((row, y) => row.map((dark, x) => <i key={`${y}-${x}`} className={dark ? 'is-dark' : ''} />))}</div></div>
         <p className="fp-pix-receiver">Receba em <strong>{settings.receiverName}</strong> · {settings.receiverCity}</p>
         <p className="fp-pix-payload-label">Pix copia e cola</p><div className="fp-pix-code"><span tabIndex={0} aria-label="Código Pix copia e cola" onFocus={(event) => { const range = document.createRange(); range.selectNodeContents(event.currentTarget); window.getSelection()?.removeAllRanges(); window.getSelection()?.addRange(range); }}>{payload}</span><button type="button" onClick={() => void copyPayload()}><Copy size={16} />{copied ? 'Copiado' : 'Copiar'}</button></div>
-        <a className="fp-pix-whatsapp" href={whatsappUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={17} />Compartilhar pelo WhatsApp</a>
+        <a className="fp-pix-whatsapp" href={whatsappUrl} target="_blank" rel="noopener noreferrer" onClick={(event) => { if (Capacitor.isNativePlatform()) { event.preventDefault(); void Share.share({ title: 'Cobrança Pix', text: buildPixWhatsAppMessage(customer.name, payload), url: whatsappUrl, dialogTitle: 'Compartilhar cobrança Pix' }).catch(() => Browser.open({ url: whatsappUrl })); } }}><ExternalLink size={17} />Compartilhar pelo WhatsApp</a>
         <button type="button" className="fp-pix-primary" onClick={() => { setChecked(false); setConfirmStep(true); }}><Check size={18} />Já recebi</button>
         <small className="fp-pix-txid"><QrCode size={13} />Identificador {txid}</small>
       </div>}

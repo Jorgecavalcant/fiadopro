@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
 import { SponsorFullscreen, SponsorStrip } from './marketing/SponsorCreative';
 import { linkProblem } from './marketing/sponsorLink';
 import './marketing/marketing.css';
@@ -110,7 +111,7 @@ function send(id: string, tipo: 'exibicao' | 'clique') {
 function nativeClick(event: MouseEvent<HTMLAnchorElement>, href: string) {
   if (!Capacitor.isNativePlatform()) return;
   event.preventDefault();
-  window.open(href, '_blank', 'noopener,noreferrer');
+  void Browser.open({ url: href });
 }
 
 function useSeen(id: string, node: HTMLElement | null) {

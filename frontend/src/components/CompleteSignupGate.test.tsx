@@ -122,7 +122,7 @@ describe('CompleteSignupGate', () => {
     });
 
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/users/me',
+      'https://www.fiadopro.com.br/api/users/me',
       expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ phone: '11923456789' }) }),
     );
     expect(onSaved).toHaveBeenCalledWith('11923456789');

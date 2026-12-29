@@ -1,4 +1,7 @@
 import { useMemo, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Filesystem, Directory } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -131,6 +134,12 @@ export function StatementView({
 <body><div class="brand">FIADO PRO</div><h1>Extrato geral</h1><p>Período: ${esc(periodLabel)}. Totais de todo o período; busca e tipo filtram apenas a lista.</p><div class="sum">${summary}</div>
 <table><thead><tr><th>Data</th><th>Cliente</th><th>Descrição</th><th>Valor</th></tr></thead><tbody>${body}</tbody></table><p>Gerado em ${esc(formatBrDateTime(Date.now()))}</p>
 <script>window.onload=function(){window.print();}</script></body></html>`;
+    if (Capacitor.isNativePlatform()) {
+      void Filesystem.writeFile({ path: `extrato-fiado-pro-${Date.now()}.html`, data: html, directory: Directory.Cache }).then(async ({ uri }) => {
+        await Share.share({ title: 'Extrato Fiado Pro', text: `Extrato de ${periodLabel}`, url: uri, dialogTitle: 'Compartilhar extrato' });
+      }).catch(() => setPrintNotice('Não foi possível preparar o extrato neste aparelho. Tente novamente ou abra o Fiado Pro no navegador.'));
+      return;
+    }
     const win = window.open('', '_blank');
     if (!win) {
       setPrintNotice('Permita pop-ups para abrir a impressão do extrato.');

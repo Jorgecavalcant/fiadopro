@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
 import { Wallet, MessageCircle, RefreshCw, ChevronRight } from 'lucide-react';
 import { Counterpart, fetchCounterparts } from '../services/syncService';
 import { normalizeWhatsAppPhone } from '../utils/credit';
@@ -130,6 +132,7 @@ export default function MinhasDividas({ formatCurrency }: MinhasDividasProps) {
                     href={`https://wa.me/${whatsApp}`}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={(event) => { if (Capacitor.isNativePlatform()) { event.preventDefault(); void Browser.open({ url: `https://wa.me/${whatsApp}` }); } }}
                   >
                     <MessageCircle size={16} strokeWidth={1.5} aria-hidden="true" /> WhatsApp
                   </a>

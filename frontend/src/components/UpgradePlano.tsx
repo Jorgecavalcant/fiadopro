@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Check, Crown, ExternalLink, Loader2, RefreshCw } from 'lucide-react';
 import { canShowCheckout } from '../utils/androidStore';
+import { Browser } from '@capacitor/browser';
 import './Subscriptions.css';
 
 const API_URL = import.meta.env.VITE_API_URL || 'https://www.fiadopro.com.br/api';
@@ -78,7 +79,8 @@ const UpgradePlano: React.FC<{ notice?: string | null }> = ({ notice }) => {
       const payload = await response.json();
       if (!response.ok || !payload.success || typeof payload.url !== 'string')
         throw new Error(payload.error?.message || 'Não foi possível abrir a cobrança.');
-      window.location.assign(payload.url);
+      if (checkout) await Browser.open({ url: payload.url });
+      else window.location.assign(payload.url);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível abrir a cobrança.');
     } finally {

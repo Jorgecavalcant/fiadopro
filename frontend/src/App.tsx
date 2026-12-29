@@ -1,5 +1,8 @@
 import { emptyRegistration, registrationErrors, focusRegistrationError } from './components/RegistrationFields';
 import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, useReducer } from 'react';
+import { Browser } from '@capacitor/browser';
+import { Filesystem, Directory } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import LandingPage from './pages/LandingPage';
 import { AuthField, AuthLayout } from './components/AuthLayout';
@@ -1331,6 +1334,10 @@ const EventDetailView = ({
   };
 
   const handlePrintEvent = () => {
+    if (Capacitor.isNativePlatform()) {
+      showToast('A impressão de eventos não está disponível no aplicativo. Abra o Fiado Pro no navegador para imprimir.');
+      return;
+    }
     // Sem noopener/noreferrer: é uma janela de impressão própria (gerada por nós, não
     // um link externo) — com noopener o navegador sempre retorna null de window.open,
     // então a função saía em silêncio sem imprimir nem avisar (bug corrigido aqui).
@@ -2655,6 +2662,12 @@ const CustomerDetailView = ({
 <p style="margin-top:24px;font-size:11px;color:#94a3b8;text-align:center">Gerado em ${formatBrDateTime(new Date())} via FiadoPro</p>
 <script>window.onload = function(){ window.print(); }</script>
 </body></html>`;
+    if (Capacitor.isNativePlatform()) {
+      void Filesystem.writeFile({ path: `extrato-${Date.now()}.html`, data: html, directory: Directory.Cache }).then(async ({ uri }) => {
+        await Share.share({ title: `Extrato de ${selectedCustomer.name}`, url: uri, dialogTitle: 'Compartilhar extrato' });
+      }).catch(() => showToast('Não foi possível preparar o extrato neste aparelho. Tente novamente ou abra o Fiado Pro no navegador.'));
+      return;
+    }
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const win = window.open(url, '_blank');
@@ -4214,7 +4227,9 @@ const App: React.FC = () => {
       formatCurrency,
     });
 
-    window.open(buildWhatsAppUrl(selected.phone, text), '_blank');
+    const whatsappUrl = buildWhatsAppUrl(selected.phone, text);
+    if (Capacitor.isNativePlatform()) void Share.share({ title: `Cobrança para ${selected.name}`, text, url: whatsappUrl, dialogTitle: 'Compartilhar cobrança' }).catch(() => Browser.open({ url: whatsappUrl }));
+    else window.open(whatsappUrl, '_blank');
   };
 
   const handleGetAdvice = async () => {
@@ -4622,17 +4637,17 @@ const App: React.FC = () => {
       }
       if (data?.error?.code === 'LEGAL_HOLD') {
         setRecoverAccount(null);
-        setLoginError(data.error.message);
+        setLoginError('Não foi possível entrar com o Google. Entre em contato com o suporte para continuar.');
         return;
       }
-      if (!res.ok || !data.success)
-        throw new Error(data.error?.message || data.message || 'Falha no login com Google');
+      if (!res.ok || !data.success) throw new Error('Falha no login com Google');
       setRecoverAccount(null);
       skipFullscreenThisSession();
       applySessionUser(mapAuthUser(data.user));
       setActiveView(AppView.DASHBOARD);
-    } catch (err: any) {
-      setLoginError(err.message || 'Erro ao entrar com Google. Tente novamente.');
+    } catch (error) {
+      console.error('Falha ao concluir o login com Google:', error);
+      setLoginError('Não foi possível entrar com o Google. Tente novamente ou entre com e-mail e senha.');
     }
   };
 
@@ -4640,13 +4655,19 @@ const App: React.FC = () => {
     setLoginError('');
     try {
       const SocialLogin = await initializeNativeGoogleLogin();
-      const response = await SocialLogin.login({ provider: 'google', options: { scopes: ['email', 'profile'] } });
+      const response = await SocialLogin.login({
+        provider: 'google',
+        options: { style: 'standard', filterByAuthorizedAccounts: false, autoSelectEnabled: false },
+      });
       const idToken = response.result.responseType === 'online' ? response.result.idToken : null;
-      if (!idToken) throw new Error('O Google não retornou um token de identificação. Tente novamente.');
+      if (!idToken) throw new Error('O Google não retornou um token de identificação.');
       await handleGoogleCallback(idToken);
     } catch (error) {
       const err = error as { code?: string; message?: string };
-      if (err.code !== 'USER_CANCELLED') setLoginError(err.message || 'Erro ao entrar com Google. Tente novamente.');
+      if (err.code !== 'USER_CANCELLED') {
+        console.error('Falha no login nativo com Google:', error);
+        setLoginError('Não foi possível entrar com o Google. Tente novamente ou entre com e-mail e senha.');
+      }
     }
   };
 

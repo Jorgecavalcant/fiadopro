@@ -57,7 +57,7 @@ describe('aiService', () => {
       expect(result).toBe('Risco baixo.');
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       const [url, init] = fetchSpy.mock.calls[0];
-      expect(url).toBe('/api/ai/analyze-customer');
+      expect(url).toBe('https://www.fiadopro.com.br/api/ai/analyze-customer');
       expect(init.credentials).toBe('include');
 
       const body = JSON.parse(init.body as string);
@@ -121,7 +121,7 @@ describe('aiService', () => {
 
       expect(items).toEqual([{ name: 'Picanha', price: 45.9 }]);
       const [url, init] = fetchSpy.mock.calls[0];
-      expect(url).toBe('/api/ai/read-document');
+      expect(url).toBe('https://www.fiadopro.com.br/api/ai/read-document');
       const body = JSON.parse(init.body as string);
       expect(body.image.data).toBe('AAAA');
       expect(body.image.mimeType).toBe('image/jpeg');
