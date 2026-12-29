@@ -444,6 +444,13 @@ body:has(.fp-app-frame) { background: var(--fp-canvas); }
   font-family: var(--fp-roboto);
 }
 .fp-tabbar { height: calc(var(--fp-tabbar-height) + env(safe-area-inset-bottom)); }
+@media (max-height: 520px) and (orientation: landscape) {
+  .fp-scroll { padding-bottom: calc(var(--fp-tabbar-height) + env(safe-area-inset-bottom) + 32px); scroll-padding-bottom: calc(var(--fp-tabbar-height) + env(safe-area-inset-bottom) + 40px); }
+  .fp-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; }
+  .fp-shortcuts .fp-quick { min-height: 44px; grid-template-columns: 36px minmax(0, 1fr); align-items: center; text-align: left; }
+  .fp-shortcuts .fp-quick-pill { width: 36px; height: 36px; }
+  .fp-shortcuts .fp-quick-label { font-size: 14px; text-align: left; }
+}
 .fp-tabbar--with-add {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }

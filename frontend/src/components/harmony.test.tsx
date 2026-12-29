@@ -57,16 +57,7 @@ describe('pergunta à IA', () => {
     vi.stubGlobal('fetch', fetchMock);
     const onUpgrade = vi.fn();
     render(<AiAsk isPro={false} canUpgrade onUpgrade={onUpgrade} />);
-    const input = document.querySelector('input') as HTMLInputElement;
-    const form = document.querySelector('form') as HTMLFormElement;
-    act(() => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-      setter?.call(input, 'Quem mais atrasa?');
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    act(() => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    });
+    expect(document.querySelector('input')).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain('A IA é do plano Pro');
     act(() => {
@@ -76,21 +67,13 @@ describe('pergunta à IA', () => {
     vi.unstubAllGlobals();
   });
 
-  it('no Pro mostra Em breve e também não chama serviço', () => {
+  it('no Pro informa que o recurso está indisponível e também não chama serviço', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     render(<AiAsk isPro canUpgrade={false} onUpgrade={() => undefined} />);
-    const input = document.querySelector('input') as HTMLInputElement;
-    act(() => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-      setter?.call(input, 'Quem mais atrasa?');
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    act(() => {
-      (document.querySelector('form') as HTMLFormElement).requestSubmit();
-    });
+    expect(document.querySelector('input')).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(document.body.textContent).toContain('Em breve');
+    expect(document.body.textContent).toContain('indisponíveis no momento');
     vi.unstubAllGlobals();
   });
 });

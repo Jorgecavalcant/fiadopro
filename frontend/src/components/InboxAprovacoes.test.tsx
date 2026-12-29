@@ -21,7 +21,7 @@ vi.mock('../services/syncService', () => ({
 const { toastMock } = vi.hoisted(() => ({ toastMock: vi.fn() }));
 vi.mock('../utils/toast', () => ({ showToast: toastMock }));
 
-import InboxAprovacoes from './InboxAprovacoes';
+import InboxAprovacoes, { reminderDate, reminderTypeLabel } from './InboxAprovacoes';
 
 let root: Root | undefined;
 afterEach(() => {
@@ -184,4 +184,9 @@ describe('Lembretes', () => {
       'Cliente sem conta ainda não tem conta no Fiado Pro. Este lançamento vale só para você.',
     );
   });
+});
+it('localiza os tipos e as datas dos lembretes em inglês', () => {
+  expect(reminderTypeLabel('PAYMENT', 'en')).toBe('Payment');
+  expect(reminderDate('2026-12-29T12:00:00Z', 'en')).toBe('12/29/2026');
+  expect(reminderDate('2026-12-29T12:00:00Z', 'pt-BR')).toBe('29/12/2026');
 });

@@ -1,7 +1,6 @@
 import { emptyRegistration, registrationErrors, focusRegistrationError } from './components/RegistrationFields';
 import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, useReducer } from 'react';
 import { Browser } from '@capacitor/browser';
-import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import LandingPage from './pages/LandingPage';
@@ -79,6 +78,7 @@ import UpgradePlano from './components/UpgradePlano';
 import { MinhaConta } from './components/MinhaConta';
 import PixChargeFlow from './components/PixChargeFlow';
 import { remainingDebtCents } from './utils/pixCharge';
+import { exportPdf } from './utils/pdfExport';
 import { countUnreadNotifications } from './utils/notificationCount';
 import { queueManualPixPayment } from './services/manualPixPayment';
 import { StatementView } from './components/StatementView';
@@ -1334,15 +1334,11 @@ const EventDetailView = ({
   };
 
   const handlePrintEvent = () => {
-    if (Capacitor.isNativePlatform()) {
-      showToast('A impressão de eventos não está disponível no aplicativo. Abra o Fiado Pro no navegador para imprimir.');
-      return;
-    }
     // Sem noopener/noreferrer: é uma janela de impressão própria (gerada por nós, não
     // um link externo) — com noopener o navegador sempre retorna null de window.open,
     // então a função saía em silêncio sem imprimir nem avisar (bug corrigido aqui).
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) {
+    const printWindow = Capacitor.isNativePlatform() ? null : window.open('', '_blank');
+    if (!Capacitor.isNativePlatform() && !printWindow) {
       showToast('Permita pop-ups para abrir a impressão do evento.');
       return;
     }
@@ -1367,6 +1363,15 @@ const EventDetailView = ({
 
     const statusColor = event.isCompleted ? '#10b981' : '#f59e0b';
     const content = `<html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(event.name)}</title><style>@page{margin:16mm}*{box-sizing:border-box}body{font-family:"IBM Plex Sans",sans-serif;padding:24px;color:#141820}.brand{color:${getComputedStyle(document.documentElement).getPropertyValue('--fp-brand').trim() || '#094d38'};font-weight:700;letter-spacing:.04em}table{width:100%;border-collapse:collapse;margin-bottom:24px}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}th,td{padding:8px;border-bottom:1px solid #d8d9d4;text-align:left;font-size:12px}th{color:#4b5563}.status{font-weight:bold;color:${statusColor}}@media print{body{padding:0}}</style></head><body><div class="brand">FIADO PRO</div><h1>${esc(event.name)} <span class="status">${event.isCompleted ? 'Quitado' : 'Pendente'}</span></h1><p>Data: ${esc(formatBrDate(event.date))} | Total: ${formatCurrency(totalBill)}</p><h3>Itens consumidos</h3><table><thead><tr><th>Item</th><th style="text-align:right">Qtd</th><th style="text-align:right">Valor unitário</th><th style="text-align:right">Total</th></tr></thead><tbody>${itemsList}</tbody></table><h3>Divisão por cliente</h3><table><thead><tr><th>Nome</th><th>Itens</th><th style="text-align:right">Parte</th></tr></thead><tbody>${participantsList}</tbody></table><script>window.onload = () => window.print();</script></body></html>`;
+    if (Capacitor.isNativePlatform()) {
+      void exportPdf(event.name, [
+        { lines: [`Situação: ${event.isCompleted ? 'Quitado' : 'Pendente'}`, `Data: ${formatBrDate(event.date)}`, `Total: ${formatCurrency(totalBill)}`] },
+        { heading: 'Itens consumidos', table: { headers: ['Item', 'Qtd.', 'Unitário', 'Total'], rows: event.items.map((item: any) => [item.name, String(getItemQuantity(item)), formatCurrency(getItemUnitPrice(item)), formatCurrency(item.price)]) } },
+        { heading: 'Divisão por cliente', table: { headers: ['Nome', 'Itens', 'Parte'], rows: event.participants.map((participant: any) => [participant.name, event.items.filter((item: any) => participant.itemIds.includes(item.id)).map((item: any) => item.name).join(', '), formatCurrency(shares[participant.id] || 0)]) } },
+      ]).catch(() => showToast('Não foi possível preparar ou compartilhar o PDF neste aparelho.'));
+      return;
+    }
+    if (!printWindow) return;
     printWindow.document.write(content);
     printWindow.document.close();
   };
@@ -2663,9 +2668,10 @@ const CustomerDetailView = ({
 <script>window.onload = function(){ window.print(); }</script>
 </body></html>`;
     if (Capacitor.isNativePlatform()) {
-      void Filesystem.writeFile({ path: `extrato-${Date.now()}.html`, data: html, directory: Directory.Cache }).then(async ({ uri }) => {
-        await Share.share({ title: `Extrato de ${selectedCustomer.name}`, url: uri, dialogTitle: 'Compartilhar extrato' });
-      }).catch(() => showToast('Não foi possível preparar o extrato neste aparelho. Tente novamente ou abra o Fiado Pro no navegador.'));
+      void exportPdf(`Extrato de ${selectedCustomer.name}`, [{
+        lines: [`Telefone: ${selectedCustomer.phone || '—'}`, `Saldo atual: ${formatCurrency(Math.abs(selectedCustomer.rawBalance))}`, balanceSummary.text, filterInfo.replace(/<[^>]*>/g, '')],
+        table: { headers: ['Data', 'Descrição', 'Tipo', 'Valor'], rows: filteredTransactions.map((tx) => [formatBrDateTime(tx.timestamp), tx.description || 'Lançamento', tx.type, formatCurrency(tx.amount)]) },
+      }]).catch(() => showToast('Não foi possível preparar ou compartilhar o PDF neste aparelho.'));
       return;
     }
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
