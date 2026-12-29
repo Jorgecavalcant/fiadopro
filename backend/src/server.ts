@@ -1,5 +1,6 @@
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
@@ -38,10 +39,17 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const app = express();
+// Segurança: não anuncia o framework e envia os cabeçalhos padrão do helmet.
+app.disable('x-powered-by');
 configureTrustedProxy(app);
 const PORT = process.env.PORT || 4000;
 
 // ===== MIDDLEWARE =====
+
+// Cabeçalhos de segurança (HSTS, nosniff, frame, referrer, CSP). A API atende
+// o site e o app (origem https://localhost no Capacitor), por isso os recursos
+// podem ser lidos por origens permitidas no CORS.
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 
 // CORS
 app.use(

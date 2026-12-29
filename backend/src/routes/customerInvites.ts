@@ -19,7 +19,7 @@ const createAccountLimiter = createLimiter(
 );
 const publicIpLimiter = createLimiter(30, 60 * 60 * 1000);
 const CreateSchema = z.object({
-  customerId: z.string().uuid(),
+  customerId: z.guid(),
   recipientType: z.enum(['email', 'phone']),
 });
 const ConsumeSchema = z.object({ idToken: z.string().min(20).max(8192), consent: z.literal(true) });

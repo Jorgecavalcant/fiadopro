@@ -114,7 +114,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
     res.status(201).json({ success: true, debt: result.rows[0] });
   } catch (err) {
     if (err instanceof z.ZodError)
-      return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+      return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
     next(err);
   }
 });
@@ -138,7 +138,7 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
     res.json({ success: true, debt: result.rows[0] });
   } catch (err) {
     if (err instanceof z.ZodError)
-      return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+      return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
     next(err);
   }
 });
@@ -201,7 +201,7 @@ router.post('/:id/payments', async (req: AuthRequest, res: Response, next: NextF
     res.status(201).json({ success: true, payment: result.payment, remaining: result.remaining });
   } catch (err) {
     if (err instanceof z.ZodError)
-      return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+      return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
     next(err);
   }
 });

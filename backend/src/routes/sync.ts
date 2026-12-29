@@ -24,7 +24,7 @@ router.use(requireAuth);
 
 const ImportCustomerSchema = z.object({
   registrationData: RegistrationDataSchema.optional(),
-  id: z.string().uuid(),
+  id: z.guid(),
   name: z.string().min(1).max(255),
   phone: z.string().max(30).default(''),
   email: z.string().email().max(255).optional().nullable(),
@@ -39,8 +39,8 @@ const ImportCustomerSchema = z.object({
 });
 
 export const ImportTransactionSchema = z.object({
-  id: z.string().uuid(),
-  customerId: z.string().uuid(),
+  id: z.guid(),
+  customerId: z.guid(),
   type: z.enum(['DEBT', 'PAYMENT', 'REFUND', 'ABATIMENTO']),
   amount: z.number().positive('Informe um valor maior que zero'),
   /** O lojista já confirmou que o valor a maior vira crédito. Não é coluna. */
@@ -61,11 +61,11 @@ export const ImportTransactionSchema = z.object({
   status: z.enum(['CONFIRMED', 'PENDING', 'REJECTED', 'CANCELLED']).optional(),
   installmentNumber: z.number().int().positive().optional().nullable(),
   totalInstallments: z.number().int().positive().optional().nullable(),
-  installmentGroupId: z.string().uuid().optional().nullable(),
-  appliesToTransactionId: z.string().uuid().optional().nullable(),
-  selectedDebtIds: z.array(z.string().uuid()).max(500).optional(),
+  installmentGroupId: z.guid().optional().nullable(),
+  appliesToTransactionId: z.guid().optional().nullable(),
+  selectedDebtIds: z.array(z.guid()).max(500).optional(),
   interestRate: z.number().min(0).max(100).optional().nullable(),
-  eventId: z.string().uuid().optional().nullable(),
+  eventId: z.guid().optional().nullable(),
 });
 
 const ImportSchema = z.object({
@@ -354,7 +354,7 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
   } catch (err) {
     if (transactionOpen) await client.query('ROLLBACK').catch(() => undefined);
     if (err instanceof z.ZodError)
-      return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+      return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
     next(err);
   } finally { client.release(); }
 });

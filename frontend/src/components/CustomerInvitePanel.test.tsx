@@ -82,7 +82,6 @@ describe('customer invite UI', () => {
     );
     await mount(
       <MemoryRouter
-        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
         initialEntries={['/convite/fake-token-for-ui-test-123456789012345678901234']}
       >
         <InviteSignup />
@@ -127,7 +126,6 @@ describe('customer invite UI', () => {
     vi.stubGlobal('google', google);
     await mount(
       <MemoryRouter
-        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
         initialEntries={['/convite/fake-token-for-ui-test-123456789012345678901234']}
       >
         <InviteSignup />

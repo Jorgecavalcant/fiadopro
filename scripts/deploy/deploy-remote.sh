@@ -40,6 +40,7 @@ rollback() {
   log "!!! FALHA NO DEPLOY — iniciando rollback dos arquivos"
   tar xzf "$BACKUP_DIR/files-$TS.tar.gz" -C "$DEPLOY_DIR"
   (cd "$DEPLOY_DIR" && docker compose build api && docker compose up -d api) || true
+  (cd "$DEPLOY_DIR" && docker compose exec -T web nginx -s reload) || true
   log "Rollback concluído. Banco NÃO foi revertido (dump disponível: db-$TS.sql.gz)."
   exit 1
 }
@@ -84,6 +85,11 @@ done
 # -----------------------------------------------------------------
 log "Publicando frontend (dist)"
 rsync -a --delete "$RELEASE_DIR/dist/" "$DEPLOY_DIR/dist/"
+
+# O nginx.conf é montado por bind mount no container web; recarrega para aplicar
+# cabeçalhos de segurança alterados. Valida a config antes de recarregar.
+log "Recarregando nginx do web"
+(cd "$DEPLOY_DIR" && docker compose exec -T web nginx -t && docker compose exec -T web nginx -s reload)
 
 # -----------------------------------------------------------------
 # 5. BACKEND — rebuild + restart

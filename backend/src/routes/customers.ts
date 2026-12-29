@@ -24,7 +24,7 @@ const NoteSchema = z.object({
 });
 
 export const CustomerSchema = z.object({
-  id: z.string().uuid().optional(),
+  id: z.guid().optional(),
   name: z.string().trim().min(1, 'Informe o nome').max(255),
   phone: z.string().max(30).optional().nullable(),
   email: z.string().email().max(255).optional().nullable(),
@@ -43,11 +43,11 @@ const requiresRegistrationData = (req: AuthRequest) => req.headers?.['x-registra
 const normalizeCustomerName = (name: string) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
 
 const SplitCommitSchema = z.object({
-  eventId: z.string().uuid(),
+  eventId: z.guid(),
   event: EventSchema,
-  customers: z.array(z.object({ id: z.string().uuid(), name: z.string().min(1).max(255) }).strict()).max(500),
-  creates: z.array(z.object({ id: z.string().uuid(), customerName: z.string().min(1).max(255), amount: z.number().finite().positive(), description: z.string().max(2000), dueDate: z.number().finite().nullable() }).strict()).max(500),
-  updates: z.array(z.object({ id: z.string().uuid(), amount: z.number().finite().positive(), description: z.string().max(2000), dueDate: z.number().finite().nullable() }).strict()).max(500),
+  customers: z.array(z.object({ id: z.guid(), name: z.string().min(1).max(255) }).strict()).max(500),
+  creates: z.array(z.object({ id: z.guid(), customerName: z.string().min(1).max(255), amount: z.number().finite().positive(), description: z.string().max(2000), dueDate: z.number().finite().nullable() }).strict()).max(500),
+  updates: z.array(z.object({ id: z.guid(), amount: z.number().finite().positive(), description: z.string().max(2000), dueDate: z.number().finite().nullable() }).strict()).max(500),
 }).strict();
 
 const counterpartClosedExpr = (userParam: '$1' | '$2', prefix = 'customers') => `CASE
@@ -222,7 +222,7 @@ router.post('/split-participants', async (req: AuthRequest, res: Response, next:
   const plan = await getUserPlan(req.user!.sub);
   const client = await getClient();
   try {
-    const { names, eventId } = z.object({ names: z.array(z.string().trim().min(1).max(255)).max(500), eventId: z.string().uuid() }).strict().parse(req.body);
+    const { names, eventId } = z.object({ names: z.array(z.string().trim().min(1).max(255)).max(500), eventId: z.guid() }).strict().parse(req.body);
     const ownerId = req.user!.sub;
     const max = maxFor(plan, 'participants');
     await client.query('BEGIN');
@@ -262,7 +262,7 @@ router.post('/split-participants', async (req: AuthRequest, res: Response, next:
     res.json({ success: true, customers: resolved.map(({ name, customer }) => ({ name, customer })) });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => undefined);
-    if (err instanceof z.ZodError) return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+    if (err instanceof z.ZodError) return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
     next(err);
   } finally { client.release(); }
 });
@@ -313,7 +313,7 @@ router.post('/confirm-split', async (req: AuthRequest, res: Response, next: Next
     res.json({ success: true });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => undefined);
-    if (err instanceof z.ZodError) return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+    if (err instanceof z.ZodError) return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
     next(err);
   } finally { client.release(); }
 });
@@ -396,7 +396,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
     });
   } catch (err) {
     if (err instanceof z.ZodError)
-      return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+      return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
     const uniqueError = await uniqueViolationError(
       err,
       req.user!.sub,
@@ -412,7 +412,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
 // GET /api/customers/:id — owners and the linked counterpart may read the relationship.
 router.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    if (!z.string().uuid().safeParse(req.params.id).success)
+    if (!z.guid().safeParse(req.params.id).success)
       return next(new ApiError(400, 'Identificador de cliente inválido', 'VALIDATION_ERROR'));
     const result = await query(
       `SELECT id, owner_user_id, linked_user_id, is_active, name, phone, email, pix_key,
@@ -494,7 +494,7 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
     res.json({ success: true, customer, ...(link_notice ? { link_notice } : {}) });
   } catch (err) {
     if (err instanceof z.ZodError)
-      return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+      return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
     const uniqueError = await uniqueViolationError(
       err,
       req.user!.sub,
@@ -532,7 +532,7 @@ router.post('/:id/status', async (req: AuthRequest, res: Response, next: NextFun
     res.json({ success: true, customer: result.rows[0] });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => undefined);
-    if (err instanceof z.ZodError) return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+    if (err instanceof z.ZodError) return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
     next(err);
   } finally { client.release(); }
 });

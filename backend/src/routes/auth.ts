@@ -25,7 +25,7 @@ const RegisterSchema = z.object({
   phone: z.string().min(1).refine((v) => isValidBrPhone(v), { message: 'Informe um telefone brasileiro válido com DDD (10 ou 11 dígitos).' }),
   email: z.string().email(),
   password: z.string().min(8).regex(/[A-Z]/, 'Precisa de pelo menos 1 letra maiuscula').regex(/[0-9]/, 'Precisa de pelo menos 1 numero'),
-  consent: z.literal(true, { errorMap: () => ({ message: 'Voce precisa aceitar a Politica de Privacidade e os Termos de Uso para se cadastrar' }) }),
+  consent: z.literal(true, { error: 'Voce precisa aceitar a Politica de Privacidade e os Termos de Uso para se cadastrar' }),
   reactivate: z.boolean().optional(),
 });
 
@@ -233,7 +233,7 @@ router.post('/register', async (req: Request, res: Response, next: NextFunction)
     });
   } catch (err) {
     if (err instanceof z.ZodError)
-      return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+      return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
     next(err);
   }
 });
@@ -292,7 +292,7 @@ router.post('/login', async (req: Request, res: Response, next: NextFunction) =>
     });
   } catch (err) {
     if (err instanceof z.ZodError)
-      return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+      return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
     next(err);
   }
 });

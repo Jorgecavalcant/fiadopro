@@ -31,8 +31,8 @@ export const CREDIT_CONFIRM_MESSAGE =
   'Esse pagamento é maior que a dívida e vira crédito. Confirme para continuar.';
 
 export const TransactionSchema = z.object({
-  id: z.string().uuid().optional(),
-  customer_id: z.string().uuid(),
+  id: z.guid().optional(),
+  customer_id: z.guid(),
   type: z.enum(['DEBT', 'PAYMENT', 'REFUND', 'ABATIMENTO']),
   amount: z.number().positive('Informe um valor maior que zero'),
   /** O lojista confirmou que o valor a maior vira crédito. Não é coluna. */
@@ -49,13 +49,13 @@ export const TransactionSchema = z.object({
   attachment: AttachmentSchema.optional().nullable(),
   installment_number: z.number().int().positive().optional().nullable(),
   total_installments: z.number().int().positive().optional().nullable(),
-  installment_group_id: z.string().uuid().optional().nullable(),
+  installment_group_id: z.guid().optional().nullable(),
   interest_rate: z.number().min(0).max(100).optional().nullable(),
-  event_id: z.string().uuid().optional().nullable(),
+  event_id: z.guid().optional().nullable(),
   // Referência opcional a um lançamento específico (ex.: pagamento contra
   // uma dívida pontual). Ausente = pagamento avulso contra o saldo total.
-  applies_to_transaction_id: z.string().uuid().optional().nullable(),
-  selected_debt_ids: z.array(z.string().uuid()).max(500).optional(),
+  applies_to_transaction_id: z.guid().optional().nullable(),
+  selected_debt_ids: z.array(z.guid()).max(500).optional(),
 });
 
 const toDate = (v: number | string | null | undefined): Date | null => {
@@ -89,7 +89,7 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
     }
     if (req.query.cursor_time !== undefined || req.query.cursor_id !== undefined) {
       const cursorTime = z.string().datetime({ offset: true }).safeParse(req.query.cursor_time);
-      const cursorId = z.string().uuid().safeParse(req.query.cursor_id);
+      const cursorId = z.guid().safeParse(req.query.cursor_id);
       if (!cursorTime.success || !cursorId.success) return next(new ApiError(400, 'Cursor de lançamentos inválido.', 'VALIDATION_ERROR'));
       params.push(cursorTime.data, cursorId.data);
       where += ` AND (t.occurred_at, t.id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`;
@@ -434,7 +434,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
     if (transactionOpen && client) await Promise.resolve(client.query('ROLLBACK')).catch(() => undefined);
     transactionOpen = false;
     if (err instanceof z.ZodError)
-      return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+      return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
     next(err);
   } finally {
     if (transactionOpen && client) await Promise.resolve(client.query('ROLLBACK')).catch(() => undefined);
@@ -571,7 +571,7 @@ router.patch('/:id', async (req: AuthRequest, res: Response, next: NextFunction)
     if (transactionOpen && client) await Promise.resolve(client.query('ROLLBACK')).catch(() => undefined);
     transactionOpen = false;
     if (err instanceof z.ZodError)
-      return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+      return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
     next(err);
   } finally {
     if (transactionOpen && client) await Promise.resolve(client.query('ROLLBACK')).catch(() => undefined);
@@ -621,7 +621,7 @@ function decision(action: 'APPROVED' | 'REJECTED', newStatus: 'CONFIRMED' | 'REJ
       res.json({ success: true, status: newStatus });
     } catch (err) {
       if (err instanceof z.ZodError)
-        return next(new ApiError(400, err.errors[0].message, 'VALIDATION_ERROR'));
+        return next(new ApiError(400, err.issues[0].message, 'VALIDATION_ERROR'));
       next(err);
     }
   };
