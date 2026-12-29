@@ -67,8 +67,6 @@ import { CustomerRegistrationFields } from './components/CustomerRegistrationFie
 import { RegistrationBack, RegistrationDock, RegistrationHeading } from './components/ui/RegistrationLayout';
 import { requestAccountDeletion, requestImmediateAccountDeletion } from './utils/deleteAccountFlow';
 import {
-  getFinancialAdvice,
-  getGeneralBusinessAdvice,
   extractItemsFromInvoice,
 } from './services/aiService';
 import { translations, Translation } from './translations';
@@ -398,8 +396,6 @@ const DashboardView = ({
   onReceive,
   onNewCustomer,
   onOpenCustomer,
-  onUpgrade,
-  canUpgrade,
   language,
 }: any) => {
   const month = sumConfirmed(transactions || [], periodRange('month', Date.now()));
@@ -431,8 +427,6 @@ const DashboardView = ({
       isPro={isPro}
       adPlan={adPlan}
       flowOpen={flowOpen}
-      canUpgrade={canUpgrade}
-      onUpgrade={onUpgrade}
       attention={attentionItems(customersWithBalance || [], transactions || [])}
       monthLabel={label}
       launched={month.debt}
@@ -2486,11 +2480,6 @@ const CustomerDetailView = ({
   setActiveView,
   setTransactionType,
   setIsTransactionModalOpen,
-  handleGetAdvice,
-  isAILoading,
-  aiAdvice,
-  isPro,
-  setIsUpgradeModalOpen,
   handleShareWhatsApp,
   deleteCustomer,
   setIsEditCustomerModalOpen,
@@ -2998,40 +2987,11 @@ const CustomerDetailView = ({
           <div className="space-y-8">
             {!selectedCustomer.isCounterpart && <div className="fp-card" style={{ padding: 16 }}>
               <h3>
-                <Sparkles size={16} strokeWidth={1.5} /> {t.aiAnalysis}
+                <Sparkles size={16} strokeWidth={1.5} /> {t.aiAnalysis} · Em breve
               </h3>
               <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--fp-muted)' }}>
-                {t.proFeatureTitle}
+                Estamos melhorando este recurso. Ele estará disponível em breve.
               </p>
-              {!isPro && canShowCheckout() && (
-                <button
-                  type="button"
-                  onClick={setIsUpgradeModalOpen}
-                  className="fp-btn fp-btn-secondary"
-                >
-                  Conhecer o Pro
-                </button>
-              )}
-              {isPro && (
-                <button
-                  type="button"
-                  onClick={handleGetAdvice}
-                  disabled={isAILoading}
-                  className="fp-btn fp-btn-secondary"
-                >
-                  {isAILoading ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Sparkles size={16} strokeWidth={1.5} />
-                  )}
-                  {t.aiAnalysis}
-                </button>
-              )}
-              {aiAdvice && (
-                <p style={{ marginTop: 12, fontSize: 13, whiteSpace: 'pre-wrap', color: 'var(--fp-text)' }}>
-                  {aiAdvice}
-                </p>
-              )}
             </div>}
 
             <div className="fp-card" style={{ padding: 16 }}>
@@ -3522,10 +3482,7 @@ const App: React.FC = () => {
   const [isNotesModalOpen, setIsNotesModalOpen] = useState(false);
   const [noteFilterDate, setNoteFilterDate] = useState('');
   const [transactionType, setTransactionType] = useState<TransactionType>('DEBT');
-  const [isAILoading, setIsAILoading] = useState(false);
   const [attachmentToView, setAttachmentToView] = useState<AttachmentFile | null>(null);
-  const [aiAdvice, setAIAdvice] = useState<string | null>(null);
-  const [aiAdviceError, setAIAdviceError] = useState<string | null>(null);
   const [editTransactionData, setEditTransactionData] = useState<Transaction | null>(null);
   const [installmentPreFill, setInstallmentPreFill] = useState<{
     amount: number;
@@ -3856,7 +3813,6 @@ const App: React.FC = () => {
   const navigateToCustomer = (id: string) => {
     setSelectedCustomerId(id);
     setActiveView(AppView.CUSTOMER_DETAIL);
-    setAIAdvice(null);
   };
 
   const navigateToTransaction = (id: string) => {
@@ -4238,21 +4194,6 @@ const App: React.FC = () => {
     else window.open(whatsappUrl, '_blank');
   };
 
-  const handleGetAdvice = async () => {
-    const selected = customersWithBalance.find((c) => c.id === selectedCustomerId);
-    if (!selected) return;
-    setIsAILoading(true);
-    setAIAdvice(null);
-    try {
-      const advice = await getFinancialAdvice(selected, transactions, language);
-      setAIAdvice(advice || null);
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Não foi possível consultar a IA. Tente novamente.');
-    } finally {
-      setIsAILoading(false);
-    }
-  };
-
   const addAuditEntry = (
     action: AuditEntry['action'],
     entity: AuditEntry['entity'],
@@ -4444,13 +4385,15 @@ const App: React.FC = () => {
           const amountCents = Math.round(amount * 100);
           const selectedCents = openRelatedDebts.filter(({ tx }) => selectedDebtIds.includes(tx.id)).reduce((sum, item) => sum + item.cents, 0);
           const selectedSurplus = selectedDebtIds.length ? Math.max(0, amountCents - selectedCents) : 0;
-          if (owedCents - amountCents < 0 || selectedSurplus > 0) {
+          if (selectedDebtIds.length && selectedSurplus > 0) {
+            setAmountError(`O pagamento excede em ${formatCurrency(selectedSurplus / 100)} o saldo aberto dos fiados selecionados. Ajuste o valor ou selecione outros fiados.`);
+            return;
+          }
+          if (owedCents - amountCents < 0) {
             const extra = (selectedSurplus > 0 ? selectedSurplus : amountCents - owedCents) / 100;
             const owed = selectedSurplus > 0 ? selectedCents / 100 : owedCents / 100;
             const confirmed = await confirmDialog(
-              selectedSurplus > 0
-                ? `Os lançamentos selecionados somam ${formatCurrency(owed)}. Os ${formatCurrency(extra)} restantes serão crédito não vinculado e reduzirão o saldo total de ${customer.name}. Confirmar?`
-                : `${customer.name} devia ${formatCurrency(owed)}. Os ${formatCurrency(extra)} a mais vão ficar como crédito dele (você vai dever a ele). Confirmar?`,
+              `${customer.name} devia ${formatCurrency(owed)}. Os ${formatCurrency(extra)} a mais vão ficar como crédito dele (você vai dever a ele). Confirmar?`,
               'Confirmar crédito',
             );
             if (!confirmed) return;
@@ -5246,10 +5189,6 @@ const App: React.FC = () => {
               onNewCustomer={() => setIsCustomerModalOpen(true)}
               transactions={merchantTransactions}
               onOpenCustomer={navigateToCustomer}
-              canUpgrade={canShowCheckout()}
-              onUpgrade={() => {
-                if (canShowCheckout()) setActiveView(AppView.SUBSCRIPTIONS);
-              }}
               language={language}
             />
           )}
@@ -5279,17 +5218,7 @@ const App: React.FC = () => {
                 if (v) setInstallmentInterestRate(user?.defaultInterestRate ?? 2.5);
                 setIsTransactionModalOpen(v);
               }}
-              handleGetAdvice={handleGetAdvice}
-              isAILoading={isAILoading}
-              aiAdvice={aiAdvice}
               setAttachmentToView={setAttachmentToView}
-              isPro={isPro}
-              setIsUpgradeModalOpen={() => {
-                if (canShowCheckout()) {
-                  setPlanLimitReason(null);
-                  setActiveView(AppView.SUBSCRIPTIONS);
-                }
-              }}
               handleShareWhatsApp={handleShareWhatsApp}
               deleteCustomer={(id: string) => {
                 setCustomers((prev) => prev.filter((c) => c.id !== id));
@@ -5482,48 +5411,9 @@ const App: React.FC = () => {
           {activeView === AppView.INSIGHTS && (
             <section className="fp-balance-list">
               <header>
-                <h1 className="fp-view-title">{t.insights}</h1>
-                <p className="fp-view-lead">Veja sinais do seu movimento e ideias para organizar as cobranças.</p>
+                <h1 className="fp-view-title">{t.insights} · Em breve</h1>
+                <p className="fp-view-lead">Estamos melhorando este recurso. Ele estará disponível em breve.</p>
               </header>
-              <div className="fp-balance-summary fp-insight-panel">
-                <h2 className="fp-view-section-title"><Sparkles size={22} strokeWidth={1.5} aria-hidden="true" /> Análise do movimento</h2>
-                <p className="fp-view-lead">{t.aiBusinessDescription}</p>
-                <p className="fp-view-lead" role="note">A análise usa IA e segue os limites do seu plano. Não há cobrança adicional iniciada por esta tela.</p>
-                <button
-                  onClick={async () => {
-                    setIsAILoading(true);
-                    setAIAdvice(null);
-                    setAIAdviceError(null);
-                    try {
-                      const adv = await getGeneralBusinessAdvice(
-                        stats.totalReceivable,
-                        stats.activeDebtors,
-                        language,
-                      );
-                      setAIAdvice(adv);
-                    } catch (error) {
-                      setAIAdviceError(error instanceof Error ? error.message : 'A análise está indisponível ou atingiu um limite. Tente novamente mais tarde.');
-                    } finally {
-                      setIsAILoading(false);
-                    }
-                  }}
-                  disabled={isAILoading}
-                  className="fp-btn fp-btn-primary fp-btn-block"
-                >
-                  {isAILoading ? (
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                  ) : (
-                    <Sparkles className="w-5 h-5" />
-                  )}
-                  {t.generateTips}
-                </button>
-                {aiAdviceError && <p className="mt-4 text-sm text-red-800" role="alert">{aiAdviceError}</p>}
-                {aiAdvice && (
-                  <div className="fp-card p-4 whitespace-pre-wrap break-words">
-                    {aiAdvice}
-                  </div>
-                )}
-              </div>
             </section>
           )}
 

@@ -27,22 +27,24 @@ export interface AiConfig {
   visionFallbacks: string[];
 }
 
-// Lê a configuração ativa (tabela `ai_config`, migration 005). Nunca lança —
-// se a leitura falhar (banco fora do ar, tabela ausente), cai nos defaults
-// gratuitos para não derrubar a funcionalidade de IA.
+export const aiDisabledByEnvironment = (): boolean =>
+  ['0', 'false', 'off', 'no'].includes((process.env.AI_ENABLED ?? '').trim().toLowerCase());
+
+// A IA permanece desligada até uma configuração explícita do administrador.
 export const getAiConfig = async (): Promise<AiConfig> => {
+  const forceDisabled = aiDisabledByEnvironment();
   try {
     const result = await query(
       'SELECT chat_model, vision_model, enabled, chat_fallbacks, vision_fallbacks FROM ai_config WHERE id = 1',
     );
     const row = result.rows[0];
     if (!row) {
-      return { chatModel: DEFAULT_CHAT_MODEL, visionModel: DEFAULT_VISION_MODEL, enabled: true, chatFallbacks: DEFAULT_CHAT_FALLBACKS, visionFallbacks: DEFAULT_VISION_FALLBACKS };
+      return { chatModel: DEFAULT_CHAT_MODEL, visionModel: DEFAULT_VISION_MODEL, enabled: false, chatFallbacks: DEFAULT_CHAT_FALLBACKS, visionFallbacks: DEFAULT_VISION_FALLBACKS };
     }
     return {
       chatModel: row.chat_model || DEFAULT_CHAT_MODEL,
       visionModel: row.vision_model || DEFAULT_VISION_MODEL,
-      enabled: row.enabled !== false,
+      enabled: !forceDisabled && row.enabled !== false,
       chatFallbacks: Array.isArray(row.chat_fallbacks) ? row.chat_fallbacks : DEFAULT_CHAT_FALLBACKS,
       visionFallbacks: Array.isArray(row.vision_fallbacks) ? row.vision_fallbacks : DEFAULT_VISION_FALLBACKS,
     };
@@ -51,7 +53,7 @@ export const getAiConfig = async (): Promise<AiConfig> => {
       '[AI] Falha ao ler ai_config, usando defaults:',
       err instanceof Error ? err.message : err,
     );
-    return { chatModel: DEFAULT_CHAT_MODEL, visionModel: DEFAULT_VISION_MODEL, enabled: true, chatFallbacks: DEFAULT_CHAT_FALLBACKS, visionFallbacks: DEFAULT_VISION_FALLBACKS };
+    return { chatModel: DEFAULT_CHAT_MODEL, visionModel: DEFAULT_VISION_MODEL, enabled: false, chatFallbacks: DEFAULT_CHAT_FALLBACKS, visionFallbacks: DEFAULT_VISION_FALLBACKS };
   }
 };
 

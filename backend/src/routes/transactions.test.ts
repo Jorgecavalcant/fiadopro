@@ -430,6 +430,42 @@ describe('transactions — POST / (criação por dono e por contraparte vinculad
     expect(clientReleaseMock).toHaveBeenCalledOnce();
   });
 
+  it('recusa pagamento selecionado que excede o saldo aberto mesmo com confirmação de crédito', async () => {
+    const debtId = '55555555-5555-4555-8555-555555555555';
+    queryMock
+      .mockResolvedValueOnce({ rows: [{ id: CUSTOMER_ID, owner_user_id: OWNER_ID, linked_user_id: null }] })
+      .mockResolvedValueOnce({ rows: [{ id: CUSTOMER_ID, owner_user_id: OWNER_ID, linked_user_id: null }] });
+    clientQueryMock
+      .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({ rows: [] }) // trava do cliente
+      .mockResolvedValueOnce({ rows: [{ id: CUSTOMER_ID }] }) // dono do cliente
+      .mockResolvedValueOnce({ rows: [{ id: debtId, due_date: null, occurred_at: new Date() }] }) // dívidas selecionadas
+      .mockResolvedValueOnce({ rows: [{ id: debtId, amount: '100.00', installment_number: null, installment_group_id: null, applies_to_transaction_id: null }] })
+      .mockResolvedValueOnce({ rows: [] }) // pagamentos anteriores
+      .mockResolvedValueOnce({ rows: [] }); // ROLLBACK
+    const next = vi.fn();
+
+    await postHandler({
+      user: { sub: OWNER_ID },
+      body: {
+        customer_id: CUSTOMER_ID,
+        type: 'PAYMENT',
+        amount: 120,
+        description: 'valor acima do fiado selecionado',
+        selected_debt_ids: [debtId],
+        confirmCredit: true,
+      },
+    } as any, fakeRes(), next);
+
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({
+      statusCode: 409,
+      code: 'ALLOCATION_EXCEEDS_BALANCE',
+      message: expect.stringContaining('saldo aberto'),
+    }));
+    expect(clientQueryMock.mock.calls.some(([sql]) => String(sql).includes('INSERT INTO transactions'))).toBe(false);
+    expect(clientReleaseMock).toHaveBeenCalledOnce();
+  });
+
   it('retorna sucesso ao repetir a mesma quitação com o mesmo ID', async () => {
     const id = '55555555-5555-4555-8555-555555555555';
     queryMock.mockResolvedValueOnce({
@@ -862,7 +898,7 @@ describe('transactions — DELETE preserves the approval trail', () => {
   beforeEach(() => queryMock.mockReset());
 
   it('archives the transaction and appends CANCELLED without deleting event rows', async () => {
-    queryMock.mockResolvedValueOnce({ rows: [{ id: 'tx-archive' }] });
+    queryMock.mockResolvedValueOnce({ rows: [{ target_id: 'tx-archive', type: 'PAYMENT', has_linked_payment: false, id: 'tx-archive' }] });
     const handler = getRouteHandler('delete', '/:id');
     const next = vi.fn();
     await handler(
@@ -878,6 +914,27 @@ describe('transactions — DELETE preserves the approval trail', () => {
     );
     expect(sql).not.toContain('DELETE FROM transaction_events');
     expect(sql).not.toMatch(/DELETE\s+FROM\s+transactions/i);
+  });
+
+  it('blocks deleting a debt that still has an active linked payment', async () => {
+    queryMock.mockResolvedValueOnce({ rows: [{ target_id: 'debt-1', type: 'DEBT', has_linked_payment: true, id: null }] });
+    const handler = getRouteHandler('delete', '/:id');
+    const next = vi.fn();
+
+    await handler(
+      { params: { id: 'debt-1' }, user: { sub: OWNER_ID } } as any,
+      fakeRes(),
+      next,
+    );
+
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({
+      statusCode: 409,
+      code: 'DEBT_HAS_LINKED_PAYMENTS',
+      message: expect.stringContaining('pagamentos vinculados'),
+    }));
+    const sql = String(queryMock.mock.calls[0][0]);
+    expect(sql).toContain('payment_allocations');
+    expect(sql).toContain('applies_to_transaction_id');
   });
 });
 

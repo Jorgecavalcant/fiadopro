@@ -70,7 +70,7 @@ export function MenuView({
       icon: Wallet,
     },
     { view: AppView.CUSTOMER_MANAGEMENT, title: 'Gestão', subtitle: 'Rankings', icon: LayoutList },
-    { view: AppView.INSIGHTS, title: 'Insights', subtitle: 'Leitura dos números', icon: Sparkles },
+    { view: AppView.INSIGHTS, title: 'Insights · Em breve', subtitle: 'Leitura dos números', icon: Sparkles },
     { view: AppView.SPLIT_BILL, title: 'Dividir conta', subtitle: 'Ratear um valor', icon: Users },
     { view: AppView.HELP, title: 'Ajuda', subtitle: 'Como usar o Fiado Pro', icon: HelpCircle },
   ];

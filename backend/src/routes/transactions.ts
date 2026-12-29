@@ -267,6 +267,9 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
     const allocations = selectedIds.length
       ? await allocateSelectedDebts((sql, params) => runQuery(sql, params), body.customer_id, c.owner_user_id, selectedIds, body.amount)
       : [];
+    if (selectedIds.length && allocations.reduce((sum, allocation) => sum + Math.round(allocation.amount * 100), 0) < Math.round(body.amount * 100)) {
+      return fail(new ApiError(409, 'O valor do pagamento excede o saldo aberto dos fiados selecionados.', 'ALLOCATION_EXCEEDS_BALANCE'));
+    }
 
     if (body.applies_to_transaction_id || (body.type === 'PAYMENT' && body.installment_group_id)) {
       const state = await loadInstallmentPaymentState(
@@ -308,7 +311,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
       if (body.applies_to_transaction_id) {
         const installmentRemaining = state.remainingByTransactionId.get(body.applies_to_transaction_id);
         if (installmentRemaining === undefined || Math.round(body.amount * 100) > Math.round(installmentRemaining * 100)) {
-          return fail(new ApiError(409, 'O valor excede o saldo restante desta parcela.', 'INSTALLMENT_AMOUNT_EXCEEDS_BALANCE'));
+          return fail(new ApiError(409, 'O valor alocado excede o saldo aberto desta parcela.', 'INSTALLMENT_AMOUNT_EXCEEDS_BALANCE'));
         }
       }
     }
@@ -723,19 +726,48 @@ router.post('/:id/cancel', async (req: AuthRequest, res: Response, next: NextFun
 router.delete('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const result = await query(
-      `WITH ${LOCK_TRANSACTION_CUSTOMER}, changed AS (
+      `WITH ${LOCK_TRANSACTION_CUSTOMER}, target AS MATERIALIZED (
+         SELECT t.id, t.customer_id, t.type, t.installment_group_id
+           FROM transactions t JOIN locked_customer c ON c.id = t.customer_id
+          WHERE t.id = $1 AND t.owner_user_id = $2 AND t.deleted_at IS NULL
+          FOR UPDATE OF t
+       ), linked AS MATERIALIZED (
+         SELECT target.id, target.type,
+                EXISTS (
+                  SELECT 1 FROM transactions p
+                   WHERE p.customer_id = target.customer_id AND p.type = 'PAYMENT'
+                     AND p.status IN ('CONFIRMED', 'PENDING') AND p.deleted_at IS NULL
+                     AND (
+                       p.applies_to_transaction_id = target.id OR
+                       target.id = ANY(p.selected_debt_ids) OR
+                       EXISTS (SELECT 1 FROM payment_allocations a WHERE a.payment_id = p.id AND a.debt_id = target.id) OR
+                       (target.installment_group_id IS NOT NULL AND p.installment_group_id = target.installment_group_id)
+                     )
+                ) AS has_linked_payment
+           FROM target
+       ), changed AS (
          UPDATE transactions SET status = 'CANCELLED', deleted_at = NOW()
           WHERE id = $1 AND owner_user_id = $2 AND deleted_at IS NULL
             AND customer_id IN (SELECT id FROM locked_customer)
+            AND NOT EXISTS (SELECT 1 FROM linked WHERE type = 'DEBT' AND has_linked_payment)
           RETURNING id
        ), logged AS (
          INSERT INTO transaction_events (transaction_id, actor_user_id, action, note)
          SELECT id, $2, 'CANCELLED', 'Lançamento removido pelo dono' FROM changed
          RETURNING transaction_id
-       ) SELECT transaction_id AS id FROM logged`,
+       )
+       SELECT target.id AS target_id, linked.type, linked.has_linked_payment,
+              logged.transaction_id AS id
+         FROM target JOIN linked ON linked.id = target.id
+         LEFT JOIN logged ON logged.transaction_id = target.id`,
       [req.params.id, req.user!.sub],
     );
-    if (!result.rows[0]) return next(new ApiError(404, 'Lançamento não encontrado', 'NOT_FOUND'));
+    const row = result.rows[0];
+    if (!row) return next(new ApiError(404, 'Lançamento não encontrado', 'NOT_FOUND'));
+    if (row.type === 'DEBT' && row.has_linked_payment) {
+      return next(new ApiError(409, 'Não é possível excluir este fiado enquanto houver pagamentos vinculados. Remova ou desvincule os pagamentos primeiro.', 'DEBT_HAS_LINKED_PAYMENTS'));
+    }
+    if (!row.id) return next(new ApiError(404, 'Lançamento não encontrado', 'NOT_FOUND'));
     res.json({ success: true });
   } catch (err) {
     next(err);

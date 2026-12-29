@@ -1,11 +1,44 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeRawBalance,
+  reconcileDebtBalances,
   confirmedBalanceExpr,
   paymentLeavesCredit,
 } from './balance.js';
 
 describe('saldo compartilhado', () => {
+  it('redistribui excedentes vinculados e ignora referência apagada', () => {
+    const debts = [{ id: 'A', type: 'DEBT', amount: 100 }, { id: 'B', type: 'DEBT', amount: 50 }, { id: 'C', type: 'DEBT', amount: 80 }];
+    const cases = [
+      [{ type: 'PAYMENT', amount: 120, allocations: [{ debtId: 'A', amount: 120 }] }],
+      [{ type: 'PAYMENT', amount: 30, appliesToTransactionId: 'gone' }],
+      [{ type: 'ABATIMENTO', amount: 120, appliesToTransactionId: 'A' }],
+      [{ type: 'ABATIMENTO', amount: 120, selectedDebtIds: ['A'] }],
+      [{ type: 'ABATIMENTO', amount: 120, installmentGroupId: 'g' }],
+    ];
+    for (const entries of cases) {
+      const sum = [...reconcileDebtBalances(debts, entries).values()].reduce((a, b) => a + b, 0);
+      expect(sum).toBe(Math.max(0, Math.round(computeRawBalance([...debts, ...entries]) * 100)));
+    }
+  });
+
+  it('mantém a invariante em 2.000 cenários aleatórios com centavos e parcelas', () => {
+    let seed = 42;
+    const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 0x100000000; };
+    for (let scenario = 0; scenario < 2000; scenario++) {
+      const count = 1 + Math.floor(random() * 8);
+      const debts = Array.from({ length: count }, (_, i) => ({ id: `d${i}`, type: 'DEBT', amount: Math.floor(random() * 50000) / 100, installmentGroupId: random() < 0.5 ? 'g' : undefined }));
+      const entries = Array.from({ length: Math.floor(random() * 15) }, (_, i) => {
+        const type = random() < 0.75 ? 'PAYMENT' : 'ABATIMENTO';
+        const amount = Math.floor(random() * 80000) / 100;
+        const target = debts[Math.floor(random() * debts.length)]!;
+        const mode = Math.floor(random() * 5);
+        return { id: `p${i}`, type, amount, ...(mode === 0 ? { appliesToTransactionId: target.id } : {}), ...(mode === 1 ? { selectedDebtIds: [target.id] } : {}), ...(mode === 2 ? { installmentGroupId: 'g' } : {}), ...(mode === 3 ? { allocations: [{ debtId: target.id, amount }] } : {}) };
+      });
+      const sum = [...reconcileDebtBalances(debts, entries).values()].reduce((a, b) => a + b, 0);
+      expect(sum, `cenário ${scenario} ${JSON.stringify({ debts, entries })}`).toBe(Math.max(0, Math.round(computeRawBalance([...debts, ...entries]) * 100)));
+    }
+  });
   it('dívida 75, pagamento 500, devolução 425 e nova dívida 100', () => {
     const depoisDoPagamento = computeRawBalance([
       { type: 'DEBT', amount: 75 },

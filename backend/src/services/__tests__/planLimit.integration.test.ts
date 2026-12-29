@@ -273,26 +273,7 @@ describe('limite de plano no servidor', () => {
     expect(Number(balance.rows[0].balance)).toBe(60);
   });
 
-  it('confirma a sobra selecionada e mantém o saldo líquido correto', async () => {
-    const owner = await userOf();
-    const customer = randomUUID();
-    const selected = randomUUID();
-    const other = randomUUID();
-    await query(`INSERT INTO customers (id,owner_user_id,name,phone) VALUES ($1,$2,'Cliente fictício','')`, [customer, owner]);
-    await query(`INSERT INTO transactions (id,customer_id,owner_user_id,created_by_user_id,type,status,amount) VALUES ($1,$3,$4,$4,'DEBT','CONFIRMED',100),($2,$3,$4,$4,'DEBT','CONFIRMED',100)`, [selected, other, customer, owner]);
-    const payload = { id: randomUUID(), customer_id: customer, type: 'PAYMENT', amount: 120, description: 'Fictício', selected_debt_ids: [selected] };
-    const send = (body: object) => fetch(`${baseUrl}/api/transactions`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...cookie(owner) }, body: JSON.stringify(body) });
-    const denied = await send(payload);
-    expect(denied.status).toBe(409);
-    expect((await denied.json() as {error: {code: string}}).error.code).toBe('CREDIT_CONFIRMATION_REQUIRED');
-    const accepted = await send({ ...payload, confirmCredit: true });
-    expect(accepted.status).toBe(201);
-    const result = await accepted.json() as { balance: string; transaction: { allocations: Array<{amount: number}> } };
-    expect(Number(result.balance)).toBe(80);
-    expect(result.transaction.allocations).toEqual([{ debtId: selected, amount: 100 }]);
-  });
-
-  it('exige confirmação da sobra na sincronização offline', async () => {
+  it('recusa no sync offline um pagamento acima do saldo selecionado', async () => {
     const owner = await userOf();
     const customer = randomUUID();
     const debt = randomUUID();
@@ -303,11 +284,13 @@ describe('limite de plano no servidor', () => {
     const tx = { id: payment, customerId: customer, type: 'PAYMENT', amount: 120, timestamp: Date.now(), description: 'Offline', selectedDebtIds: [debt] };
     const send = (confirmed: boolean) => fetch(`${baseUrl}/api/sync/import`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...cookie(owner) }, body: JSON.stringify({ customers: [], transactions: [{ ...tx, confirmCredit: confirmed }] }) });
     const denied = await send(false);
-    expect((await denied.json() as { creditConfirmationRequired: string[] }).creditConfirmationRequired).toContain(payment);
+    const body = await denied.json() as { rejected: Array<{ id: string; code: string }> };
+    expect(body.rejected).toContainEqual(expect.objectContaining({ id: payment, code: 'ALLOCATION_EXCEEDS_BALANCE' }));
     expect((await query('SELECT id FROM transactions WHERE id=$1', [payment])).rows).toHaveLength(0);
     const accepted = await send(true);
     expect(accepted.status).toBe(200);
-    expect((await query('SELECT amount FROM payment_allocations WHERE payment_id=$1', [payment])).rows.map((row) => Number(row.amount))).toEqual([100]);
+    expect((await accepted.json() as { rejected: Array<{ id: string; code: string }> }).rejected).toContainEqual(expect.objectContaining({ id: payment, code: 'ALLOCATION_EXCEEDS_BALANCE' }));
+    expect((await query('SELECT id FROM transactions WHERE id=$1', [payment])).rows).toHaveLength(0);
   });
 
   it('sincroniza uma baixa offline sem criar pagamentos duplicados', async () => {

@@ -254,7 +254,7 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
             rejected.push({
               id: t.id,
               code: 'INSTALLMENT_AMOUNT_EXCEEDS_BALANCE',
-              message: 'O pagamento não foi importado porque o valor excede o saldo restante da parcela.',
+              message: 'O pagamento não foi importado porque o valor alocado excede o saldo aberto da parcela.',
             });
             continue;
           }
@@ -270,6 +270,10 @@ router.post('/import', async (req: AuthRequest, res: Response, next: NextFunctio
           });
           continue;
         }
+      }
+      if (t.type === 'PAYMENT' && selectedIds.length && allocations.reduce((sum, allocation) => sum + Math.round(allocation.amount * 100), 0) < Math.round(t.amount * 100)) {
+        rejected.push({ id: t.id, code: 'ALLOCATION_EXCEEDS_BALANCE', message: 'O valor do pagamento excede o saldo aberto dos fiados selecionados.' });
+        continue;
       }
       if (t.type === 'PAYMENT') {
         const bal = await client.query(
