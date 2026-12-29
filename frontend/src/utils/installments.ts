@@ -1,4 +1,5 @@
 import { Transaction } from '../types';
+import { reconcileDebtBalances } from '../../../backend/src/domain/balance.ts';
 
 const isBalanceEntry = (tx: Transaction): boolean =>
   (tx.status === 'CONFIRMED' || tx.status === 'PENDING') && !tx.deletedAt;
@@ -23,60 +24,29 @@ export function summarizeInstallmentGroup(
   const activeDebts = debts
     .filter((tx) => tx.type === 'DEBT' && isBalanceEntry(tx))
     .sort((a, b) => (a.installmentNumber ?? 0) - (b.installmentNumber ?? 0));
-  const debtIds = new Set(activeDebts.map((tx) => tx.id));
-  const activePayments = payments.filter(
-    (tx) =>
-      tx.type === 'PAYMENT' &&
-      isBalanceEntry(tx) &&
-        ((tx.allocations?.some((allocation) => debtIds.has(allocation.debtId))) ||
-          (tx.appliesToTransactionId && debtIds.has(tx.appliesToTransactionId)) ||
-          (!tx.appliesToTransactionId && Boolean(tx.installmentGroupId) &&
-          tx.installmentGroupId === activeDebts[0]?.installmentGroupId)),
-  );
-  const directPayments = new Map<string, number>();
-  let legacyGroupPayments = 0;
-  for (const payment of activePayments) {
-    if (payment.allocations?.length) {
-      for (const allocation of payment.allocations) {
-        if (debtIds.has(allocation.debtId)) directPayments.set(allocation.debtId, (directPayments.get(allocation.debtId) ?? 0) + Math.round(allocation.amount * 100));
-      }
-    } else if (payment.appliesToTransactionId && debtIds.has(payment.appliesToTransactionId)) {
-      directPayments.set(
-        payment.appliesToTransactionId,
-        (directPayments.get(payment.appliesToTransactionId) ?? 0) +
-          Math.round(payment.amount * 100),
-      );
-    } else {
-      legacyGroupPayments += Math.round(payment.amount * 100);
-    }
-  }
-
+  const customerId = activeDebts[0]?.customerId;
+  const customerEntries = payments.filter((tx) => !customerId || tx.customerId === customerId);
+  const allCustomerDebts = customerEntries.filter((tx): tx is Transaction & { id: string } => tx.type === 'DEBT' && Boolean(tx.id) && isBalanceEntry(tx));
+  const reconciliationDebts = [...new Map([...allCustomerDebts, ...activeDebts].map((tx) => [tx.id, tx])).values()];
+  const reconciled = reconcileDebtBalances(reconciliationDebts, customerEntries);
   const paidTransactionIds = new Set<string>();
   const remainingByTransactionId = new Map<string, number>();
   for (const debt of activeDebts) {
-    const amountCents = Math.round(debt.amount * 100);
-    const rawLinkedCents = directPayments.get(debt.id) ?? 0;
-    const linkedCents = Math.min(amountCents, rawLinkedCents);
-    legacyGroupPayments += Math.max(0, rawLinkedCents - amountCents);
-    const groupCents = Math.min(legacyGroupPayments, amountCents - linkedCents);
-    const remainingCents = amountCents - linkedCents - groupCents;
+    const remainingCents = reconciled.get(debt.id) ?? Math.round(debt.amount * 100);
     remainingByTransactionId.set(debt.id, remainingCents / 100);
     if (remainingCents === 0) paidTransactionIds.add(debt.id);
-    legacyGroupPayments -= groupCents;
   }
 
   const totalAmountCents = activeDebts.reduce(
     (sum, debt) => sum + Math.round(debt.amount * 100),
     0,
   );
-  const totalPaidCents = activePayments.reduce(
-    (sum, payment) => sum + (payment.allocations?.length ? payment.allocations.filter((a) => debtIds.has(a.debtId)).reduce((n, a) => n + Math.round(a.amount * 100), 0) : Math.round(payment.amount * 100)),
-    0,
-  );
+  const remainingCents = [...remainingByTransactionId.values()].reduce((sum, amount) => sum + Math.round(amount * 100), 0);
+  const totalPaidCents = Math.max(0, totalAmountCents - remainingCents);
   return {
     totalAmount: totalAmountCents / 100,
     totalPaid: totalPaidCents / 100,
-    remaining: Math.max(0, totalAmountCents - totalPaidCents) / 100,
+    remaining: remainingCents / 100,
     paidTransactionIds,
     remainingByTransactionId,
   };

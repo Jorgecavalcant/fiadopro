@@ -178,7 +178,9 @@ const completeWithFallback = async (primary: string, fallbacks: string[], messag
     try {
       return await callOpenRouter(models[i], messages, jsonMode);
     } catch (err) {
-      if (!(err instanceof OpenRouterError) || !['AI_MODEL_UNAVAILABLE', 'AI_UPSTREAM_ERROR'].includes(err.code) || i === models.length - 1) throw err;
+      // Modelos gratuitos respondem 429 quando a fila do provedor enche. Tente
+      // o próximo modelo configurado antes de expor a indisponibilidade ao app.
+      if (!(err instanceof OpenRouterError) || !['AI_MODEL_UNAVAILABLE', 'AI_UPSTREAM_ERROR', 'AI_RATE_LIMIT'].includes(err.code) || i === models.length - 1) throw err;
     }
   }
   throw new OpenRouterError(502, 'Serviço de IA indisponível no momento.', 'AI_UPSTREAM_ERROR');

@@ -43,7 +43,9 @@ export const verifyToken = (token: string): Payload => {
     .update(`${header}.${body}`)
     .digest('base64url');
 
-  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {
+  const received = Buffer.from(sig);
+  const expectedBuffer = Buffer.from(expected);
+  if (received.length !== expectedBuffer.length || !crypto.timingSafeEqual(received, expectedBuffer)) {
     throw new Error('Invalid token signature');
   }
 

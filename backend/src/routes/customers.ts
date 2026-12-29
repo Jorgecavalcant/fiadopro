@@ -76,20 +76,20 @@ export async function activeCustomerWithSamePhone(
 ): Promise<{ id: string; name: string } | null> {
   const normalized = normalizePhone(phone);
   if (normalized === '') return null;
+  // fn_norm_phone espelha normalizePhone: remove DDI 55 quando há 12+ dígitos
+  // e zeros à esquerda. A expressão usa o índice funcional de migrations 003/018.
   const result = await runQuery(
     `SELECT id, name, phone
        FROM customers
       WHERE owner_user_id = $1
         AND deleted_at IS NULL
+        AND fn_norm_phone(phone) = $3
+        AND fn_norm_phone(phone) <> ''
         AND ($2::uuid IS NULL OR id <> $2::uuid)`,
-    [ownerId, excludeId ?? null],
+    [ownerId, excludeId ?? null, normalized],
   );
-  for (const row of result.rows) {
-    if (normalizePhone(String(row.phone ?? '')) === normalized) {
-      return { id: String(row.id), name: String(row.name ?? '') };
-    }
-  }
-  return null;
+  const row = result.rows[0];
+  return row ? { id: String(row.id), name: String(row.name ?? '') } : null;
 }
 
 /**
@@ -108,15 +108,12 @@ export async function activeCustomerWithSameEmail(
        FROM customers
       WHERE owner_user_id = $1
         AND deleted_at IS NULL
+        AND lower(btrim(email)) = $3
         AND ($2::uuid IS NULL OR id <> $2::uuid)`,
-    [ownerId, excludeId ?? null],
+    [ownerId, excludeId ?? null, normalized],
   );
-  for (const row of result.rows) {
-    if (normalizeEmail(String(row.email ?? '')) === normalized) {
-      return { id: String(row.id), name: String(row.name ?? '') };
-    }
-  }
-  return null;
+  const row = result.rows[0];
+  return row ? { id: String(row.id), name: String(row.name ?? '') } : null;
 }
 
 export function duplicatePhoneError(found: { id: string; name: string }): ApiError {

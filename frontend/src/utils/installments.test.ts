@@ -123,4 +123,21 @@ describe('summarizeInstallmentGroup', () => {
     expect(result.remainingByTransactionId.get('debt-2')).toBe(50);
     expect([...result.paidTransactionIds]).toEqual(['debt-1']);
   });
+
+  it('considera pagamento antigo sem grupo no saldo das parcelas do cliente', () => {
+    const debts = [debt('debt-1', 1), debt('debt-2', 2)];
+    const result = summarizeInstallmentGroup(debts, [...debts, payment('old-unlinked', 30)]);
+    expect(result.remainingByTransactionId.get('debt-1')).toBe(70);
+    expect(result.remainingByTransactionId.get('debt-2')).toBe(100);
+    expect(result.remaining).toBe(170);
+  });
+
+  it('não aplica pagamento sem vínculo de outro cliente ao grupo', () => {
+    const groupDebt = debt('group-debt', 1);
+    const otherCustomerDebt = { ...debt('other-debt', 1), customerId: 'customer-2' };
+    const otherPayment = { ...payment('other-payment', 100), customerId: 'customer-2' };
+    const result = summarizeInstallmentGroup([groupDebt], [groupDebt, otherCustomerDebt, otherPayment]);
+    expect(result.remaining).toBe(100);
+    expect(result.paidTransactionIds.size).toBe(0);
+  });
 });

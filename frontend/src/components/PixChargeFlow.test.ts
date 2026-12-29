@@ -61,6 +61,45 @@ describe('remainingDebtCents', () => {
     expect(remainingDebtCents(debt, payments)).toBe(0);
   });
 
+  it('caps malformed allocations at payment amount and at each debt balance', () => {
+    const other: Transaction = { ...debt, id: 'debt-2', amount: 100, timestamp: 2 };
+    const payment: Transaction = { ...debt, id: 'malformed', type: 'PAYMENT', amount: 30, allocations: [
+      { debtId: debt.id, amount: 130 }, { debtId: other.id, amount: 20 },
+    ] };
+    expect(remainingDebtCents(debt, [debt, other, payment])).toBe(7000);
+    expect(remainingDebtCents(other, [debt, other, payment])).toBe(10000);
+  });
+
+  it('uses one oldest-first allocation for unlinked payments across several debts', () => {
+    const first: Transaction = { ...debt, id: 'old', amount: 10, timestamp: 1 };
+    const second: Transaction = { ...debt, id: 'new', amount: 20, timestamp: 2 };
+    const payment: Transaction = { ...debt, id: 'legacy', type: 'PAYMENT', amount: 15, timestamp: 3 };
+    expect(remainingDebtCents(first, [first, second, payment])).toBe(0);
+    expect(remainingDebtCents(second, [first, second, payment])).toBe(1500);
+  });
+
+  it('does not spill an installment group payment into another debt', () => {
+    const groupDebt: Transaction = { ...debt, id: 'group-debt', amount: 10, installmentGroupId: 'group-1' };
+    const otherDebt: Transaction = { ...debt, id: 'other-debt', amount: 20, timestamp: 2 };
+    const groupPayment: Transaction = { ...debt, id: 'group-payment', type: 'PAYMENT', amount: 30, installmentGroupId: 'group-1' };
+    expect(remainingDebtCents(groupDebt, [groupDebt, otherDebt, groupPayment])).toBe(0);
+    expect(remainingDebtCents(otherDebt, [groupDebt, otherDebt, groupPayment])).toBe(2000);
+  });
+
+  it('does not spill an explicitly linked abatement into another debt', () => {
+    const first: Transaction = { ...debt, id: 'first', amount: 10 };
+    const second: Transaction = { ...debt, id: 'second', amount: 20, timestamp: 2 };
+    const abatement: Transaction = { ...debt, id: 'abatement', type: 'ABATIMENTO', amount: 30, appliesToTransactionId: first.id };
+    expect(remainingDebtCents(first, [first, second, abatement])).toBe(0);
+    expect(remainingDebtCents(second, [first, second, abatement])).toBe(2000);
+  });
+
+  it('arredonda cada valor para centavos antes de reconciliar', () => {
+    const centsDebt: Transaction = { ...debt, amount: 1.01 };
+    const centsPayment: Transaction = { ...debt, id: 'cents', type: 'PAYMENT', amount: 0.1 + 0.2, appliesToTransactionId: centsDebt.id };
+    expect(remainingDebtCents(centsDebt, [centsDebt, centsPayment])).toBe(71);
+  });
+
   it('uses reconciled installment balance including legacy group payments', () => {
     const installment: Transaction = { ...debt, installmentGroupId: 'group-1', installmentNumber: 1 };
     const transactions: Transaction[] = [

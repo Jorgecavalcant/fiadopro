@@ -117,7 +117,7 @@ export function StatementView({
     try {
       await exportPdf('Extrato geral', [
         { lines: [`Período: ${periodLabel}`, ...[...cards, outstanding].map((card) => `${card.label}: ${formatCurrency(card.value)}`)] },
-        { table: { headers: ['Data', 'Cliente', 'Descrição', 'Valor'], rows: visible.map((tx) => [formatBrDateTime(tx.timestamp), names.get(tx.customerId) ?? 'Cliente', tx.description || 'Lançamento', formatCurrency(tx.amount)]) } },
+        { table: { headers: ['Data', 'Cliente', 'Tipo', 'Descrição', 'Valor'], rows: visible.map((tx) => [formatBrDateTime(tx.timestamp), names.get(tx.customerId) ?? 'Cliente', ({ DEBT: 'Dívida', PAYMENT: 'Pagamento', REFUND: 'Devolução', ABATIMENTO: 'Abatimento' } as Record<string, string>)[tx.type] ?? tx.type, tx.description || 'Lançamento', formatCurrency(tx.amount)]) } },
       ]);
     } catch {
       setPrintNotice('Não foi possível preparar ou compartilhar o PDF neste aparelho. Tente novamente.');
