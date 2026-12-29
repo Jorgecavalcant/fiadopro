@@ -1,5 +1,8 @@
 import { emptyRegistration, registrationErrors, focusRegistrationError } from './components/RegistrationFields';
 import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, useReducer } from 'react';
+import { Browser } from '@capacitor/browser';
+import { Filesystem, Directory } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import LandingPage from './pages/LandingPage';
 import { AuthField, AuthLayout } from './components/AuthLayout';
@@ -1331,6 +1334,10 @@ const EventDetailView = ({
   };
 
   const handlePrintEvent = () => {
+    if (Capacitor.isNativePlatform()) {
+      showToast('A impressão de eventos não está disponível no aplicativo. Abra o Fiado Pro no navegador para imprimir.');
+      return;
+    }
     // Sem noopener/noreferrer: é uma janela de impressão própria (gerada por nós, não
     // um link externo) — com noopener o navegador sempre retorna null de window.open,
     // então a função saía em silêncio sem imprimir nem avisar (bug corrigido aqui).
@@ -2655,6 +2662,12 @@ const CustomerDetailView = ({
 <p style="margin-top:24px;font-size:11px;color:#94a3b8;text-align:center">Gerado em ${formatBrDateTime(new Date())} via FiadoPro</p>
 <script>window.onload = function(){ window.print(); }</script>
 </body></html>`;
+    if (Capacitor.isNativePlatform()) {
+      void Filesystem.writeFile({ path: `extrato-${Date.now()}.html`, data: html, directory: Directory.Cache }).then(async ({ uri }) => {
+        await Share.share({ title: `Extrato de ${selectedCustomer.name}`, url: uri, dialogTitle: 'Compartilhar extrato' });
+      }).catch(() => showToast('Não foi possível preparar o extrato neste aparelho. Tente novamente ou abra o Fiado Pro no navegador.'));
+      return;
+    }
     const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const win = window.open(url, '_blank');
@@ -4214,7 +4227,9 @@ const App: React.FC = () => {
       formatCurrency,
     });
 
-    window.open(buildWhatsAppUrl(selected.phone, text), '_blank');
+    const whatsappUrl = buildWhatsAppUrl(selected.phone, text);
+    if (Capacitor.isNativePlatform()) void Share.share({ title: `Cobrança para ${selected.name}`, text, url: whatsappUrl, dialogTitle: 'Compartilhar cobrança' }).catch(() => Browser.open({ url: whatsappUrl }));
+    else window.open(whatsappUrl, '_blank');
   };
 
   const handleGetAdvice = async () => {

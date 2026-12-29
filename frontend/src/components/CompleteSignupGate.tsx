@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import FullScreenModal from './FullScreenModal';
+import { apiUrl } from '../services/api';
 
 type CompleteSignupGateProps = {
   open: boolean;
@@ -98,8 +99,7 @@ export function CompleteSignupGate({
     setError('');
     setSaving(true);
     try {
-      const apiUrl = import.meta.env.VITE_API_URL || '/api';
-      const response = await fetch(`${apiUrl}/users/me`, {
+      const response = await fetch(apiUrl('/users/me'), {
         method: 'PATCH',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },

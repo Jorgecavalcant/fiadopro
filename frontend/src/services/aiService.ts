@@ -2,15 +2,14 @@
 // do navegador — evita repetir o vazamento de chave que existia com o Gemini
 // embutido no bundle). Substitui `geminiService.ts` (removido).
 import { CustomerWithBalance, Transaction, Language } from '../types';
+import { apiUrl } from './api';
 
 interface ApiErrorBody {
   error?: { code?: string; message?: string };
 }
 
-const API_BASE = '/api/ai';
-
 async function postJson<T>(path: string, body: unknown): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
+  const response = await fetch(apiUrl(`/ai${path}`), {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },

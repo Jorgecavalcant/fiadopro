@@ -1,6 +1,8 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { linkProblem } from './sponsorLink';
+import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
 
 export const SPONSOR_STRIP_PX = { width: 358, height: 92 };
 export const SPONSOR_FULL_PX = { width: 390, height: 844 };
@@ -68,7 +70,7 @@ function More({ href, onOpen }: { href: string; onOpen?: (event: MouseEvent<HTML
   const safe = linkProblem(href) === null ? href.trim() : '';
   if (!safe) return <span className="fp-sponsor-cta">Saiba mais</span>;
   return (
-    <a className="fp-sponsor-cta" href={safe} target="_blank" rel="noopener noreferrer" onClick={onOpen}>
+    <a className="fp-sponsor-cta" href={safe} target="_blank" rel="noopener noreferrer" onClick={(event) => { onOpen?.(event); if (Capacitor.isNativePlatform()) { event.preventDefault(); void Browser.open({ url: safe }); } }}>
       Saiba mais
     </a>
   );
