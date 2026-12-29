@@ -1,7 +1,4 @@
 import { useMemo, useState } from 'react';
-import { Capacitor } from '@capacitor/core';
-import { Filesystem, Directory } from '@capacitor/filesystem';
-import { Share } from '@capacitor/share';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -12,7 +9,6 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { Customer, Transaction } from '../types';
-import { esc } from '../utils/escapeHtml';
 import { formatBrDate, formatBrDateTime } from '../utils/formatBr';
 import {
   periodRange,
@@ -27,6 +23,7 @@ import { EmptyState } from './ui/EmptyState';
 import { IconCircle } from './ui/IconCircle';
 import { SearchField } from './ui/SearchField';
 import { Notice } from './ui/Notice';
+import { exportPdf } from '../utils/pdfExport';
 
 const PRESETS: { id: PeriodPreset; label: string }[] = [
   { id: '7', label: '7 dias' },
@@ -115,42 +112,20 @@ export function StatementView({
   ];
   const outstanding = { label: 'Falta receber no período', value: toReceive };
 
-  const downloadPdf = () => {
+  const downloadPdf = async () => {
     const periodLabel = `${formatBrDate(range.from)} a ${formatBrDate(range.to)}`;
-    const summary = [...cards, outstanding]
-      .map(
-        (card) =>
-          `<div><span>${esc(card.label)}</span><strong>${esc(formatCurrency(card.value))}</strong></div>`,
-      )
-      .join('');
-    const body = visible
-      .map((tx) => {
-        const when = formatBrDateTime(tx.timestamp);
-        return `<tr><td>${esc(when)}</td><td>${esc(names.get(tx.customerId) ?? 'Cliente')}</td><td>${esc(tx.description || 'Lançamento')}</td><td style="text-align:right;color:${amountColor(tx.type)}">${esc(formatCurrency(tx.amount))}</td></tr>`;
-      })
-      .join('');
-    const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Fiado Pro — Extrato geral</title>
-<style>@page{margin:16mm}*{box-sizing:border-box}body{font-family:system-ui,sans-serif;padding:24px;color:#141820}h1{font-size:22px;color:${getComputedStyle(document.documentElement).getPropertyValue('--fp-brand').trim() || '#094d38'}}p{color:#4b5563}.brand{font-weight:700;letter-spacing:.04em;color:${getComputedStyle(document.documentElement).getPropertyValue('--fp-brand').trim() || '#094d38'}}.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0}.sum div{border:1px solid #d8d9d4;padding:10px}.sum span{display:block;font-size:12px}.sum strong{font-size:15px}table{width:100%;border-collapse:collapse}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}td{padding:8px 6px;border-bottom:1px solid #d8d9d4;font-size:12px} @media print{body{padding:0}}</style></head>
-<body><div class="brand">FIADO PRO</div><h1>Extrato geral</h1><p>Período: ${esc(periodLabel)}. Totais de todo o período; busca e tipo filtram apenas a lista.</p><div class="sum">${summary}</div>
-<table><thead><tr><th>Data</th><th>Cliente</th><th>Descrição</th><th>Valor</th></tr></thead><tbody>${body}</tbody></table><p>Gerado em ${esc(formatBrDateTime(Date.now()))}</p>
-<script>window.onload=function(){window.print();}</script></body></html>`;
-    if (Capacitor.isNativePlatform()) {
-      void Filesystem.writeFile({ path: `extrato-fiado-pro-${Date.now()}.html`, data: html, directory: Directory.Cache }).then(async ({ uri }) => {
-        await Share.share({ title: 'Extrato Fiado Pro', text: `Extrato de ${periodLabel}`, url: uri, dialogTitle: 'Compartilhar extrato' });
-      }).catch(() => setPrintNotice('Não foi possível preparar o extrato neste aparelho. Tente novamente ou abra o Fiado Pro no navegador.'));
-      return;
+    try {
+      await exportPdf('Extrato geral', [
+        { lines: [`Período: ${periodLabel}`, ...[...cards, outstanding].map((card) => `${card.label}: ${formatCurrency(card.value)}`)] },
+        { table: { headers: ['Data', 'Cliente', 'Descrição', 'Valor'], rows: visible.map((tx) => [formatBrDateTime(tx.timestamp), names.get(tx.customerId) ?? 'Cliente', tx.description || 'Lançamento', formatCurrency(tx.amount)]) } },
+      ]);
+    } catch {
+      setPrintNotice('Não foi possível preparar ou compartilhar o PDF neste aparelho. Tente novamente.');
     }
-    const win = window.open('', '_blank');
-    if (!win) {
-      setPrintNotice('Permita pop-ups para abrir a impressão do extrato.');
-      return;
-    }
-    win.document.write(html);
-    win.document.close();
   };
 
   const printButton = (
-    <button
+      <button
       type="button"
       className="fp-btn fp-btn-secondary fp-statement-pdf"
       onClick={downloadPdf}

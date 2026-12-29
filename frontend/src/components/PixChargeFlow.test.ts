@@ -8,13 +8,49 @@ const debt: Transaction = {
 };
 
 describe('remainingDebtCents', () => {
+  it('mantém o valor integral quando ainda não há pagamentos', () => {
+    expect(remainingDebtCents(debt, [debt])).toBe(10000);
+  });
+
   it('subtracts confirmed and pending payments linked to the debt', () => {
     const payments: Transaction[] = [
       { ...debt, id: 'paid-1', type: 'PAYMENT', amount: 20, appliesToTransactionId: debt.id },
       { ...debt, id: 'paid-2', type: 'PAYMENT', amount: 15.5, status: 'PENDING', appliesToTransactionId: debt.id },
       { ...debt, id: 'other', type: 'PAYMENT', amount: 50 },
     ];
-    expect(remainingDebtCents(debt, payments)).toBe(6450);
+    expect(remainingDebtCents(debt, payments)).toBe(1450);
+  });
+
+  it('desconta pagamento parcial antigo sem vínculo com o fiado', () => {
+    const payment: Transaction = { ...debt, id: 'legacy-payment', type: 'PAYMENT', amount: 30, appliesToTransactionId: undefined, selectedDebtIds: undefined };
+    expect(remainingDebtCents(debt, [debt, payment])).toBe(7000);
+  });
+
+  it('não abate pagamentos de outro cliente e aplica vários pagamentos do cliente', () => {
+    const payments: Transaction[] = [
+      { ...debt, id: 'p1', type: 'PAYMENT', amount: 20 },
+      { ...debt, id: 'p2', type: 'PAYMENT', amount: 15 },
+      { ...debt, id: 'other-customer', customerId: 'customer-2', type: 'PAYMENT', amount: 90 },
+    ];
+    expect(remainingDebtCents(debt, [debt, ...payments])).toBe(6500);
+  });
+
+  it('não desconta duas vezes pagamento vinculado ou alocado', () => {
+    const linked: Transaction = { ...debt, id: 'linked', type: 'PAYMENT', amount: 30, appliesToTransactionId: debt.id, allocations: [{ debtId: debt.id, amount: 30 }] };
+    expect(remainingDebtCents(debt, [debt, linked])).toBe(7000);
+  });
+
+  it('respeita os fiados selecionados enquanto allocations aguardam sincronização', () => {
+    const first: Transaction = { ...debt, id: 'first', timestamp: 1 };
+    const second: Transaction = { ...debt, id: 'second', timestamp: 2 };
+    const payment: Transaction = { ...debt, id: 'selected-payment', type: 'PAYMENT', amount: 30, selectedDebtIds: [second.id] };
+    expect(remainingDebtCents(second, [first, second, payment])).toBe(7000);
+    expect(remainingDebtCents(first, [first, second, payment])).toBe(10000);
+  });
+
+  it('retorna zero quando pagamentos quitam a dívida', () => {
+    const payment: Transaction = { ...debt, id: 'settlement', type: 'PAYMENT', amount: 100 };
+    expect(remainingDebtCents(debt, [debt, payment])).toBe(0);
   });
 
   it('ignores deleted payments and never returns a negative amount', () => {

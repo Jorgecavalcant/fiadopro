@@ -11,7 +11,6 @@ import {
   markNotificationRead,
   fetchNotificationReads,
 } from '../services/syncService';
-import { formatBrDate } from '../utils/formatBr';
 import { EmptyState } from './ui/EmptyState';
 import { AppDialog } from './ui/AppDialog';
 import { showToast } from '../utils/toast';
@@ -23,12 +22,10 @@ interface InboxAprovacoesProps {
   language?: Language;
 }
 
-const typeLabel: Record<string, string> = {
-  DEBT: 'Despesa lançada contra você',
-  PAYMENT: 'Pagamento registrado',
-  REFUND: 'Reembolso',
-  ABATIMENTO: 'Abatimento',
-};
+const copy = {
+  'pt-BR': { title: 'Lembretes', lead: 'Aprovações e lançamentos enviados.', refresh: 'Atualizar', markAll: 'Marcar todas como vistas', loading: 'Carregando…', empty: 'Nenhum lembrete pendente.', emptyDescription: 'Novas aprovações e lançamentos enviados aparecem aqui.', approve: 'Para você aprovar', sent: 'Lançamentos que você criou', pending: 'Pendente', approveAction: 'Aprovar', reject: 'Recusar', markViewed: 'Marcar como vista', rejectTitle: 'Recusar lançamento?', saving: 'Salvando…', rejectReason: 'Motivo da recusa', rejectReasonPrompt: 'Informe o motivo da recusa.', refreshError: 'Não foi possível marcar como vista. Tente novamente.', allError: 'Alguns lembretes não puderam ser marcados como vistos. Tente novamente.', attachment: 'Comprovante anexado — confira antes de aprovar', due: 'vence', private: 'Lançamento registrado só para você', rejected: 'Lançamento recusado', waiting: 'Pendente de aprovação de', notRegistered: 'ainda não tem conta no Fiado Pro. Este lançamento vale só para você.', reason: 'Motivo da recusa:', resend: 'Reenviar lembrete', waitingResponse: 'Aguardando a resposta de' },
+  en: { title: 'Reminders', lead: 'Approvals and sent transactions.', refresh: 'Refresh', markAll: 'Mark all as viewed', loading: 'Loading…', empty: 'No pending reminders.', emptyDescription: 'New approvals and sent transactions will appear here.', approve: 'For you to approve', sent: 'Transactions you created', pending: 'Pending', approveAction: 'Approve', reject: 'Reject', markViewed: 'Mark as viewed', rejectTitle: 'Reject transaction?', saving: 'Saving…', rejectReason: 'Reason for rejection', rejectReasonPrompt: 'Enter a reason for rejection.', refreshError: 'Could not mark as viewed. Try again.', allError: 'Some reminders could not be marked as viewed. Try again.', attachment: 'Attachment added — review it before approving', due: 'due', private: 'Transaction recorded only for you', rejected: 'Transaction rejected', waiting: 'Awaiting approval from', notRegistered: 'does not have a Fiado Pro account yet. This transaction is only for you.', reason: 'Reason for rejection:', resend: 'Resend reminder', waitingResponse: 'Waiting for a response from' },
+} as const;
 
 export function reminderTypeLabel(type: string, language: 'pt-BR' | 'en' = 'pt-BR'): string {
   const labels: Record<string, { 'pt-BR': string; en: string }> = {
@@ -38,6 +35,14 @@ export function reminderTypeLabel(type: string, language: 'pt-BR' | 'en' = 'pt-B
     ABATIMENTO: { 'pt-BR': 'Abatimento', en: 'Adjustment' },
   };
   return labels[type]?.[language] ?? type;
+}
+
+export function reminderDate(value: number | string, language: Language): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat(language === 'en' ? 'en-US' : 'pt-BR', {
+    timeZone: 'America/Sao_Paulo', month: '2-digit', day: '2-digit', year: 'numeric',
+  }).format(date);
 }
 
 /**
@@ -57,6 +62,7 @@ export default function InboxAprovacoes({
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectNote, setRejectNote] = useState('');
   const [readIds, setReadIds] = useState<Set<string>>(new Set());
+  const t = copy[language];
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -79,7 +85,7 @@ export default function InboxAprovacoes({
 
   const markViewed = async (id: string) => {
     if (!(await markNotificationRead(id))) {
-      showToast('Não foi possível marcar como vista. Tente novamente.');
+      showToast(t.refreshError);
       return;
     }
     setReadIds((current) => new Set([...current, id]));
@@ -114,7 +120,7 @@ export default function InboxAprovacoes({
     const succeeded = results.filter(([, ok]) => ok).map(([id]) => id);
     setReadIds((current) => new Set([...current, ...succeeded]));
     if (succeeded.length !== unread.length)
-      showToast('Alguns lembretes não puderam ser marcados como vistos. Tente novamente.');
+      showToast(t.allError);
     if (succeeded.length) onChanged();
   };
 
@@ -122,14 +128,14 @@ export default function InboxAprovacoes({
     <div className="fp-reminders">
       <header className="fp-view-intro">
         <div>
-          <h1 className="fp-view-title">Lembretes</h1>
-          <p className="fp-view-lead">Aprovações e lançamentos enviados.</p>
+          <h1 className="fp-view-title">{t.title}</h1>
+          <p className="fp-view-lead">{t.lead}</p>
         </div>
         <button
           type="button"
           onClick={() => void reload()}
-          title="Atualizar"
-          aria-label="Atualizar"
+          title={t.refresh}
+          aria-label={t.refresh}
         >
           <RefreshCw size={18} strokeWidth={1.5} aria-hidden="true" />
         </button>
@@ -139,55 +145,54 @@ export default function InboxAprovacoes({
         onClick={() => void markAllViewed()}
         className="fp-btn fp-btn-secondary fp-btn-block fp-reminders-mark"
       >
-        Marcar todas como vistas
+        {t.markAll}
       </button>
 
-      {loading && <p className="text-slate-500 text-sm">Carregando…</p>}
+      {loading && <p className="text-slate-500 text-sm">{t.loading}</p>}
 
       {!loading && items.length === 0 && sent.length === 0 && (
         <EmptyState
           icon={Clock}
-          text="Nenhum lembrete pendente."
-          description="Novas aprovações e lançamentos enviados aparecem aqui."
+          text={t.empty}
+          description={t.emptyDescription}
         />
       )}
 
       {items.length > 0 && (
         <section aria-labelledby="reminders-incoming-title">
           <h2 id="reminders-incoming-title" className="fp-section-title">
-            Para você aprovar
+            {t.approve}
           </h2>
           <div className="space-y-3">
             {items.map((item) => (
               <div key={item.id} className="fp-card p-4">
                 <div className="fp-reminder-title">
                   <h3>
-                    {typeLabel[item.type] ?? item.type} por {item.counterpart_name}
+                    {`${reminderTypeLabel(item.type, language)} ${language === 'en' ? 'from' : 'por'} ${item.counterpart_name}`}
                   </h3>
-                  <span className="fp-status-pill pending">Pendente</span>
+                  <span className="fp-status-pill pending">{t.pending}</span>
                 </div>
                 <div className="fp-reminder-meta">
                   <span>
-                    {formatBrDate(item.occurred_at)}
-                    {item.due_date ? ` · vence ${formatBrDate(item.due_date)}` : ''}
+                    {reminderDate(item.occurred_at, language)}
+                    {item.due_date ? ` · ${t.due} ${reminderDate(item.due_date, language)}` : ''}
                   </span>
                   <strong>{formatCurrency(Number(item.amount))}</strong>
                 </div>
                 {item.description && <p className="fp-reminder-description">{item.description}</p>}
                 {item.attachment && (
                   <p className="text-sm mt-2 flex items-center gap-1">
-                    <Paperclip size={14} aria-hidden="true" /> Comprovante anexado — confira antes
-                    de aprovar
+                    <Paperclip size={14} aria-hidden="true" /> {t.attachment}
                   </p>
                 )}
 
                 {rejectingId === item.id ? (
                   <AppDialog
-                    title="Recusar lançamento?"
-                    confirmLabel={busyId === item.id ? 'Salvando…' : 'Recusar'}
+                    title={t.rejectTitle}
+                    confirmLabel={busyId === item.id ? t.saving : t.reject}
                     onConfirm={() => {
                       if (!rejectNote.trim()) {
-                        showToast('Informe o motivo da recusa.');
+                        showToast(t.rejectReasonPrompt);
                         return;
                       }
                       void decide(item.id, false, rejectNote);
@@ -198,7 +203,7 @@ export default function InboxAprovacoes({
                     }}
                   >
                     <label className="block">
-                      <span>Motivo da recusa</span>
+                      <span>{t.rejectReason}</span>
                       <textarea
                         autoFocus
                         value={rejectNote}
@@ -217,14 +222,14 @@ export default function InboxAprovacoes({
                       onClick={() => void decide(item.id, true)}
                       className="fp-btn fp-btn-primary fp-reminders-approve min-h-11 flex-1 gap-2 disabled:opacity-50"
                     >
-                      <CheckCircle size={16} /> Aprovar
+                      <CheckCircle size={16} /> {t.approveAction}
                     </button>
                     <button
                       disabled={busyId === item.id}
                       onClick={() => setRejectingId(item.id)}
                       className="fp-btn fp-btn-secondary min-h-11 flex-1 gap-2 disabled:opacity-50"
                     >
-                      <XCircle size={16} /> Recusar
+                      <XCircle size={16} /> {t.reject}
                     </button>
                   </div>
                 )}
@@ -234,7 +239,7 @@ export default function InboxAprovacoes({
                     onClick={() => void markViewed(item.id)}
                     className="mt-2 min-h-11 text-sm text-[color:var(--fp-navy)]"
                   >
-                    Marcar como vista
+                    {t.markViewed}
                   </button>
                 ) : null}
               </div>
@@ -246,17 +251,17 @@ export default function InboxAprovacoes({
       {sent.length > 0 && (
         <section aria-labelledby="reminders-sent-title" className="mt-5">
           <h2 id="reminders-sent-title" className="fp-section-title">
-            Lançamentos que você criou
+            {t.sent}
           </h2>
           <div className="space-y-3">
             {sent.map((item) => (
               <article key={item.id} className="fp-card p-4">
                 <p className="font-semibold text-[color:var(--fp-text)]">
                   {!item.linked
-                    ? 'Lançamento registrado só para você'
+                    ? t.private
                     : item.status === 'REJECTED'
-                      ? 'Lançamento recusado'
-                      : `Pendente de aprovação de ${item.counterpart_name}`}{' '}
+                      ? t.rejected
+                      : `${t.waiting} ${item.counterpart_name}`}{' '}
                   · {reminderTypeLabel(item.type, language)}
                 </p>
                 {!readIds.has(item.id) ? (
@@ -265,7 +270,7 @@ export default function InboxAprovacoes({
                     onClick={() => void markViewed(item.id)}
                     className="mt-2 min-h-11 text-sm text-[color:var(--fp-navy)]"
                   >
-                    Marcar como vista
+                    {t.markViewed}
                   </button>
                 ) : null}
                 <p className="mt-1 text-lg font-bold text-slate-900">
@@ -274,17 +279,16 @@ export default function InboxAprovacoes({
                 {item.description && (
                   <p className="mt-1 text-sm text-slate-600">{item.description}</p>
                 )}
-                <p className="mt-1 text-xs text-slate-500">{formatBrDate(item.occurred_at)}</p>
+                <p className="mt-1 text-xs text-slate-500">{reminderDate(item.occurred_at, language)}</p>
                 {!item.linked ? (
                   <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-                    {item.counterpart_name} ainda não tem conta no Fiado Pro. Este lançamento vale
-                    só para você.
+                    {item.counterpart_name} {t.notRegistered}
                   </p>
                 ) : item.status === 'REJECTED' ? (
                   <>
                     {item.rejection_reason && (
                       <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-900">
-                        Motivo da recusa: {item.rejection_reason}
+                        {t.reason} {item.rejection_reason}
                       </p>
                     )}
                     <button
@@ -301,12 +305,12 @@ export default function InboxAprovacoes({
                         }
                       }}
                     >
-                      Reenviar lembrete
+                      {t.resend}
                     </button>
                   </>
                 ) : (
                   <p className="mt-3 text-sm text-slate-600">
-                    Aguardando a resposta de {item.counterpart_name}.
+                    {t.waitingResponse} {item.counterpart_name}.
                   </p>
                 )}
               </article>

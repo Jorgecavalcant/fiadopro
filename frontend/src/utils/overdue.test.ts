@@ -42,10 +42,10 @@ describe('summarizeOverdue', () => {
       { id: 'payment', customerId: 'c1', type: 'PAYMENT', status: 'CONFIRMED', amount: 15, dueDate },
     ];
     const result = summarizeOverdue(transactions, [{ id: 'c1', rawBalance: 70 }], now);
-    expect(result.amount).toBe(70);
+    expect(result.amount).toBe(55);
     expect(result.customers).toEqual([{
-      customerId: 'c1', amount: 70, count: 2,
-      transactions: [{ id: 'confirmed', amount: 40 }, { id: 'pending', amount: 30 }],
+      customerId: 'c1', amount: 55, count: 2,
+      transactions: [{ id: 'confirmed', amount: 25 }, { id: 'pending', amount: 30 }],
     }]);
     expect(result.customers.reduce((sum, customer) => sum + customer.amount, 0)).toBe(result.amount);
   });
