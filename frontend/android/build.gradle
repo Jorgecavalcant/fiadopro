@@ -22,6 +22,11 @@ allprojects {
         google()
         mavenCentral()
     }
+
+    // androidx.browser 1.9.0 requires AGP 8.9.1; keep this app on AGP 8.7.2.
+    configurations.configureEach {
+        resolutionStrategy.force 'androidx.browser:browser:1.8.0'
+    }
 }
 
 task clean(type: Delete) {

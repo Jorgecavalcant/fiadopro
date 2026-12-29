@@ -26,6 +26,7 @@
     "@capacitor/splash-screen": "^8.0.1",
     "@capacitor/status-bar": "^8.0.2",
     "@capacitor/toast": "^8.0.1",
+    "@capgo/capacitor-social-login": "8.7.13",
     "lucide-react": "^0.562.0",
     "motion": "^14.14.0",
     "qrcode": "^1.5.4",
